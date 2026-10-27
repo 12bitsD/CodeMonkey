@@ -149,8 +149,8 @@ describe("DeepLearnPage", () => {
     render(<DeepLearnPage />);
 
     const workspace = screen.getByLabelText("侧边工作区");
-    expect(screen.getByLabelText("概念列表区域")).toHaveStyle({ width: "288px" });
-    expect(screen.getByLabelText("侧边工作区容器")).toHaveStyle({ width: "440px" });
+    expect(screen.getByLabelText("概念列表区域")).toHaveStyle({ width: "232px" });
+    expect(screen.getByLabelText("侧边工作区容器")).toHaveStyle({ width: "320px" });
     expect(workspace).toHaveClass("w-full");
     expect(screen.getByRole("button", { name: "侧边聊天" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "浏览器" })).toBeInTheDocument();
@@ -273,7 +273,7 @@ describe("DeepLearnPage", () => {
       fireEvent.mouseMove(window, { clientX: 348 });
       fireEvent.mouseUp(window);
 
-      expect(screen.getByLabelText("概念列表区域")).toHaveStyle({ width: "348px" });
+      expect(screen.getByLabelText("概念列表区域")).toHaveStyle({ width: "292px" });
 
       fireEvent.mouseDown(screen.getByRole("button", { name: "调整学习区和侧边工作区宽度" }), {
         clientX: 840,
@@ -281,7 +281,7 @@ describe("DeepLearnPage", () => {
       fireEvent.mouseMove(window, { clientX: 780 });
       fireEvent.mouseUp(window);
 
-      expect(screen.getByLabelText("侧边工作区容器")).toHaveStyle({ width: "500px" });
+      expect(screen.getByLabelText("侧边工作区容器")).toHaveStyle({ width: "380px" });
     } finally {
       rectSpy.mockRestore();
     }

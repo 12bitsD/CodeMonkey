@@ -43,6 +43,8 @@ export function useDeepLearnSession({ planId, nodeId, language = null }) {
 
   const sessionIdRef = useRef(null);
   const streamingMsgIdRef = useRef(null);
+  const streamBufferRef = useRef('');
+  const streamFlushRafRef = useRef(null);
   const sessionStateRef = useRef(null);
   const handleEventRef = useRef(null);
   const restartInProgressRef = useRef(false);
@@ -66,6 +68,33 @@ export function useDeepLearnSession({ planId, nodeId, language = null }) {
     state === 'QUESTIONING' || state === 'TESTING'
   ), []);
 
+  const flushStreamBuffer = useCallback(() => {
+    if (streamFlushRafRef.current !== null) {
+      cancelAnimationFrame(streamFlushRafRef.current);
+      streamFlushRafRef.current = null;
+    }
+    const bufferedText = streamBufferRef.current;
+    if (!bufferedText) return;
+    streamBufferRef.current = '';
+    const msgId = streamingMsgIdRef.current;
+    if (msgId) {
+      setMessages(prev => prev.map(message =>
+        message.id === msgId ? { ...message, content: message.content + bufferedText } : message
+      ));
+    } else {
+      const id = Date.now() + Math.random();
+      streamingMsgIdRef.current = id;
+      setMessages(prev => [...prev, { id, role: 'assistant', kind: 'text', content: bufferedText }]);
+    }
+  }, []);
+
+  const scheduleStreamFlush = useCallback((text) => {
+    streamBufferRef.current += text;
+    if (streamFlushRafRef.current === null) {
+      streamFlushRafRef.current = requestAnimationFrame(flushStreamBuffer);
+    }
+  }, [flushStreamBuffer]);
+
   const handleEvent = useCallback((event) => {
     switch (event.type) {
       case 'assistant_start': {
@@ -76,19 +105,9 @@ export function useDeepLearnSession({ planId, nodeId, language = null }) {
         }
         break;
       }
-      case 'chunk': {
-        const msgId = streamingMsgIdRef.current;
-        if (msgId) {
-          setMessages(prev => prev.map(m =>
-            m.id === msgId ? { ...m, content: m.content + event.text } : m
-          ));
-        } else {
-          const id = Date.now() + Math.random();
-          streamingMsgIdRef.current = id;
-          setMessages(prev => [...prev, { id, role: 'assistant', kind: 'text', content: event.text }]);
-        }
+      case 'chunk':
+        scheduleStreamFlush(event.text);
         break;
-      }
       case 'image_mermaid':
         setMessages(prev => [...prev, {
           id: Date.now() + Math.random(),
@@ -202,11 +221,18 @@ export function useDeepLearnSession({ planId, nodeId, language = null }) {
         setError(event.error?.message || '未知错误');
         break;
       case 'done':
+        flushStreamBuffer();
         setIsStreaming(false);
         streamingMsgIdRef.current = null;
         break;
       default:
         break;
+    }
+  }, [flushStreamBuffer, scheduleStreamFlush]);
+
+  useEffect(() => () => {
+    if (streamFlushRafRef.current !== null) {
+      cancelAnimationFrame(streamFlushRafRef.current);
     }
   }, []);
 
@@ -229,10 +255,11 @@ export function useDeepLearnSession({ planId, nodeId, language = null }) {
     } catch (e) {
       setError(e.message);
     } finally {
+      flushStreamBuffer();
       setIsStreaming(false);
       streamingMsgIdRef.current = null;
     }
-  }, [handleEvent]);
+  }, [flushStreamBuffer, handleEvent]);
 
   const sendMessage = useCallback(async (text) => {
     if (!sessionIdRef.current || isStreaming || restartInProgressRef.current) return;

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { notesApi } from "../services/api";
 import { useAuth } from "./AuthContext";
 import { useToast } from "./ToastContext";
@@ -45,6 +45,8 @@ export const NoteProvider = ({ children }) => {
   const [allNotes, setAllNotes] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
+  const notesRef = useRef(allNotes);
+  notesRef.current = allNotes;
 
   useEffect(() => {
     const loadNotes = async () => {
@@ -104,6 +106,12 @@ export const NoteProvider = ({ children }) => {
         }
       },
       async updateNote(noteId, content) {
+        const previousNotes = notesRef.current;
+        const optimisticNotes = previousNotes.map((note) =>
+          note.id === noteId ? { ...note, content } : note,
+        );
+        setAllNotes(optimisticNotes);
+        writeNotesCache(optimisticNotes);
         try {
           const updatedNote = await notesApi.update(noteId, content);
           setAllNotes((prev) => {
@@ -115,19 +123,22 @@ export const NoteProvider = ({ children }) => {
           });
           return updatedNote;
         } catch (error) {
+          setAllNotes(previousNotes);
+          writeNotesCache(previousNotes);
           toast.error("更新笔记失败");
           throw error;
         }
       },
       async deleteNote(noteId) {
+        const previousNotes = notesRef.current;
+        const nextNotes = previousNotes.filter((note) => note.id !== noteId);
+        setAllNotes(nextNotes);
+        writeNotesCache(nextNotes);
         try {
           await notesApi.delete(noteId);
-          setAllNotes((prev) => {
-            const next = prev.filter((note) => note.id !== noteId);
-            writeNotesCache(next);
-            return next;
-          });
         } catch (error) {
+          setAllNotes(previousNotes);
+          writeNotesCache(previousNotes);
           toast.error("删除笔记失败");
           throw error;
         }

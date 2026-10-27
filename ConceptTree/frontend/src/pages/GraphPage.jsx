@@ -1,4 +1,4 @@
-﻿import React, { useState, useRef, useEffect, useMemo } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -60,6 +60,7 @@ import {
 } from "../utils/resourceSearch";
 import { createAiRequestRegistry } from "../utils/aiRequestRegistry";
 import { calculateLayout } from "../utils/layoutEngine";
+import "./GraphPage.css";
 import {
   buildMasteryCheckKey,
   generateMasteryQuiz,
@@ -1327,9 +1328,9 @@ const GraphPage = () => {
   }
 
   return (
-    <div className="relative flex h-screen flex-col overflow-hidden bg-[var(--color-canvas)]">
+    <div className="graph-v2 relative flex h-screen flex-col overflow-hidden bg-[var(--color-canvas)]">
       {/* Top Navigation */}
-      <div className="absolute top-0 left-0 right-0 z-20 px-6 py-4 pointer-events-none">
+      <div className="graph-topbar absolute top-0 left-0 right-0 z-20 px-6 py-4 pointer-events-none">
         <div className="max-w-screen-xl mx-auto flex justify-between items-start">
           <div className="apple-toolbar pointer-events-auto flex items-center gap-4 rounded-lg px-4 py-3 sm:px-5">
             <button
@@ -1359,7 +1360,7 @@ const GraphPage = () => {
                   {t("graph.mastered", { completed: learnedCount, total: totalCount })}
                 </span>
               </div>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
+              <div className="graph-plan-meta mt-2 flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2 py-1 text-[10px] font-medium text-zinc-500">
                   <CalendarDays size={11} />
                   {getPlanFrequencyLabel(plan?.studyFrequency, plan?.studyDaysPerWeek, t)}
@@ -1468,7 +1469,7 @@ const GraphPage = () => {
 
       {/* Canvas */}
       <div
-        className="flex-1 relative overflow-hidden cursor-grab active:cursor-grabbing"
+        className="graph-canvas flex-1 relative overflow-hidden cursor-grab active:cursor-grabbing"
         ref={containerRef}
         onMouseDown={(e) => handleMouseDown(e, containerRef)}
         onMouseMove={handleContainerMouseMove}
@@ -1744,7 +1745,7 @@ const GraphPage = () => {
 
       {/* Node Detail Drawer */}
       <div
-        className={`absolute bottom-3 right-3 top-3 z-30 flex w-[420px] max-w-[calc(100%-1.5rem)] transform flex-col rounded-[18px] border border-black/[0.1] bg-white/95 shadow-[0_16px_48px_rgba(15,15,15,0.13),0_2px_8px_rgba(15,15,15,0.05)] backdrop-blur-xl transition-transform duration-200 ease-[var(--ease-out-apple)] ${selectedNodeId ? "translate-x-0" : "translate-x-[calc(100%+2rem)]"}`}
+        className={`graph-node-drawer absolute bottom-3 right-3 top-3 z-30 flex w-[420px] max-w-[calc(100%-1.5rem)] transform flex-col rounded-[18px] border border-black/[0.1] bg-white/95 shadow-[0_16px_48px_rgba(15,15,15,0.13),0_2px_8px_rgba(15,15,15,0.05)] backdrop-blur-xl transition-transform duration-200 ease-[var(--ease-out-apple)] ${selectedNodeId ? "translate-x-0" : "translate-x-[calc(100%+2rem)]"}`}
       >
         {selectedNode && (
           <>
@@ -1814,7 +1815,7 @@ const GraphPage = () => {
                   className="w-full border-black/[0.12] bg-[#f7f6f3] text-zinc-800 hover:bg-black/[0.06]"
                   onClick={() => navigate(`/deep-learn/${planId}/${selectedNode.id}`)}
                 >
-                  <Sparkles size={16} className="mr-2" /> {t("graph.deepLearn")}
+                  <BookOpen size={16} className="mr-2" /> {t("graph.deepLearn")}
                 </Button>
               )}
 

@@ -518,3 +518,35 @@ class ChatRequest(BaseModel):
     nodeContext: Optional[NodeContextInput] = None
     enableWebSearch: bool = False
     language: Literal["en-US", "zh-CN"] = "en-US"
+
+
+class AdminOverviewResponse(BaseModel):
+    summary: Dict[str, int]
+    trend: List[Dict[str, Any]]
+    distribution: List[Dict[str, Any]]
+
+
+class AdminUserItem(BaseModel):
+    id: str
+    email: str
+    role: Literal["user", "admin"]
+    createdAt: Optional[str] = None
+    planCount: int
+    masteredNodes: int
+    noteCount: int
+    lastActiveAt: Optional[str] = None
+
+
+class AdminUserListResponse(BaseModel):
+    items: List[AdminUserItem]
+    pagination: Dict[str, int]
+
+
+class AdminOverviewApiResponse(BaseModel):
+    success: bool
+    data: AdminOverviewResponse
+
+
+class AdminUserListApiResponse(BaseModel):
+    success: bool
+    data: AdminUserListResponse

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Archive,
@@ -22,6 +22,7 @@ import { useNoteContext } from "../contexts/NoteContext";
 import { usePlanContext } from "../contexts/PlanContext";
 import { useLanguage } from "../contexts/LanguageContext";
 import { statsApi } from "../services/api";
+import "./MyLearningPage.css";
 
 const getTabs = (t) => [
   { id: "profile", label: t("learning.tab.profile"), icon: User },
@@ -82,22 +83,56 @@ const MyLearningPage = () => {
   const { userProfile, plans, actions } = usePlanContext();
   const { allNotes, actions: noteActions } = useNoteContext();
 
-  const [activeTab, setActiveTab] = useState("profile");
+  const [activeTab, setActiveTab] = useState("plans");
   const [planFilter, setPlanFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedPlanFilter, setSelectedPlanFilter] = useState("all");
   const [isComposing, setIsComposing] = useState(false);
   const [localOccupation, setLocalOccupation] = useState(userProfile?.occupation || "");
   const [localEducation, setLocalEducation] = useState(userProfile?.education || "");
+  const [profileSaveState, setProfileSaveState] = useState("saved");
   const [statsData, setStatsData] = useState(null);
   const [distributionData, setDistributionData] = useState([]);
+  const profileRef = useRef(userProfile);
+  const pendingProfileRef = useRef({});
+  const profileSaveTimerRef = useRef(null);
+  profileRef.current = userProfile;
   const tabs = useMemo(() => getTabs(t), [t]);
   const statusFilters = useMemo(() => getStatusFilters(t), [t]);
 
+  const flushProfileSave = async () => {
+    window.clearTimeout(profileSaveTimerRef.current);
+    const pending = pendingProfileRef.current;
+    if (!Object.keys(pending).length) return;
+    pendingProfileRef.current = {};
+    setProfileSaveState("saving");
+    try {
+      await actions.setUserProfile({ ...profileRef.current, ...pending });
+      setProfileSaveState("saved");
+    } catch {
+      setProfileSaveState("error");
+    }
+  };
+
+  const scheduleProfileSave = (field, value) => {
+    if (field === "occupation") setLocalOccupation(value);
+    if (field === "education") setLocalEducation(value);
+    pendingProfileRef.current = { ...pendingProfileRef.current, [field]: value };
+    setProfileSaveState("idle");
+    window.clearTimeout(profileSaveTimerRef.current);
+    profileSaveTimerRef.current = window.setTimeout(flushProfileSave, 500);
+  };
+
   useEffect(() => {
-    setLocalOccupation(userProfile?.occupation || "");
-    setLocalEducation(userProfile?.education || "");
+    if (!("occupation" in pendingProfileRef.current)) {
+      setLocalOccupation(userProfile?.occupation || "");
+    }
+    if (!("education" in pendingProfileRef.current)) {
+      setLocalEducation(userProfile?.education || "");
+    }
   }, [userProfile?.occupation, userProfile?.education]);
+
+  useEffect(() => () => window.clearTimeout(profileSaveTimerRef.current), []);
 
   useEffect(() => {
     if (activeTab !== "stats") return;
@@ -185,7 +220,7 @@ const MyLearningPage = () => {
 
   return (
     <WorkspaceShell active="learning">
-      <div className="notion-page">
+      <div className="notion-page my-learning-v2">
         <h1 className="mb-10 text-[clamp(2.25rem,5vw,3.75rem)] font-bold leading-none tracking-[-0.04em] text-[#202020]">
           {t("learning.title")}
         </h1>
@@ -212,9 +247,14 @@ const MyLearningPage = () => {
           {activeTab === "profile" ? (
             <div className="max-w-2xl space-y-12 animate-in fade-in slide-in-from-bottom-4 duration-500">
               <section>
-                <h2 className="mb-6 text-sm font-bold uppercase tracking-widest text-zinc-400">
-                  {t("learning.profile.info")}
-                </h2>
+                <div className="mb-6 flex items-center justify-between gap-4">
+                  <h2 className="text-sm font-bold uppercase tracking-widest text-zinc-400">
+                    {t("learning.profile.info")}
+                  </h2>
+                  <span className={`text-xs ${profileSaveState === "error" ? "text-red-500" : "text-zinc-400"}`} role="status">
+                    {{ idle: language === "zh-CN" ? "未保存" : "Unsaved", saving: t("common.saving"), saved: language === "zh-CN" ? "已保存" : "Saved", error: language === "zh-CN" ? "保存失败" : "Save failed" }[profileSaveState]}
+                  </span>
+                </div>
                 <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
                   <div className="space-y-2">
                     <label className="text-xs font-semibold text-zinc-500">
@@ -225,21 +265,14 @@ const MyLearningPage = () => {
                       value={localOccupation}
                       onChange={(e) => {
                         setLocalOccupation(e.target.value);
-                        if (!isComposing) {
-                          actions.setUserProfile({
-                            ...userProfile,
-                            occupation: e.target.value,
-                          });
-                        }
+                        if (!isComposing) scheduleProfileSave("occupation", e.target.value);
                       }}
-                      onBlur={() =>
-                        actions.setUserProfile({
-                          ...userProfile,
-                          occupation: localOccupation,
-                        })
-                      }
+                      onBlur={flushProfileSave}
                       onCompositionStart={() => setIsComposing(true)}
-                      onCompositionEnd={() => setIsComposing(false)}
+                      onCompositionEnd={() => {
+                        setIsComposing(false);
+                        scheduleProfileSave("occupation", localOccupation);
+                      }}
                       placeholder={t("learning.profile.occupationPlaceholder")}
                       className="w-full rounded-lg border border-zinc-100 bg-zinc-50 p-3 text-sm outline-none transition-colors focus:border-zinc-300 focus:bg-white"
                     />
@@ -253,21 +286,14 @@ const MyLearningPage = () => {
                       value={localEducation}
                       onChange={(e) => {
                         setLocalEducation(e.target.value);
-                        if (!isComposing) {
-                          actions.setUserProfile({
-                            ...userProfile,
-                            education: e.target.value,
-                          });
-                        }
+                        if (!isComposing) scheduleProfileSave("education", e.target.value);
                       }}
-                      onBlur={() =>
-                        actions.setUserProfile({
-                          ...userProfile,
-                          education: localEducation,
-                        })
-                      }
+                      onBlur={flushProfileSave}
                       onCompositionStart={() => setIsComposing(true)}
-                      onCompositionEnd={() => setIsComposing(false)}
+                      onCompositionEnd={() => {
+                        setIsComposing(false);
+                        scheduleProfileSave("education", localEducation);
+                      }}
                       placeholder={t("learning.profile.educationPlaceholder")}
                       className="w-full rounded-lg border border-zinc-100 bg-zinc-50 p-3 text-sm outline-none transition-colors focus:border-zinc-300 focus:bg-white"
                     />

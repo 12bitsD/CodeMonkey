@@ -772,3 +772,14 @@ export const statsApi = {
     return await fetchApi("/stats/distribution");
   },
 };
+
+export const adminApi = {
+  getOverview: async (days = 7) => {
+    return await fetchApi(`/admin/overview?days=${days}`);
+  },
+  getUsers: async ({ query = "", page = 1, pageSize = 20 } = {}) => {
+    const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    if (query.trim()) params.set("query", query.trim());
+    return await fetchApi(`/admin/users?${params.toString()}`);
+  },
+};

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { plansApi, userProfileApi } from "../services/api";
 import { createEmptyUserProfile } from "../types";
 import { useAuth } from "./AuthContext";
@@ -46,6 +46,19 @@ const commitPlans = (updater) => (prev) => {
   return next;
 };
 
+const mutatePlan = async ({ id, optimisticPlan, request, previousPlans, setPlans, onError }) => {
+  setPlans(commitPlans((prev) => prev.map((plan) => plan.id === id ? { ...plan, ...optimisticPlan } : plan)));
+  try {
+    const updated = await request();
+    setPlans(commitPlans((prev) => mergePlanById(prev, updated)));
+    return updated;
+  } catch (error) {
+    setPlans(commitPlans(previousPlans));
+    onError();
+    throw error;
+  }
+};
+
 export const PlanProvider = ({ children }) => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const toast = useToast();
@@ -54,6 +67,11 @@ export const PlanProvider = ({ children }) => {
   const [plans, setPlans] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
+  const profileMutationVersionRef = useRef(0);
+  const userProfileRef = useRef(userProfile);
+  userProfileRef.current = userProfile;
+  const plansRef = useRef(plans);
+  plansRef.current = plans;
 
   useEffect(() => {
     const loadPlanData = async () => {
@@ -123,60 +141,62 @@ export const PlanProvider = ({ children }) => {
         }
       },
       async updatePlan(id, data) {
-        try {
-          const updated = await plansApi.update(id, data);
-          setPlans(commitPlans((prev) => mergePlanById(prev, updated)));
-          return updated;
-        } catch (error) {
-          toast.error("更新学习计划失败");
-          throw error;
-        }
+        return mutatePlan({
+          id,
+          optimisticPlan: data,
+          request: () => plansApi.update(id, data),
+          previousPlans: plansRef.current,
+          setPlans,
+          onError: () => toast.error("更新学习计划失败"),
+        });
       },
       async archivePlan(id, reason = "manual") {
-        try {
-          const updated = await plansApi.archive(id, reason);
-          setPlans(commitPlans((prev) => mergePlanById(prev, updated)));
-          return updated;
-        } catch (error) {
-          toast.error("归档计划失败");
-          throw error;
-        }
+        return mutatePlan({
+          id,
+          optimisticPlan: { status: "archived", archivedReason: reason },
+          request: () => plansApi.archive(id, reason),
+          previousPlans: plansRef.current,
+          setPlans,
+          onError: () => toast.error("归档计划失败"),
+        });
       },
       async restorePlan(id) {
-        try {
-          const updated = await plansApi.restore(id);
-          setPlans(commitPlans((prev) => mergePlanById(prev, updated)));
-          return updated;
-        } catch (error) {
-          toast.error("恢复计划失败");
-          throw error;
-        }
+        return mutatePlan({
+          id,
+          optimisticPlan: { status: "active", archivedReason: null },
+          request: () => plansApi.restore(id),
+          previousPlans: plansRef.current,
+          setPlans,
+          onError: () => toast.error("恢复计划失败"),
+        });
       },
       async pausePlan(id) {
-        try {
-          const updated = await plansApi.pause(id);
-          setPlans(commitPlans((prev) => mergePlanById(prev, updated)));
-          return updated;
-        } catch (error) {
-          toast.error("暂停计划失败");
-          throw error;
-        }
+        return mutatePlan({
+          id,
+          optimisticPlan: { status: "paused" },
+          request: () => plansApi.pause(id),
+          previousPlans: plansRef.current,
+          setPlans,
+          onError: () => toast.error("暂停计划失败"),
+        });
       },
       async resumePlan(id) {
-        try {
-          const updated = await plansApi.resume(id);
-          setPlans(commitPlans((prev) => mergePlanById(prev, updated)));
-          return updated;
-        } catch (error) {
-          toast.error("恢复学习节奏失败");
-          throw error;
-        }
+        return mutatePlan({
+          id,
+          optimisticPlan: { status: "active" },
+          request: () => plansApi.resume(id),
+          previousPlans: plansRef.current,
+          setPlans,
+          onError: () => toast.error("恢复学习节奏失败"),
+        });
       },
       async deletePlan(id) {
+        const previousPlans = plansRef.current;
+        setPlans(commitPlans((prev) => prev.filter((plan) => plan.id !== id)));
         try {
           await plansApi.delete(id);
-          setPlans(commitPlans((prev) => prev.filter((plan) => plan.id !== id)));
         } catch (error) {
+          setPlans(commitPlans(previousPlans));
           toast.error("删除计划失败");
           throw error;
         }
@@ -192,11 +212,19 @@ export const PlanProvider = ({ children }) => {
         // The plan list does not carry full graph details. Progress is refreshed elsewhere.
       },
       async setUserProfile(newProfile) {
+        const version = ++profileMutationVersionRef.current;
+        const previousProfile = userProfileRef.current;
+        setUserProfile(newProfile);
         try {
           const updated = await userProfileApi.update(newProfile);
-          setUserProfile(updated);
+          if (version === profileMutationVersionRef.current) {
+            setUserProfile(updated);
+          }
           return updated;
         } catch (error) {
+          if (version === profileMutationVersionRef.current) {
+            setUserProfile(previousProfile);
+          }
           toast.error("更新用户资料失败");
           throw error;
         }

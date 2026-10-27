@@ -11,7 +11,6 @@ import {
   Plus,
   RefreshCcw,
   Send,
-  Sparkles,
 } from 'lucide-react';
 import ChatMarkdownMessage from '../chat/ChatMarkdownMessage';
 import { aiApi } from '../../services/api';
@@ -62,6 +61,7 @@ export default function DeepLearnAssistant({ nodeName, nodeWhy }) {
   const fileInputRef = useRef(null);
   const chatScrollRef = useRef(null);
   const streamRef = useRef({ content: '' });
+  const streamFrameRef = useRef(null);
 
   const scrollToBottom = () => {
     const el = chatScrollRef.current;
@@ -80,6 +80,20 @@ export default function DeepLearnAssistant({ nodeName, nodeWhy }) {
         : msg
     )));
   };
+
+  const scheduleAssistantFlush = () => {
+    if (streamFrameRef.current !== null) return;
+    streamFrameRef.current = requestAnimationFrame(() => {
+      streamFrameRef.current = null;
+      flushAssistant();
+    });
+  };
+
+  useEffect(() => () => {
+    if (streamFrameRef.current !== null) {
+      cancelAnimationFrame(streamFrameRef.current);
+    }
+  }, []);
 
   const send = async () => {
     const text = input.trim();
@@ -108,7 +122,7 @@ export default function DeepLearnAssistant({ nodeName, nodeWhy }) {
           language,
           onChunk: (chunk) => {
             streamRef.current.content += chunk;
-            flushAssistant();
+            scheduleAssistantFlush();
           },
         },
       );
@@ -120,6 +134,11 @@ export default function DeepLearnAssistant({ nodeName, nodeWhy }) {
       streamRef.current.content = t('assistant.failed');
       flushAssistant();
     } finally {
+      if (streamFrameRef.current !== null) {
+        cancelAnimationFrame(streamFrameRef.current);
+        streamFrameRef.current = null;
+      }
+      flushAssistant();
       setLoading(false);
     }
   };
@@ -196,7 +215,7 @@ export default function DeepLearnAssistant({ nodeName, nodeWhy }) {
               : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900'
           }`}
         >
-          <Sparkles size={13} />
+          <MessageCircle size={13} />
           {t('assistant.chat')}
         </button>
         <button
@@ -226,7 +245,7 @@ export default function DeepLearnAssistant({ nodeName, nodeWhy }) {
         <>
           <div className="flex h-12 items-center gap-3 border-b border-zinc-100 px-4">
             <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-teal-50 text-teal-600">
-              <Sparkles size={13} fill="currentColor" />
+              <MessageCircle size={13} fill="currentColor" />
             </div>
             <div className="min-w-0">
               <p className="text-xs font-bold text-zinc-900">{t('assistant.title')}</p>

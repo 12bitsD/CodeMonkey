@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, FileText, Pencil, RotateCcw, Trash2, X } from 'lucide-react';
+import { ArrowLeft, FileText, List, MessageSquare, Pencil, RotateCcw, Trash2, X } from 'lucide-react';
 import { useDeepLearnSession } from '../hooks/useDeepLearnSession';
 import { useNoteContext } from '../contexts/NoteContext';
 import ConceptProgress from '../components/deep-learn/ConceptProgress';
@@ -12,14 +12,15 @@ import NotesSuggestionToast from '../components/deep-learn/NotesSuggestionToast'
 import MarkdownContent from '../components/common/MarkdownContent';
 import LanguageToggle from '../components/common/LanguageToggle';
 import { useLanguage } from '../contexts/LanguageContext';
+import './DeepLearnPage.css';
 
 const MIN_LEFT_WIDTH = 220;
 const MAX_LEFT_WIDTH = 420;
 const MIN_CENTER_WIDTH = 420;
-const MIN_RIGHT_WIDTH = 320;
-const MAX_RIGHT_WIDTH = 640;
-const DEFAULT_LEFT_WIDTH = 288;
-const DEFAULT_RIGHT_WIDTH = 440;
+const MIN_RIGHT_WIDTH = 280;
+const MAX_RIGHT_WIDTH = 480;
+const DEFAULT_LEFT_WIDTH = 232;
+const DEFAULT_RIGHT_WIDTH = 320;
 
 function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
@@ -293,6 +294,7 @@ export default function DeepLearnPage() {
   const [notesEditingId, setNotesEditingId] = useState(null);
   const [selectedNoteId, setSelectedNoteId] = useState(null);
   const [restartConfirmOpen, setRestartConfirmOpen] = useState(false);
+  const [mobilePanel, setMobilePanel] = useState(null);
 
   const nodeNotes = useMemo(
     () => allNotes.filter(note => noteBelongsToNode(note, planId, nodeId)),
@@ -422,7 +424,7 @@ export default function DeepLearnPage() {
   }
 
   return (
-    <div className="relative flex h-screen flex-col overflow-hidden bg-[var(--color-canvas)]">
+    <div className="deep-learn-v2 relative flex h-screen flex-col overflow-hidden bg-[var(--color-canvas)]">
       <Header
         nodeName={session.nodeName}
         onBack={() => navigate(`/graph/${planId}`)}
@@ -430,15 +432,20 @@ export default function DeepLearnPage() {
         noteHref={noteId ? `/deep-learn/${planId}/${nodeId}/note/${noteId}` : null}
         isGeneratingNote={isGeneratingNote}
       />
+      <nav className="deep-mobile-navigation" aria-label={t('deep.workspace')}>
+        <button onClick={() => setMobilePanel('concepts')}><List size={16} />{t('deep.concepts')}</button>
+        <button onClick={() => setMobilePanel('assistant')}><MessageSquare size={16} />{t('deep.sidebar')}</button>
+      </nav>
+      {mobilePanel && <button className="deep-mobile-backdrop" aria-label={t('common.close')} onClick={() => setMobilePanel(null)} />}
       <RestartConfirmDialog
         open={restartConfirmOpen}
         onCancel={() => setRestartConfirmOpen(false)}
         onConfirm={handleConfirmRestart}
       />
-      <div ref={layoutRef} className="mx-2 mb-2 mt-2 flex flex-1 overflow-hidden rounded-lg border border-black/[0.1] bg-white">
+      <div ref={layoutRef} className="deep-learn-layout flex flex-1 overflow-hidden bg-white">
         <aside
           aria-label={t('deep.conceptsArea')}
-          className="shrink-0 overflow-y-auto bg-[#f7f6f3]"
+          className={`deep-concepts-panel shrink-0 overflow-y-auto ${mobilePanel === 'concepts' ? 'mobile-open' : ''}`}
           style={{ width: `${paneWidths.left}px` }}
         >
           <ConceptProgress
@@ -468,7 +475,7 @@ export default function DeepLearnPage() {
         >
           <span className="absolute left-1/2 top-1/2 h-10 w-px -translate-x-1/2 -translate-y-1/2 bg-zinc-300 transition-colors group-hover:bg-zinc-500" />
         </button>
-        <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <main className="deep-learning-main flex min-w-0 flex-1 flex-col overflow-hidden">
           {error && <ErrorBanner message={error} />}
           {isInitializing && messages.length === 0 ? (
             <InitializationPanel nodeName={session.nodeName} />
@@ -481,6 +488,8 @@ export default function DeepLearnPage() {
               onSendMessage={sendMessage}
               onSendCommand={sendCommand}
               onPinImage={pinImage}
+              nodeName={session.nodeName}
+              nodeWhy={session.nodeWhy}
               noteHref={noteId ? `/deep-learn/${planId}/${nodeId}/note/${noteId}` : null}
               onBack={() => navigate(`/graph/${planId}`)}
             />
@@ -498,7 +507,7 @@ export default function DeepLearnPage() {
         </button>
         <div
           aria-label={t('deep.sidebarContainer')}
-          className="shrink-0"
+          className={`deep-side-panel shrink-0 ${mobilePanel === 'assistant' ? 'mobile-open' : ''}`}
           style={{ width: `${paneWidths.right}px` }}
         >
           {selectedNote ? (

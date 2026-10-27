@@ -7,6 +7,7 @@ import { tokenManager } from '../services/api';
 import LanguageToggle from '../components/common/LanguageToggle';
 import { useLanguage } from '../contexts/LanguageContext';
 import completionIllustration from '../assets/illustrations/completion-path.jpg';
+import './CompletionNotePage.css';
 
 export default function CompletionNotePage() {
   const { planId, nodeId, noteId } = useParams();
@@ -57,7 +58,7 @@ export default function CompletionNotePage() {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--color-canvas)]">
+    <div className="completion-v2 min-h-screen bg-[var(--color-canvas)]">
       {/* Print-hidden controls */}
       <div className="apple-toolbar print:hidden sticky top-0 z-10 flex items-center gap-3 border-x-0 border-t-0 px-4 py-2.5">
         <button
@@ -79,7 +80,7 @@ export default function CompletionNotePage() {
       </div>
 
       {/* Note content — zhihu-style */}
-      <article className="mx-auto my-10 max-w-3xl px-6 py-8 print:my-0 print:max-w-none print:p-0 sm:px-10 sm:py-10">
+      <article className="completion-document mx-auto my-10 max-w-3xl px-6 py-8 print:my-0 print:max-w-none print:p-0 sm:px-10 sm:py-10">
         <img
           src={completionIllustration}
           alt=""

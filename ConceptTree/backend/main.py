@@ -18,7 +18,7 @@ from slowapi.middleware import SlowAPIMiddleware
 
 from config import get_cors_origins, get_cors_allow_credentials, settings
 from database import SchemaNotReadyError, close_connection_pool, get_db_context
-from routers import ai, auth, deep_learn, graph, notes, plans, stats, user
+from routers import admin, ai, auth, deep_learn, graph, notes, plans, stats, user
 from utils.limiter import limiter
 from utils.observability import (
     get_metrics_snapshot,
@@ -107,6 +107,7 @@ async def request_observability_and_security_headers(request: Request, call_next
     )
     return response
 
+app.include_router(admin.router)
 app.include_router(auth.router)
 app.include_router(user.router)
 app.include_router(graph.router)

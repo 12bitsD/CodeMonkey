@@ -107,7 +107,7 @@ def register(request: Request, req: RegisterRequest):
         return {
             "success": True,
             "data": {
-                "user": {"id": user_id, "email": req.email},
+                "user": {"id": user_id, "email": req.email, "role": "user"},
                 "token": token,
             },
         }
@@ -119,7 +119,7 @@ def login(request: Request, req: LoginRequest):
     """用户登录"""
     with get_db_context() as db:
         user = db.execute(
-            "SELECT id, email, password_hash FROM users WHERE email = ?",
+            "SELECT id, email, password_hash, role FROM users WHERE email = ?",
             (req.email,),
         ).fetchone()
 
@@ -144,7 +144,7 @@ def login(request: Request, req: LoginRequest):
         return {
             "success": True,
             "data": {
-                "user": {"id": user["id"], "email": user["email"]},
+                "user": {"id": user["id"], "email": user["email"], "role": user["role"]},
                 "token": token,
                 "expiresIn": 604800,
             },

@@ -5,6 +5,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import learningMapIllustration from '../assets/illustrations/learning-map.jpg';
 import learningMasterMark from '../assets/branding/learningmaster-mark.png';
+import './AuthPage.css';
 
 export default function AuthPage() {
   const navigate = useNavigate();
@@ -61,10 +62,10 @@ export default function AuthPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--color-canvas)] p-5 sm:p-8">
+    <div className="auth-v2 flex min-h-screen items-center justify-center bg-[var(--color-canvas)] p-5 sm:p-8">
       <div className="grid w-full max-w-5xl items-center gap-12 lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-20">
         <div className="hidden lg:block">
-          <img src={learningMapIllustration} alt="" className="notion-illustration w-full" />
+          <img src={learningMapIllustration} alt="" className="auth-illustration notion-illustration w-full" />
         </div>
       <div className="w-full max-w-md justify-self-center">
         <div className="mb-8 flex flex-col items-center text-center">
@@ -76,7 +77,7 @@ export default function AuthPage() {
           <LanguageToggle className="mt-5" />
         </div>
 
-        <div className="rounded-xl border border-black/[0.12] bg-white p-6 shadow-[0_1px_2px_rgba(0,0,0,0.04)] sm:p-8">
+        <div className="auth-card rounded-xl border border-black/[0.12] bg-white p-6 shadow-[0_1px_2px_rgba(0,0,0,0.04)] sm:p-8">
         <div className="apple-segmented mb-8 flex p-1">
           <button
             className={`min-h-10 flex-1 rounded-[5px] py-2.5 text-sm font-medium transition-[background-color,color,box-shadow,transform] duration-150 active:scale-[0.98] ${mode === 'login' ? 'bg-white text-zinc-900 shadow-[0_1px_3px_rgba(0,0,0,0.12)]' : 'text-zinc-500 hover:text-zinc-900'}`}

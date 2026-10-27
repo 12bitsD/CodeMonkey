@@ -9,7 +9,7 @@ def _concept_tree_root() -> Path:
 
 
 def _load_backend_spec_text() -> str:
-    spec_path = _concept_tree_root() / "spec" / "后端-通用规范.md"
+    spec_path = Path(__file__).resolve().parents[3] / "docs" / "spec" / "后端-通用规范.md"
     return spec_path.read_text(encoding="utf-8")
 
 
