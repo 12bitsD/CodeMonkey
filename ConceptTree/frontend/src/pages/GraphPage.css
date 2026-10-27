@@ -1,0 +1,36 @@
+.graph-v2 { --graph-ink: #37352f; --graph-muted: #96958e; --graph-line: #e9e9e4; color: var(--graph-ink); }
+.graph-topbar { padding: 12px 16px; }
+.graph-topbar .apple-toolbar { border-color: var(--graph-line); background: #ffffffed; box-shadow: 0 1px 2px #37352f04; backdrop-filter: blur(16px); }
+.graph-topbar .apple-toolbar:first-child { gap: 12px; padding: 10px 13px; }
+.graph-topbar .apple-toolbar:last-child { padding: 5px; }
+.graph-topbar h1 { color: var(--graph-ink); font-size: 12px; font-weight: 600; }
+.graph-topbar button { border-radius: 5px !important; }
+.graph-plan-meta { gap: 11px !important; }
+.graph-plan-meta span { padding: 0; border-radius: 0; background: transparent; color: #9b9a94; font-size: 9px; }
+.graph-plan-meta span.bg-zinc-900 { color: #77766e; }
+.graph-canvas { background: #fdfdfc; }
+.graph-node-drawer { border-color: var(--graph-line); border-radius: 10px; background: #fffffff5; box-shadow: 0 12px 36px #37352f12; }
+.graph-node-drawer h2 { color: #32312d; font-weight: 600; }
+.graph-node-drawer .rounded-xl { border-radius: 7px; }
+.graph-node-drawer .rounded-2xl { border-radius: 7px; }
+.graph-node-drawer .border-teal-200 { border-color: #d8dfd3; }
+.graph-node-drawer .bg-teal-50 { background: #f0f3ed; color: #687a63; }
+.graph-node-drawer .hover\:bg-teal-100:hover { background: #e7ede3; }
+.graph-node-drawer .text-teal-500, .graph-node-drawer .text-teal-600, .graph-node-drawer .text-teal-700 { color: #71816c; }
+.graph-node-drawer .bg-gradient-to-br { border: 0; border-left: 2px solid #c5c6bd; border-radius: 0 5px 5px 0; background: #f8f8f5; box-shadow: none; }
+.graph-node-drawer .uppercase { letter-spacing: .04em; }
+.graph-v2 .chat-markdown-v2 { font-size: 12px; }
+.graph-v2 .ring-teal-500\/30 { --tw-ring-color: #8d948540; }
+.graph-v2 .border-teal-500 { border-color: #8d9485; }
+.graph-v2 .bg-teal-50 { background: #f0f3ed; }
+.graph-v2 .text-teal-700 { color: #687a63; }
+.graph-v2 .stroke-teal-500 { stroke: #8d9485; }
+@media (max-width: 760px) {
+  .graph-topbar { padding: 8px; }
+  .graph-topbar > div { gap: 8px; }
+  .graph-topbar .apple-toolbar:first-child { max-width: calc(100vw - 140px); }
+  .graph-plan-meta { display: none; }
+  .graph-topbar .apple-toolbar:last-child button:nth-last-child(2), .graph-topbar .apple-toolbar:last-child button:nth-last-child(3) { display: none; }
+  .graph-node-drawer { top: auto; bottom: 8px; right: 8px; left: 8px; width: auto; max-height: 72vh; border-radius: 9px; }
+}
+@media (prefers-reduced-motion: reduce) { .graph-v2 *, .graph-v2 *::before, .graph-v2 *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }

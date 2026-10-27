@@ -125,6 +125,34 @@ a:focus-visible {
   filter: contrast(1.03);
 }
 
+.chat-markdown-v2 {
+  max-width: 100%;
+  color: #5f6058;
+  font-size: 0.8125rem;
+  line-height: 1.9;
+}
+
+.chat-markdown-v2 > div:first-child {
+  margin-bottom: 0.55rem;
+  color: #96958e;
+  font-size: 0.625rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.chat-markdown-v2 > div:first-child > span {
+  background: #a2aa9b;
+}
+
+.chat-markdown-v2 > div:nth-child(2).rounded-2xl {
+  border: 0;
+  border-left: 2px solid #c5c6bd;
+  border-radius: 0 5px 5px 0;
+  background: #f8f8f5;
+  color: #77766e;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

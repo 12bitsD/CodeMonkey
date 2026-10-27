@@ -7,6 +7,7 @@ from fastapi import HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi import Depends
 from config import settings
+from database import get_db
 
 SECRET_KEY = settings.JWT_SECRET_KEY
 ALGORITHM = settings.JWT_ALGORITHM
@@ -76,5 +77,23 @@ async def get_current_user_id(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication credentials",
+        )
+    return user_id
+
+
+async def get_current_admin_id(
+    user_id: str = Depends(get_current_user_id),
+    db=Depends(get_db),
+) -> str:
+    configured_admins = {
+        part.strip() for part in settings.ADMIN_USER_IDS_RAW.split(",") if part.strip()
+    }
+    if user_id in configured_admins:
+        return user_id
+    row = db.execute("SELECT role FROM users WHERE id = ?", (user_id,)).fetchone()
+    if not row or row["role"] != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator access required",
         )
     return user_id

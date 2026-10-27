@@ -1,0 +1,94 @@
+.deep-learn-v2 { --deep-ink: #37352f; --deep-muted: #96958e; --deep-line: #e9e9e4; --deep-ease: cubic-bezier(.16, 1, .3, 1); color: var(--deep-ink); }
+.deep-learn-v2 > .apple-toolbar { height: 49px; flex: 0 0 49px; border: 0; border-bottom: 1px solid var(--deep-line); background: #fffffff2; box-shadow: none; }
+.deep-learn-layout { min-height: 0; }
+.deep-concepts-panel { background: #f7f7f5; border-right: 1px solid var(--deep-line); }
+.deep-concepts-panel .h-2 { height: 3px; background: #e6e6e1; }
+.deep-concepts-panel .h-2 > div { background: #868d80; }
+.deep-concepts-panel .uppercase { letter-spacing: .02em; text-transform: none; }
+.deep-concepts-panel .rounded-lg { border-radius: 6px; }
+.deep-side-panel { background: #fbfbfa; }
+.deep-learning-main { background: #fff; }
+.deep-document-scroll { scrollbar-width: thin; scrollbar-color: #deded8 transparent; }
+.deep-message-document { width: min(710px, calc(100% - 64px)); margin: 0 auto; padding: 45px 0 35px; }
+.deep-lesson-header { margin-bottom: 32px; }
+.deep-lesson-header > p { margin: 0 0 10px; color: var(--deep-muted); font-size: 10px; }
+.deep-lesson-header h1 { margin: 0; color: #32312d; font-size: clamp(29px, 3vw, 38px); line-height: 1.28; letter-spacing: -.035em; font-weight: 650; }
+.deep-lesson-header blockquote { margin: 25px 0 0; padding: 13px 16px; border-left: 2px solid #c5c6bd; border-radius: 0 5px 5px 0; background: #f8f8f5; }
+.deep-lesson-header blockquote span { color: #99988f; font-size: 9px; }
+.deep-lesson-header blockquote p { margin: 5px 0 0; color: #77766e; font-size: 11px; line-height: 1.8; }
+.deep-message-speaker { display: flex; align-items: flex-start; gap: 7px; padding-top: 3px; color: var(--deep-muted); font-size: 9px; white-space: nowrap; }
+.deep-message-speaker i { width: 4px; height: 4px; margin-top: 4px; border-radius: 50%; background: #a2aa9b; }
+.deep-tutor-message, .deep-user-message { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 17px; padding: 22px 0; border-top: 1px solid var(--deep-line); }
+.deep-tutor-content { min-width: 0; color: #5f6058; }
+.deep-tutor-content > div { color: #5f6058; font-size: 12px; line-height: 2; }
+.deep-tutor-content h1 { margin: 0 0 16px; font-size: 20px; }
+.deep-tutor-content h2 { margin: 25px 0 13px; font-size: 17px; }
+.deep-tutor-content h3 { margin: 20px 0 10px; font-size: 14px; }
+.deep-tutor-content p { margin: 0 0 13px; }
+.deep-tutor-content p:last-child { margin-bottom: 0; }
+.deep-tutor-content blockquote { margin: 18px 0; padding: 12px 16px; border-left: 2px solid #c5c6bd; background: #f8f8f5; color: #77766e; }
+.deep-tutor-content pre { border: 1px solid #e8e8e2; border-radius: 6px; background: #f7f7f4; }
+.deep-user-message { padding-bottom: 10px; }
+.deep-user-message > p { margin: 0; color: #77766e; font-size: 12px; line-height: 1.9; }
+.deep-question-card { padding: 22px 0; border-top: 1px solid var(--deep-line); }
+.deep-question-card ol { margin: 14px 0 0 97px; padding-left: 18px; color: #5f6058; font-size: 12px; line-height: 1.9; }
+.deep-question-card li { padding-left: 5px; margin-bottom: 8px; }
+.deep-assessment { padding: 22px 0; border-top: 1px solid var(--deep-line); }
+.deep-assessment > div:last-child { margin: 12px 0 0 97px; padding: 13px 16px; border-left: 2px solid #bdc8b6; background: #f6f7f3; }
+.deep-assessment.incorrect > div:last-child { border-left-color: #d2b6a9; background: #faf6f3; }
+.deep-assessment strong { color: #7c8975; font-size: 12px; }
+.deep-assessment p { margin: 5px 0 0; color: #5f6058; font-size: 12px; line-height: 1.8; }
+.deep-assessment small { display: block; margin-top: 6px; color: #85847c; font-size: 10px; line-height: 1.7; }
+.deep-media-message { position: relative; margin: 22px 0; padding: 15px; border: 1px solid #e4e6df; border-radius: 8px; background: #f8f9f5; }
+.deep-media-message > button { display: inline-flex; align-items: center; gap: 5px; margin-top: 10px; padding: 3px 0; border: 0; background: none; color: #89927f; font-size: 9px; cursor: pointer; }
+.deep-pending-lines { display: flex; flex-direction: column; gap: 9px; padding-top: 4px; }
+.deep-pending-lines i { display: block; width: 90%; height: 7px; border-radius: 4px; background: #efefeb; animation: deep-pulse 1.5s ease-in-out infinite; }
+.deep-pending-lines i:nth-child(2) { width: 100%; }.deep-pending-lines i:nth-child(3) { width: 65%; }
+.deep-document-end { display: flex; align-items: center; gap: 10px; margin-top: 25px; color: #b0afa7; font-size: 8px; }
+.deep-document-end i { flex: 1; height: 1px; background: #eeeeE9; }
+.deep-outline { position: absolute; top: 13px; right: 16px; z-index: 10; }
+.deep-outline > button { width: 29px; height: 29px; display: flex; align-items: center; justify-content: center; border: 1px solid #e5e5df; border-radius: 5px; background: #ffffffed; color: #929189; cursor: pointer; }
+.deep-outline > div { position: absolute; top: 34px; right: 0; width: 220px; padding: 5px; border: 1px solid #e5e5df; border-radius: 7px; background: #fff; box-shadow: 0 8px 28px #37352f12; }
+.deep-outline > div button { display: block; width: 100%; overflow: hidden; padding: 8px; border: 0; border-radius: 4px; background: none; color: #696862; font-size: 10px; text-align: left; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+.deep-outline > div button:hover { background: #f5f5f2; }
+.deep-response-area { flex: 0 0 auto; border-top: 1px solid var(--deep-line); background: #fffffff5; backdrop-filter: blur(16px); }
+.deep-response-inner { width: min(710px, calc(100% - 48px)); margin: 0 auto; padding: 13px 0 12px; }
+.deep-response-composer { border: 1px solid #deded8; border-radius: 7px; background: #fff; transition: border-color .2s, box-shadow .2s; }
+.deep-response-composer:focus-within { border-color: #a9aaa1; box-shadow: 0 0 0 2px #37352f07; }
+.deep-response-composer textarea { display: block; width: 100%; height: 55px; resize: none; padding: 11px 12px 5px; border: 0; outline: 0; background: transparent; color: var(--deep-ink); font-size: 11px; line-height: 1.6; }
+.deep-response-composer textarea::placeholder { color: #aaa9a1; }
+.deep-response-composer > div { display: flex; align-items: center; justify-content: space-between; padding: 4px 7px 7px 11px; }
+.deep-response-composer > div > span { display: flex; align-items: center; gap: 7px; color: #aaa9a1; font-size: 8px; }
+.deep-response-composer > div > button { width: 27px; height: 27px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: #3a3b35; color: #fff; cursor: pointer; }
+.deep-response-composer > div > button:disabled { background: #eeeeE9; color: #b4b3ac; cursor: default; }
+.deep-quick-commands { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 9px; }
+.deep-quick-commands > span { color: #aaa9a1; font-size: 8px; }
+.deep-quick-commands > div { display: flex; gap: 13px; }
+.deep-quick-commands button, .deep-response-inner > .flex button { padding: 1px 0; border: 0; border-bottom: 1px solid transparent; background: none; color: #898880; font-size: 9px; cursor: pointer; }
+.deep-quick-commands button:hover, .deep-response-inner > .flex button:hover { color: #45463f; border-bottom-color: #b5b4ac; }
+.deep-command-callout { margin-bottom: 11px; padding: 10px 12px; border-left: 2px solid #c5c6bd; background: #f7f7f4; }
+.deep-command-callout p { margin: 0 0 8px; color: #696861; font-size: 10px; line-height: 1.7; }
+.deep-command-callout .flex { gap: 12px; }
+.deep-command-callout button { min-height: 24px; padding: 1px 0; border: 0; border-bottom: 1px solid #d4d4cc; border-radius: 0; background: none; color: #77766e; font-size: 9px; }
+.deep-side-panel aside { background: #fbfbfa; backdrop-filter: none; }
+.deep-side-panel .rounded-full { border-radius: 5px; }
+.deep-side-panel .bg-gradient-to-br { max-width: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.deep-side-panel .bg-gradient-to-br > div:first-child { margin-bottom: 7px; color: #99988f; letter-spacing: .03em; text-transform: none; }
+.deep-side-panel .bg-gradient-to-br > div:first-child > span { background: #a2aa9b; }
+.deep-side-panel textarea { line-height: 1.8; }
+.deep-side-panel .bg-zinc-900, .deep-side-panel .bg-\[\#202020\] { border-radius: 5px; background: #f0f0eb; color: #66655e; }
+.deep-side-panel .text-white { color: #66655e; }
+.deep-side-panel .apple-input { border-radius: 7px; box-shadow: none; }
+.deep-side-panel .rounded-2xl { border-radius: 7px; }
+.deep-mobile-navigation, .deep-mobile-nav, .deep-mobile-backdrop { display: none; }
+@keyframes deep-pulse { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+@media (max-width: 1050px) {
+  .deep-side-panel { display: none; }
+  .deep-learn-layout > button[aria-label*="assistant" i], .deep-learn-layout > button[aria-label*="助手" i] { display: none; }
+  .deep-mobile-navigation { height: 35px; flex: 0 0 35px; display: flex; align-items: center; justify-content: flex-end; gap: 16px; padding: 0 14px; border-bottom: 1px solid var(--deep-line); background: #fff; }
+  .deep-mobile-navigation button { display: flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; color: #85847c; font-size: 10px; }
+  .deep-mobile-backdrop { position: fixed; inset: 84px 0 0; z-index: 45; display: block; border: 0; background: #37352f25; backdrop-filter: blur(2px); }
+  .deep-side-panel.mobile-open { position: fixed; z-index: 50; top: 84px; right: 0; bottom: 0; display: block; width: min(340px, 92vw) !important; overflow-y: auto; background: #fbfbfa; box-shadow: -12px 0 40px #37352f12; }
+}
+@media (max-width: 760px) { .deep-concepts-panel { display: none; }.deep-learn-layout > button { display: none; }.deep-concepts-panel.mobile-open { position: fixed; z-index: 50; top: 84px; left: 0; bottom: 0; display: block; width: min(280px, 88vw) !important; background: #f7f7f5; box-shadow: 12px 0 40px #37352f12; }.deep-message-document { width: calc(100% - 34px); padding-top: 31px; }.deep-lesson-header h1 { font-size: 30px; }.deep-tutor-message, .deep-user-message { grid-template-columns: 1fr; gap: 9px; }.deep-message-speaker { padding-top: 0; }.deep-question-card ol, .deep-assessment > div:last-child { margin-left: 0; }.deep-response-inner { width: calc(100% - 28px); padding-top: 11px; }.deep-response-composer > div > span { font-size: 0; }.deep-quick-commands > span { display: none; }.deep-quick-commands > div { width: 100%; justify-content: space-between; gap: 8px; } }
+@media (prefers-reduced-motion: reduce) { .deep-learn-v2 *, .deep-learn-v2 *::before, .deep-learn-v2 *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }

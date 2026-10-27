@@ -96,7 +96,7 @@ describe("DeepLearnChat", () => {
     expect(container.querySelector("strong")).toHaveTextContent("诊断题");
   });
 
-  it("uses a full assistant bubble while waiting for a response", () => {
+  it("shows a document-style pending mentor response", () => {
     render(
       <DeepLearnChat
         {...baseProps}
@@ -107,9 +107,9 @@ describe("DeepLearnChat", () => {
       />,
     );
 
-    expect(screen.getByText("AI 回复")).toBeInTheDocument();
-    const bubble = screen.getByText("AI 回复").parentElement;
-    expect(bubble?.className).toContain("min-w-[min(440px,100%)]");
+    expect(screen.getByText("学习导师")).toBeInTheDocument();
+    expect(document.querySelector(".deep-tutor-message .deep-pending-lines")).toBeInTheDocument();
+    expect(document.querySelector(".bg-gradient-to-br")).not.toBeInTheDocument();
   });
   it("shows the comprehensive test confirmation command", () => {
     const onSendCommand = vi.fn();

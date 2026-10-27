@@ -1,0 +1,20 @@
+.my-learning-v2 { max-width: 940px; padding-top: 3.5rem; color: #37352f; }
+.my-learning-v2 > h1 { margin-bottom: 2rem; font-size: clamp(2rem, 4vw, 2.6rem); font-weight: 650; }
+.my-learning-v2 > div > div:first-child { border-bottom-color: #e5e5e0; }
+.my-learning-v2 button { transition-duration: 150ms; }
+.my-learning-v2 .notion-row { padding: 1.15rem .65rem; }
+.my-learning-v2 .notion-row h3 { font-size: .875rem; font-weight: 550; }
+.my-learning-v2 .notion-row .rounded-full { border-radius: 0; padding: 0; background: transparent; color: #96958e; }
+.my-learning-v2 .notion-row .rounded-full.bg-amber-50 { color: #9b8067; }
+.my-learning-v2 .notion-row .rounded-full.bg-teal-50 { color: #71816c; }
+.my-learning-v2 .notion-row .rounded-md { border-radius: 4px; background: #f4f4f0; }
+.my-learning-v2 .notion-row .h-1\.5 { height: 3px; background: #ecece7; }
+.my-learning-v2 .notion-row .h-1\.5 > div { background: #8d9485; }
+.my-learning-v2 .notion-row button.rounded-full { padding: .35rem .55rem; border-radius: 5px; }
+.my-learning-v2 .rounded-2xl { border-radius: 8px; }
+.my-learning-v2 input, .my-learning-v2 select { border-color: #e3e3dd; border-radius: 6px; background: #fff; }
+.my-learning-v2 input:focus, .my-learning-v2 select:focus { border-color: #aaa9a2; box-shadow: 0 0 0 2px #37352f08; }
+.my-learning-v2 .group.relative.rounded-2xl { border-color: #eeeeea; border-radius: 7px; background: #fff; }
+.my-learning-v2 .group.relative.rounded-2xl:hover { background: #f8f8f6; box-shadow: none; }
+.my-learning-v2 section > h2, .my-learning-v2 .space-y-6 > div > h2 { letter-spacing: .04em; }
+@media (max-width: 700px) { .my-learning-v2 { padding-top: 2.25rem; }.my-learning-v2 > h1 { font-size: 2rem; }.my-learning-v2 .notion-row { padding: 1rem .25rem; } }

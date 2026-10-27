@@ -60,6 +60,7 @@ class Settings:
     )
     JWT_ALGORITHM: str = _get_env("JWT_ALGORITHM", "HS256")
     JWT_EXPIRE_DAYS: int = int(_get_env("JWT_EXPIRE_DAYS", "7"))
+    ADMIN_USER_IDS_RAW: str = _get_env("ADMIN_USER_IDS", "")
 
     ADMIN_SESSION_TTL_MINUTES: int = int(
         _get_env("ADMIN_SESSION_TTL_MINUTES", "30")

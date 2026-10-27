@@ -1,0 +1,14 @@
+.auth-v2 { position: relative; background: #fdfdfc; }
+.auth-v2::before { content: ''; position: fixed; inset: 0; pointer-events: none; background-image: radial-gradient(#37352f0b .7px, transparent .7px); background-size: 24px 24px; mask-image: linear-gradient(to right, #000, transparent 65%); }
+.auth-v2 > div { position: relative; }
+.auth-illustration { position: relative; max-width: 520px; margin: auto; }
+.auth-illustration::before { content: ''; position: absolute; inset: 15%; border-radius: 50%; background: #f5f3ec; }
+.auth-card { border-color: #e3e3dd; border-radius: 9px; box-shadow: 0 1px 2px #37352f04; }
+.auth-card .apple-segmented { border-color: #e8e8e2; background: #f4f4f0; }
+.auth-card .apple-input { border-color: #deded8; border-radius: 6px; }
+.auth-card .apple-input:focus { border-color: #aaa9a2; box-shadow: 0 0 0 2px #37352f08; }
+.auth-card button[type='submit'] { border-radius: 6px; background: #353630; }
+.auth-v2 button[aria-label='LearningMaster home'] { width: 48px; height: 48px; border-radius: 10px; box-shadow: 0 1px 3px #37352f0a; }
+.auth-v2 h1 { font-size: 28px; }
+@media (max-width: 700px) { .auth-v2::before { mask-image: linear-gradient(to bottom, #000, transparent 70%); }.auth-card { padding: 22px; } }
+@media (prefers-reduced-motion: reduce) { .auth-v2 *, .auth-v2 *::before, .auth-v2 *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
