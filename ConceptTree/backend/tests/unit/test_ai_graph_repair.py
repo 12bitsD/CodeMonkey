@@ -1,5 +1,5 @@
 from models import GenerateGraphResponse, GraphEdge, GraphNode
-from services.ai_service import _repair_generated_graph
+from services.ai_prompts import _repair_generated_graph
 
 
 def test_repair_generated_graph_uses_flagged_target_when_target_id_is_invalid():

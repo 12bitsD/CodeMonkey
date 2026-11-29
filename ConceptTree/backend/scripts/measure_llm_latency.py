@@ -1,11 +1,12 @@
 """One-shot LLM latency probe. Run from server: `python -m scripts.measure_llm_latency`."""
+
 from __future__ import annotations
 
 import asyncio
 import statistics
 import time
 
-from services.llm.client import get_llm_client
+from services.llm.client import LLMServiceError, get_llm_client
 
 
 async def probe(n: int = 20) -> None:
@@ -16,12 +17,12 @@ async def probe(n: int = 20) -> None:
         start = time.monotonic()
         try:
             await client.chat_json(
-                "You are a test assistant. Return JSON only.",
-                'Please return {"ok": true}',
+                system_prompt="You are a test assistant. Return JSON only.",
+                user_prompt='Please return {"ok": true}',
                 max_tokens=32,
             )
             durations.append(time.monotonic() - start)
-        except Exception as e:
+        except (LLMServiceError, asyncio.TimeoutError) as e:
             failures += 1
             print(f"[{i + 1}/{n}] FAIL: {e}")
             continue

@@ -1,6 +1,8 @@
 import pytest
 
-from services.deep_learn.agents.assessment_per_question import AssessmentPerQuestionAgent
+from services.deep_learn.agents.assessment_per_question import (
+    AssessmentPerQuestionAgent,
+)
 
 
 @pytest.mark.asyncio
@@ -8,7 +10,11 @@ async def test_assessment_rejects_copied_question_without_llm(monkeypatch):
     async def fail_if_called(*args, **kwargs):
         raise AssertionError("LLM should not be called for copied questions")
 
-    monkeypatch.setattr("services.llm.client.UnifiedLLMClient.chat_json", fail_if_called, raising=False)
+    monkeypatch.setattr(
+        "services.llm.client.UnifiedLLMClient.chat_json",
+        fail_if_called,
+        raising=False,
+    )
 
     agent = AssessmentPerQuestionAgent()
     question = "解释动量法的一阶动量公式如何通过指数移动平均来实现平滑更新？"
@@ -30,7 +36,11 @@ async def test_assessment_rejects_too_short_answer_without_llm(monkeypatch):
     async def fail_if_called(*args, **kwargs):
         raise AssertionError("LLM should not be called for thin answers")
 
-    monkeypatch.setattr("services.llm.client.UnifiedLLMClient.chat_json", fail_if_called, raising=False)
+    monkeypatch.setattr(
+        "services.llm.client.UnifiedLLMClient.chat_json",
+        fail_if_called,
+        raising=False,
+    )
 
     agent = AssessmentPerQuestionAgent()
     result = await agent.run(

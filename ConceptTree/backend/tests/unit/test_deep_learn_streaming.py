@@ -1,17 +1,17 @@
 import pytest
 
 from models_deep_learn import SessionState
-from models_deep_learn import AssessmentOverallOutput, AssessmentPerQuestionOutput, TeachingOutput
+from models_deep_learn import (
+    AssessmentOverallOutput,
+    AssessmentPerQuestionOutput,
+    TeachingOutput,
+)
 from models_memory import DiagramSpec, VisualDecision
 import services.deep_learn.service as service_module
-from services.deep_learn.service import (
-    DeepLearnService,
-    _split_text_for_streaming,
-    _sse,
-)
+from services.deep_learn.service import DeepLearnService
+from services.deep_learn.stream_events import _split_text_for_streaming, _sse
 
-
-pytestmark = pytest.mark.no_db
+pytestmark = pytest.mark.no_db  # bits:allow(BCS011): pytest 模块级标记
 
 
 def _session(state="INITIALIZING"):
@@ -35,17 +35,40 @@ def _session(state="INITIALIZING"):
     )
 
 
+class _EmptyCursor:
+    def fetchone(self):
+        return None
+
+    def fetchall(self):
+        return []
+
+
+class _FakeDb:
+    def execute(self, *_args, **_kwargs):
+        return _EmptyCursor()
+
+
+class FakeDbContext:
+    def __enter__(self):
+        return _FakeDb()
+
+    def __exit__(self, *_args):
+        return False
+
+
 async def _collect(generator):
     return [event async for event in generator]
 
 
 @pytest.mark.asyncio
-async def test_localize_node_meta_translates_historical_chinese_content_for_english(monkeypatch):
+async def test_localize_node_meta_translates_historical_chinese_for_english(
+    monkeypatch,
+):
     calls = []
 
     class FakeLlm:
-        async def chat_json(self, system, user, **kwargs):
-            calls.append((system, user, kwargs))
+        async def chat_json(self, *, system_prompt, user_prompt, **kwargs):
+            calls.append((system_prompt, user_prompt, kwargs))
             return {
                 "node_name": "Numerical gradient checking",
                 "node_why": "Verify analytical gradients before training.",
@@ -76,10 +99,15 @@ async def test_localize_node_meta_translates_historical_chinese_content_for_engl
 
 
 def test_split_text_for_streaming_returns_multiple_chunks():
-    chunks = _split_text_for_streaming("第一句很短。第二句也会独立推送。第三句继续用于验证。", chunk_size=12)
+    chunks = _split_text_for_streaming(
+        "第一句很短。第二句也会独立推送。第三句继续用于验证。", chunk_size=12
+    )
 
     assert len(chunks) > 1
-    assert "".join(chunks) == "第一句很短。第二句也会独立推送。第三句继续用于验证。"
+    assert (
+        "".join(chunks)
+        == "第一句很短。第二句也会独立推送。第三句继续用于验证。"
+    )
 
 
 @pytest.mark.asyncio
@@ -91,7 +119,9 @@ async def test_initialize_stream_always_ends_with_done():
 
     service._run_teach = fake_run_teach
 
-    events = await _collect(service.stream_initialize(_session(), {"node_name": "n"}))
+    events = await _collect(
+        service.stream_initialize(_session(), {"node_name": "n"})
+    )
 
     assert events[0] == _sse("chunk", text="hello")
     assert events[-1] == _sse("done")
@@ -101,7 +131,9 @@ async def test_initialize_stream_always_ends_with_done():
 async def test_initialize_invalid_state_still_ends_with_done():
     service = DeepLearnService()
 
-    events = await _collect(service.stream_initialize(_session("QUESTIONING"), {}))
+    events = await _collect(
+        service.stream_initialize(_session("QUESTIONING"), {})
+    )
 
     assert any('"type": "error"' in event for event in events)
     assert events[-1] == _sse("done")
@@ -109,13 +141,6 @@ async def test_initialize_invalid_state_still_ends_with_done():
 
 @pytest.mark.asyncio
 async def test_run_teach_streams_content_in_multiple_chunks(monkeypatch):
-    class FakeDbContext:
-        def __enter__(self):
-            return object()
-
-        def __exit__(self, *_args):
-            return False
-
     service = DeepLearnService()
 
     async def fake_stream_run(**_kwargs):
@@ -123,11 +148,17 @@ async def test_run_teach_streams_content_in_multiple_chunks(monkeypatch):
         yield {"type": "content", "text": "继续流式输出"}
         yield {
             "type": "done",
-            "output": TeachingOutput(content="第一段内容继续流式输出", questions=[]),
+            "output": TeachingOutput(
+                content="第一段内容继续流式输出", questions=[]
+            ),
         }
 
-    monkeypatch.setattr(service_module, "get_db_context", lambda: FakeDbContext())
-    monkeypatch.setattr(service_module, "update_session", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        service_module, "get_db_context", lambda: FakeDbContext()
+    )
+    monkeypatch.setattr(
+        service_module, "update_session", lambda *_args, **_kwargs: None
+    )
     service.teaching_agent.stream_run = fake_stream_run
 
     events = await _collect(
@@ -145,13 +176,6 @@ async def test_run_teach_streams_content_in_multiple_chunks(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_run_teach_persists_questions_for_session_resume(monkeypatch):
-    class FakeDbContext:
-        def __enter__(self):
-            return object()
-
-        def __exit__(self, *_args):
-            return False
-
     updated = {}
     service = DeepLearnService()
 
@@ -159,13 +183,17 @@ async def test_run_teach_persists_questions_for_session_resume(monkeypatch):
         yield {"type": "content", "text": "核心讲解"}
         yield {
             "type": "done",
-            "output": TeachingOutput(content="核心讲解", questions=["诊断题", "应用题", "变式题"]),
+            "output": TeachingOutput(
+                content="核心讲解", questions=["诊断题", "应用题", "变式题"]
+            ),
         }
 
     def fake_update(_db, _session_id, **fields):
         updated.update(fields)
 
-    monkeypatch.setattr(service_module, "get_db_context", lambda: FakeDbContext())
+    monkeypatch.setattr(
+        service_module, "get_db_context", lambda: FakeDbContext()
+    )
     monkeypatch.setattr(service_module, "update_session", fake_update)
     service.teaching_agent.stream_run = fake_stream_run
 
@@ -188,13 +216,6 @@ async def test_run_teach_persists_questions_for_session_resume(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_run_teach_skips_visual_agent_when_hint_is_none(monkeypatch):
-    class FakeDbContext:
-        def __enter__(self):
-            return object()
-
-        def __exit__(self, *_args):
-            return False
-
     class FailIfCalled:
         async def decide(self, **_kwargs):
             raise AssertionError("visual agent must not run for a none hint")
@@ -204,11 +225,17 @@ async def test_run_teach_skips_visual_agent_when_hint_is_none(monkeypatch):
     async def fake_stream_run(**_kwargs):
         yield {
             "type": "done",
-            "output": TeachingOutput(content="纯文字讲解", questions=[], visual_hint="none"),
+            "output": TeachingOutput(
+                content="纯文字讲解", questions=[], visual_hint="none"
+            ),
         }
 
-    monkeypatch.setattr(service_module, "get_db_context", lambda: FakeDbContext())
-    monkeypatch.setattr(service_module, "update_session", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        service_module, "get_db_context", lambda: FakeDbContext()
+    )
+    monkeypatch.setattr(
+        service_module, "update_session", lambda *_args, **_kwargs: None
+    )
     service.teaching_agent.stream_run = fake_stream_run
     service.visual_decision = FailIfCalled()
 
@@ -225,39 +252,60 @@ async def test_run_teach_skips_visual_agent_when_hint_is_none(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_run_teach_emits_and_persists_valid_diagram_spec(monkeypatch):
-    class FakeDbContext:
-        def __enter__(self):
-            return object()
-
-        def __exit__(self, *_args):
-            return False
-
     diagram = DiagramSpec(
         version=1,
         title="概念关系",
         layout="flow",
         nodes=[
-            {"id": "input", "title": "输入", "summary": "接收信息", "details": {}},
-            {"id": "output", "title": "输出", "summary": "产生结果", "role": "core", "details": {}},
+            {
+                "id": "input",
+                "title": "输入",
+                "summary": "接收信息",
+                "details": {},
+            },
+            {
+                "id": "output",
+                "title": "输出",
+                "summary": "产生结果",
+                "role": "core",
+                "details": {},
+            },
         ],
-        edges=[{"source": "input", "target": "output", "relation": "causes", "label": "处理"}],
+        edges=[
+            {
+                "source": "input",
+                "target": "output",
+                "relation": "causes",
+                "label": "处理",
+            }
+        ],
     )
 
     class FakeVisualAgent:
         async def decide(self, **kwargs):
             assert kwargs["language"] == "zh-CN"
-            return VisualDecision(visual_type="diagram", diagram=diagram, reason="有因果关系")
+            return VisualDecision(
+                visual_type="diagram", diagram=diagram, reason="有因果关系"
+            )
 
     service = DeepLearnService()
 
     async def fake_stream_run(**_kwargs):
         yield {
             "type": "done",
-            "output": TeachingOutput(content="关系讲解", questions=["先回答问题"], visual_hint="relationship"),
+            "output": TeachingOutput(
+                content="关系讲解",
+                questions=["先回答问题"],
+                visual_hint="relationship",
+            ),
         }
 
-    monkeypatch.setattr(service_module, "get_db_context", lambda: FakeDbContext())
-    monkeypatch.setattr(service_module, "update_session", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        service_module, "get_db_context", lambda: FakeDbContext()
+    )
+    monkeypatch.setattr(
+        service_module, "update_session", lambda *_args, **_kwargs: None
+    )
     service.teaching_agent.stream_run = fake_stream_run
     service.visual_decision = FakeVisualAgent()
     session = _session()
@@ -271,28 +319,35 @@ async def test_run_teach_emits_and_persists_valid_diagram_spec(monkeypatch):
         ),
     )
 
-    assert any('"type": "visual_diagram"' in event and '"title": "概念关系"' in event for event in events)
-    question_index = next(index for index, event in enumerate(events) if '"type": "questions"' in event)
+    assert any(
+        '"type": "visual_diagram"' in event and '"title": "概念关系"' in event
+        for event in events
+    )
+    question_index = next(
+        index
+        for index, event in enumerate(events)
+        if '"type": "questions"' in event
+    )
     state_index = next(
-        index for index, event in enumerate(events)
+        index
+        for index, event in enumerate(events)
         if '"type": "state_change"' in event and '"to": "QUESTIONING"' in event
     )
-    diagram_index = next(index for index, event in enumerate(events) if '"type": "visual_diagram"' in event)
+    diagram_index = next(
+        index
+        for index, event in enumerate(events)
+        if '"type": "visual_diagram"' in event
+    )
     assert question_index < diagram_index
     assert state_index < diagram_index
-    diagram_turn = next(turn for turn in session.recent_turns if turn.get("kind") == "diagram")
+    diagram_turn = next(
+        turn for turn in session.recent_turns if turn.get("kind") == "diagram"
+    )
     assert diagram_turn["content"]["version"] == 1
 
 
 @pytest.mark.asyncio
 async def test_failed_concept_emits_failed_status(monkeypatch):
-    class FakeDbContext:
-        def __enter__(self):
-            return object()
-
-        def __exit__(self, *_args):
-            return False
-
     updated = {}
     service = DeepLearnService()
 
@@ -309,7 +364,9 @@ async def test_failed_concept_emits_failed_status(monkeypatch):
     def fake_update(_db, _session_id, **fields):
         updated.update(fields)
 
-    monkeypatch.setattr(service_module, "get_db_context", lambda: FakeDbContext())
+    monkeypatch.setattr(
+        service_module, "get_db_context", lambda: FakeDbContext()
+    )
     monkeypatch.setattr(service_module, "update_session", fake_update)
     service.assessment_per_q.run = fake_assessment_run
 
@@ -320,23 +377,21 @@ async def test_failed_concept_emits_failed_status(monkeypatch):
             session,
             {"node_name": "节点", "node_why": "", "what_list": ["概念"]},
             "错误回答",
-            False,
+            is_test=False,
         ),
     )
 
     assert updated["concepts_status"] == {"0": "failed"}
-    assert any('"type": "concept_update"' in event and '"status": "failed"' in event for event in events)
+    assert any(
+        '"type": "concept_update"' in event and '"status": "failed"' in event
+        for event in events
+    )
 
 
 @pytest.mark.asyncio
-async def test_last_concept_correct_enters_test_confirmation_without_completion_gate(monkeypatch):
-    class FakeDbContext:
-        def __enter__(self):
-            return object()
-
-        def __exit__(self, *_args):
-            return False
-
+async def test_last_concept_correct_enters_test_confirmation_without_gate(
+    monkeypatch,
+):
     updates = []
     service = DeepLearnService()
 
@@ -365,7 +420,9 @@ async def test_last_concept_correct_enters_test_confirmation_without_completion_
     def fake_update(_db, _session_id, **fields):
         updates.append(fields)
 
-    monkeypatch.setattr(service_module, "get_db_context", lambda: FakeDbContext())
+    monkeypatch.setattr(
+        service_module, "get_db_context", lambda: FakeDbContext()
+    )
     monkeypatch.setattr(service_module, "update_session", fake_update)
     service.assessment_per_q.run = fake_assessment_run
     service.assessment_overall.run_readiness = fake_readiness_run
@@ -378,15 +435,34 @@ async def test_last_concept_correct_enters_test_confirmation_without_completion_
     events = await _collect(
         service._run_assessment(
             session,
-            {"node_name": "node", "node_why": "", "what_list": session.what_list},
+            {
+                "node_name": "node",
+                "node_why": "",
+                "what_list": session.what_list,
+            },
             "correct answer",
-            False,
+            is_test=False,
         ),
     )
 
-    assert any('"type": "concept_update"' in event and '"index": 1' in event and '"status": "done"' in event for event in events)
-    assert any('"type": "state_change"' in event and '"to": "AI_ASSESSING_READINESS"' in event for event in events)
-    assert any('"type": "state_change"' in event and '"to": "CONFIRMING_TEST"' in event for event in events)
-    assert any('"type": "test_confirm_prompt"' in event and '"confirm_test"' in event for event in events)
+    assert any(
+        '"type": "concept_update"' in event
+        and '"index": 1' in event
+        and '"status": "done"' in event
+        for event in events
+    )
+    assert any(
+        '"type": "state_change"' in event
+        and '"to": "AI_ASSESSING_READINESS"' in event
+        for event in events
+    )
+    assert any(
+        '"type": "state_change"' in event and '"to": "CONFIRMING_TEST"' in event
+        for event in events
+    )
+    assert any(
+        '"type": "test_confirm_prompt"' in event and '"confirm_test"' in event
+        for event in events
+    )
     assert not any('"type": "show_commands"' in event for event in events)
     assert any(update.get("state") == "CONFIRMING_TEST" for update in updates)

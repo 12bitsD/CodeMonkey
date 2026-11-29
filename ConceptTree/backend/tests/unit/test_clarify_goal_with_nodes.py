@@ -2,21 +2,29 @@ import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 from services.ai_service import AIService
 
-pytestmark = pytest.mark.no_db
+pytestmark = pytest.mark.no_db  # bits:allow(BCS011): pytest 模块级标记
 
-EXISTING_NODES = [
-    {"id": "n1", "name": "矩阵乘法", "status": "learned"},
-    {"id": "n2", "name": "链式法则", "status": "unlearned"},
-    {"id": "n3", "name": "反向传播", "status": "unlearned"},
-]
 
-MOCK_RESULT = {
-    "interpretation": "用Python实现反向传播",
-    "isLargeChange": False,
-    "suggestion": "modify",
-    "reason": "目标更具体",
-    "changes": {"keep": ["n1", "n2"], "remove": ["n3"], "add": ["Python实现基础"]},
-}
+def _existing_nodes() -> list[dict]:
+    return [
+        {"id": "n1", "name": "矩阵乘法", "status": "learned"},
+        {"id": "n2", "name": "链式法则", "status": "unlearned"},
+        {"id": "n3", "name": "反向传播", "status": "unlearned"},
+    ]
+
+
+def _mock_result() -> dict:
+    return {
+        "interpretation": "用Python实现反向传播",
+        "isLargeChange": False,
+        "suggestion": "modify",
+        "reason": "目标更具体",
+        "changes": {
+            "keep": ["n1", "n2"],
+            "remove": ["n3"],
+            "add": ["Python实现基础"],
+        },
+    }
 
 
 class TestClarifyGoalWithNodes:
@@ -26,7 +34,7 @@ class TestClarifyGoalWithNodes:
 
         async def capture(system_prompt, user_prompt, **kwargs):
             captured["user"] = user_prompt
-            return MOCK_RESULT
+            return _mock_result()
 
         with patch("services.ai_service.get_llm_client") as mock:
             mock.return_value = MagicMock(chat_json=capture)
@@ -34,7 +42,7 @@ class TestClarifyGoalWithNodes:
             result = await service.clarify_goal(
                 original_goal="学Python",
                 new_goal="学Python数据分析",
-                existing_nodes=EXISTING_NODES,
+                existing_nodes=_existing_nodes(),
             )
 
         assert "n1" in captured["user"]
@@ -61,7 +69,7 @@ class TestClarifyGoalWithNodes:
             )
             service = AIService()
             result = await service.clarify_goal(
-                "学Python", "学Java", existing_nodes=None
+                original_goal="学Python", new_goal="学Java", existing_nodes=None
             )
 
         assert result.success is True
@@ -74,7 +82,11 @@ class TestClarifyGoalWithNodes:
                 chat_json=AsyncMock(side_effect=Exception("LLM timeout"))
             )
             service = AIService()
-            result = await service.clarify_goal("a", "b", existing_nodes=EXISTING_NODES)
+            result = await service.clarify_goal(
+                original_goal="a",
+                new_goal="b",
+                existing_nodes=_existing_nodes(),
+            )
 
         assert result.success is False
         assert result.error.code == "AI_SERVICE_ERROR"

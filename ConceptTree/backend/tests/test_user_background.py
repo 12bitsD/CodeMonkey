@@ -35,14 +35,18 @@ def test_generate_graph_request_with_user_background():
 def test_generate_graph_request_without_user_background():
     from routers.ai import GenerateGraphRequest
 
-    req = GenerateGraphRequest(input="学Python", interpretation="掌握Python基础")
+    req = GenerateGraphRequest(
+        input="学Python", interpretation="掌握Python基础"
+    )
     assert req.userBackground is None
 
 
 def test_clarify_goal_request_valid():
     from routers.ai import ClarifyGoalRequest
 
-    req = ClarifyGoalRequest(originalGoal="学Python", newGoal="学Python数据分析")
+    req = ClarifyGoalRequest(
+        originalGoal="学Python", newGoal="学Python数据分析"
+    )
     assert req.newGoal == "学Python数据分析"
     assert req.originalGoal == "学Python"
 

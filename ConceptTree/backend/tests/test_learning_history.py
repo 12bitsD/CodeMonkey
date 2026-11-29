@@ -1,10 +1,11 @@
-import pytest
 from services.learning_history import get_learning_history
 
 
 class TestGetLearningHistory:
     def test_returns_empty_history_for_new_user(self, db):
-        history = get_learning_history(user_id="u_a", plan_id="nonexistent", db=db)
+        history = get_learning_history(
+            user_id="u_a", plan_id="nonexistent", db=db
+        )
 
         assert history["last_node"] is None
         assert history["last_session"] is None

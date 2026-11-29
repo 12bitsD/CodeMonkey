@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import {
   BookOpen,
   ChevronRight,
@@ -70,7 +70,13 @@ const SidebarContent = ({ active, onNavigate, onClose }) => {
           <span className="truncate text-sm font-semibold tracking-[-0.01em] text-[#202020]">
             LearningMaster
           </span>
-          <ChevronRight size={13} className="ml-auto text-[#9b9a97] opacity-0 transition-opacity group-hover:opacity-100" />
+          <ChevronRight
+            size={13}
+            className={
+              "ml-auto text-[#9b9a97] opacity-0 transition-opacity " +
+              "group-hover:opacity-100"
+            }
+          />
         </button>
         {onClose ? (
           <button
@@ -84,7 +90,10 @@ const SidebarContent = ({ active, onNavigate, onClose }) => {
         ) : null}
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-2 pb-4 custom-scrollbar" aria-label={t("nav.workspace") }>
+      <nav
+        className="flex-1 overflow-y-auto px-2 pb-4 custom-scrollbar"
+        aria-label={t("nav.workspace")}
+      >
         <div className="space-y-0.5">
           <NavButton
             active={active === "home"}
@@ -118,10 +127,17 @@ const SidebarContent = ({ active, onNavigate, onClose }) => {
                   type="button"
                   key={plan.id}
                   onClick={() => go(`/graph/${plan.id}`)}
-                  className="flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-sm text-[#6f6e6b] hover:bg-black/[0.04] hover:text-[#202020]"
+                  className={
+                    "flex min-h-8 w-full items-center gap-2 rounded-md " +
+                    "px-2.5 " +
+                    "text-left text-sm text-[#6f6e6b] hover:bg-black/[0.04] " +
+                    "hover:text-[#202020]"
+                  }
                 >
                   <span className="text-[13px]" aria-hidden="true">▱</span>
-                  <span className="truncate" title={plan.title}>{compactPlanTitle(plan.title)}</span>
+                  <span className="truncate" title={plan.title}>
+                    {compactPlanTitle(plan.title)}
+                  </span>
                 </button>
               ))}
             </div>
@@ -165,7 +181,13 @@ const WorkspaceShell = ({ active, children, contentClassName = "" }) => {
         <SidebarContent active={active} />
       </aside>
 
-      <header className="sticky top-0 z-30 flex h-12 items-center justify-between border-b border-black/[0.07] bg-[rgba(255,253,248,0.9)] px-3 backdrop-blur-xl lg:hidden">
+      <header
+        className={
+          "sticky top-0 z-30 flex h-12 items-center justify-between " +
+          "border-b border-black/[0.07] bg-[rgba(255,253,248,0.9)] " +
+          "px-3 backdrop-blur-xl lg:hidden"
+        }
+      >
         <button
           type="button"
           onClick={() => setMobileOpen(true)}
@@ -174,7 +196,9 @@ const WorkspaceShell = ({ active, children, contentClassName = "" }) => {
         >
           <Menu size={18} />
         </button>
-        <span className="text-sm font-semibold text-[#202020]">LearningMaster</span>
+        <span className="text-sm font-semibold text-[#202020]">
+          LearningMaster
+        </span>
         <span className="h-8 w-8" aria-hidden="true" />
       </header>
 
@@ -186,7 +210,12 @@ const WorkspaceShell = ({ active, children, contentClassName = "" }) => {
             aria-label={t("nav.closeMenu")}
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="absolute inset-y-0 left-0 w-[min(19rem,88vw)] border-r border-black/10 shadow-[16px_0_48px_rgba(0,0,0,0.12)]">
+          <aside
+            className={
+              "absolute inset-y-0 left-0 w-[min(19rem,88vw)] border-r " +
+              "border-black/10 shadow-[16px_0_48px_rgba(0,0,0,0.12)]"
+            }
+          >
             <SidebarContent
               active={active}
               onNavigate={() => setMobileOpen(false)}
@@ -196,7 +225,9 @@ const WorkspaceShell = ({ active, children, contentClassName = "" }) => {
         </div>
       ) : null}
 
-      <main className={`min-h-screen lg:pl-60 ${contentClassName}`}>{children}</main>
+      <main className={`min-h-screen lg:pl-60 ${contentClassName}`}>
+        {children}
+      </main>
     </div>
   );
 };

@@ -121,7 +121,9 @@ def test_pause_archive_restore_resume_plan(client, auth_headers_a):
     assert archived.json()["data"]["status"] == "archived"
     assert archived.json()["data"]["archivedReason"] == "manual"
 
-    restored = client.put(f"/api/plans/{plan_id}/restore", headers=auth_headers_a)
+    restored = client.put(
+        f"/api/plans/{plan_id}/restore", headers=auth_headers_a
+    )
     assert restored.status_code == 200
     assert restored.json()["data"]["status"] == "active"
     assert restored.json()["data"]["archivedReason"] is None

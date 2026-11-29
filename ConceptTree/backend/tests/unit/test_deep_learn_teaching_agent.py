@@ -7,38 +7,43 @@ from services.deep_learn.agents.teaching import (
     _format_recent_turns,
 )
 
-
-pytestmark = pytest.mark.no_db
+pytestmark = pytest.mark.no_db  # bits:allow(BCS011): pytest 模块级标记
 
 
 def test_extract_json_string_value_decodes_partial_content():
-    partial, complete = _extract_json_string_value('{"content":"第一句\\n第二', "content")
+    partial, complete = _extract_json_string_value(
+        '{"content":"第一句\\n第二', "content"
+    )
     assert partial == "第一句\n第二"
     assert complete is False
 
-    full, complete = _extract_json_string_value('{"content":"第一句\\n第二句","questions":[]}', "content")
+    full, complete = _extract_json_string_value(
+        '{"content":"第一句\\n第二句","questions":[]}', "content"
+    )
     assert full == "第一句\n第二句"
     assert complete is True
 
 
 def test_recent_turn_formatter_compacts_visual_payloads():
-    formatted = _format_recent_turns([
-        {
-            "role": "assistant",
-            "kind": "mermaid",
-            "content": "graph LR\nA[概念]-->B[机制]",
-        },
-        {
-            "role": "assistant",
-            "kind": "diagram",
-            "content": {
-                "version": 1,
-                "title": "导数关系",
-                "nodes": [{"id": "a"}, {"id": "b"}],
-                "edges": [{"source": "a", "target": "b"}],
+    formatted = _format_recent_turns(
+        [
+            {
+                "role": "assistant",
+                "kind": "mermaid",
+                "content": "graph LR\nA[概念]-->B[机制]",
             },
-        },
-    ])
+            {
+                "role": "assistant",
+                "kind": "diagram",
+                "content": {
+                    "version": 1,
+                    "title": "导数关系",
+                    "nodes": [{"id": "a"}, {"id": "b"}],
+                    "edges": [{"source": "a", "target": "b"}],
+                },
+            },
+        ]
+    )
 
     assert "graph LR" not in formatted
     assert "A[概念]-->B[机制]" not in formatted

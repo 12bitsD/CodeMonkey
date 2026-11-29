@@ -4,7 +4,9 @@ export const DIAGRAM_NODE_WIDTH = 176;
 export const DIAGRAM_NODE_HEIGHT = 92;
 
 const distribute = (count, start, end) => {
-  if (count <= 1) return [(start + end) / 2];
+  if (count <= 1) {
+    return [(start + end) / 2];
+  }
   return Array.from({ length: count }, (_, index) => (
     start + ((end - start) * index) / (count - 1)
   ));
@@ -45,7 +47,8 @@ const radialLayout = (nodes) => {
   return [
     { id: center.id, x: 450, y: 240 },
     ...others.map((node, index) => {
-      const angle = (-Math.PI / 2) + (index * Math.PI * 2) / Math.max(others.length, 1);
+      const count = Math.max(others.length, 1);
+      const angle = -Math.PI / 2 + (index * Math.PI * 2) / count;
       return {
         id: node.id,
         x: 450 + Math.cos(angle) * 300,
@@ -74,7 +77,9 @@ const cycleLayout = (nodes) => nodes.map((node, index) => {
 
 export function layoutDiagram(spec) {
   const nodes = Array.isArray(spec?.nodes) ? spec.nodes : [];
-  if (nodes.length === 0) return [];
+  if (nodes.length === 0) {
+    return [];
+  }
   switch (spec.layout) {
     case 'hierarchy': return hierarchyLayout(nodes);
     case 'radial': return radialLayout(nodes);

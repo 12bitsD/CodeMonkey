@@ -6,8 +6,7 @@ from services.deep_learn.memory.update_service import (
     _should_aggregate_procedural,
 )
 
-
-pytestmark = pytest.mark.no_db
+pytestmark = pytest.mark.no_db  # bits:allow(BCS011): pytest 模块级标记
 
 
 def test_procedural_aggregation_schedule_starts_at_three_then_every_five():

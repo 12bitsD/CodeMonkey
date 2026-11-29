@@ -51,6 +51,8 @@ Thumbs.db
 .pytest_cache/
 .coverage
 htmlcov/
+test-results/
+playwright-report/
 
 # Node
 node_modules/

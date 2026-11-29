@@ -9,7 +9,6 @@ from database import DbSession, get_db
 from utils.auth import create_access_token, verify_token
 from utils.password import verify_password
 
-
 ADMIN_COOKIE_NAME = "concept_tree_admin_session"
 
 
@@ -71,7 +70,10 @@ def get_admin_subject(
     if not admin_token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"code": "ADMIN_SESSION_REQUIRED", "message": "需要管理员会话"},
+            detail={
+                "code": "ADMIN_SESSION_REQUIRED",
+                "message": "需要管理员会话",
+            },
         )
 
     payload = verify_token(admin_token)
@@ -79,7 +81,10 @@ def get_admin_subject(
     if not user_id or payload.get("scope") != "admin":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"code": "INVALID_ADMIN_SESSION", "message": "管理员会话无效"},
+            detail={
+                "code": "INVALID_ADMIN_SESSION",
+                "message": "管理员会话无效",
+            },
         )
     return str(user_id)
 

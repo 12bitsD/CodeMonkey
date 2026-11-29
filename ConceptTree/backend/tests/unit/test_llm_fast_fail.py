@@ -4,7 +4,7 @@ from services.llm.client import LLMServiceError, UnifiedLLMClient
 from services.llm.providers import LLMMessage, LLMResponse
 from services.llm.providers.openai_compatible import LLMProviderError
 
-pytestmark = pytest.mark.no_db
+pytestmark = pytest.mark.no_db  # bits:allow(BCS011): pytest 模块级标记
 
 
 class _AuthFailProvider:
@@ -112,6 +112,6 @@ async def test_chat_json_accepts_unescaped_control_characters_from_json_mode():
 
     client.chat = fake_chat
 
-    result = await client.chat_json("system", "user")
+    result = await client.chat_json(system_prompt="system", user_prompt="user")
 
     assert result == {"is_correct": True, "feedback": "第一行\n第二行"}

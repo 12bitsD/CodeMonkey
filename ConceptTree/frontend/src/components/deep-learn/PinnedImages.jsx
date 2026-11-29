@@ -8,15 +8,21 @@ export default function PinnedImages({ pinned = [], onUnpin }) {
   const [previewImage, setPreviewImage] = useState(null);
 
   useEffect(() => {
-    if (!previewImage) return undefined;
+    if (!previewImage) {
+      return undefined;
+    }
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') setPreviewImage(null);
+      if (event.key === 'Escape') {
+        setPreviewImage(null);
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [previewImage]);
 
-  if (pinned.length === 0) return null;
+  if (pinned.length === 0) {
+    return null;
+  }
 
   const openPreview = (img) => setPreviewImage(img);
   const closePreview = () => setPreviewImage(null);
@@ -35,7 +41,11 @@ export default function PinnedImages({ pinned = [], onUnpin }) {
         />
       );
     }
-    return <div className="p-6 text-center text-zinc-400 text-sm">{t('deep.image.loadFailed')}</div>;
+    return (
+      <div className="p-6 text-center text-zinc-400 text-sm">
+        {t('deep.image.loadFailed')}
+      </div>
+    );
   };
 
   return (
@@ -55,10 +65,20 @@ export default function PinnedImages({ pinned = [], onUnpin }) {
                     openPreview(img);
                   }
                 }}
-                className="group cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2"
+                className={
+                  "group cursor-zoom-in outline-none focus-visible:ring-2 " +
+                  "focus-visible:ring-amber-400 focus-visible:ring-offset-2"
+                }
               >
                 {renderPinnedContent(img)}
-                <span className="absolute bottom-2 right-2 rounded-full bg-white/85 p-1.5 text-zinc-600 opacity-0 shadow transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                <span
+                  className={
+                    "absolute bottom-2 right-2 rounded-full bg-white/85 " +
+                    "p-1.5 " +
+                    "text-zinc-600 opacity-0 shadow transition-opacity " +
+                    "group-hover:opacity-100 group-focus-visible:opacity-100"
+                  }
+                >
                   <Maximize2 size={14} />
                 </span>
               </div>
@@ -84,7 +104,9 @@ export default function PinnedImages({ pinned = [], onUnpin }) {
             >
               <X size={14} />
             </button>
-            {img.caption && <p className="px-3 py-2 text-xs text-zinc-500">{img.caption}</p>}
+            {img.caption && (
+              <p className="px-3 py-2 text-xs text-zinc-500">{img.caption}</p>
+            )}
           </div>
         ))}
       </div>
@@ -106,9 +128,13 @@ export default function PinnedImages({ pinned = [], onUnpin }) {
             >
               <X size={18} />
             </button>
-            <div className="pt-6">{renderPinnedContent(previewImage, true)}</div>
+            <div className="pt-6">
+              {renderPinnedContent(previewImage, true)}
+            </div>
             {previewImage.caption && (
-              <p className="px-2 pt-3 text-sm text-zinc-600">{previewImage.caption}</p>
+              <p className="px-2 pt-3 text-sm text-zinc-600">
+                {previewImage.caption}
+              </p>
             )}
           </div>
         </div>

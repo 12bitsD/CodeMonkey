@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import logging
 import os
 import re
+from collections.abc import Mapping
 from contextlib import contextmanager
 from threading import Lock
-from typing import Any, Callable, Generator, Mapping, Optional, Sequence
+from typing import Any, Callable, Generator, Optional, Sequence
 
 import psycopg2
 from psycopg2 import pool as psycopg2_pool
@@ -12,16 +14,51 @@ from psycopg2.extras import Json, RealDictCursor
 
 from config import settings
 
+logger = logging.getLogger(__name__)
+
 _VALID_SCHEMA_RE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$", re.IGNORECASE)
-_CONNECTION_POOL: Optional["psycopg2_pool.ThreadedConnectionPool"] = None
-_POOL_LOCK = Lock()
 
 
 class SchemaNotReadyError(RuntimeError):
     def __init__(self, missing_columns: Sequence[str]):
         self.missing_columns = list(missing_columns)
         missing = ", ".join(self.missing_columns)
-        super().__init__(f"Database schema is missing required columns: {missing}")
+        super().__init__(
+            f"Database schema is missing required columns: {missing}"
+        )
+
+
+class _ConnectionPoolRegistry:
+    """Owns the lazy psycopg2 pool lifecycle behind an explicit lock."""
+
+    def __init__(self) -> None:
+        self._pool: Optional[psycopg2_pool.ThreadedConnectionPool] = None
+        self._lock = Lock()
+
+    def get(self) -> psycopg2_pool.ThreadedConnectionPool:
+        if not settings.DATABASE_URL:
+            raise RuntimeError("DATABASE_URL is required")
+
+        with self._lock:
+            if self._pool is None:
+                min_size = max(1, settings.DB_POOL_MIN_SIZE)
+                max_size = max(min_size, settings.DB_POOL_MAX_SIZE)
+                self._pool = psycopg2_pool.ThreadedConnectionPool(
+                    minconn=min_size,
+                    maxconn=max_size,
+                    dsn=settings.DATABASE_URL,
+                    connect_timeout=max(1, settings.DB_CONNECT_TIMEOUT),
+                )
+            return self._pool
+
+    def close(self) -> None:
+        with self._lock:
+            if self._pool is not None:
+                self._pool.closeall()
+                self._pool = None
+
+
+_pool_registry = _ConnectionPoolRegistry()
 
 
 def _convert_placeholders(sql: str) -> str:
@@ -40,8 +77,9 @@ def _adapt_params(params: Optional[Sequence[Any]]) -> Optional[list[Any]]:
     return adapted
 
 
-def _get_database_schema() -> str:
-    return (os.environ.get("DATABASE_SCHEMA") or settings.DATABASE_SCHEMA).strip()
+def _get_database_schema(env: Mapping[str, str] | None = None) -> str:
+    source = env if env is not None else os.environ
+    return (source.get("DATABASE_SCHEMA") or settings.DATABASE_SCHEMA).strip()
 
 
 def _validate_schema_name(schema: str) -> None:
@@ -49,11 +87,13 @@ def _validate_schema_name(schema: str) -> None:
         raise ValueError(f"Invalid DATABASE_SCHEMA name: {schema!r}")
 
 
-def _configure_connection(conn: "psycopg2.extensions.connection") -> None:
+def _configure_connection(conn: psycopg2.extensions.connection) -> None:
     schema = _get_database_schema()
     _validate_schema_name(schema)
     with conn.cursor() as cur:
-        cur.execute("SET statement_timeout TO %s", (settings.DB_STATEMENT_TIMEOUT_MS,))
+        cur.execute(
+            "SET statement_timeout TO %s", (settings.DB_STATEMENT_TIMEOUT_MS,)
+        )
         cur.execute("SET lock_timeout TO %s", (settings.DB_LOCK_TIMEOUT_MS,))
         cur.execute(
             "SET idle_in_transaction_session_timeout TO %s",
@@ -64,35 +104,27 @@ def _configure_connection(conn: "psycopg2.extensions.connection") -> None:
     conn.commit()
 
 
-def get_connection_pool() -> "psycopg2_pool.ThreadedConnectionPool":
-    global _CONNECTION_POOL
-
-    if not settings.DATABASE_URL:
-        raise RuntimeError("DATABASE_URL is required")
-
-    with _POOL_LOCK:
-        if _CONNECTION_POOL is None:
-            min_size = max(1, settings.DB_POOL_MIN_SIZE)
-            max_size = max(min_size, settings.DB_POOL_MAX_SIZE)
-            _CONNECTION_POOL = psycopg2_pool.ThreadedConnectionPool(
-                minconn=min_size,
-                maxconn=max_size,
-                dsn=settings.DATABASE_URL,
-                connect_timeout=max(1, settings.DB_CONNECT_TIMEOUT),
-            )
-        return _CONNECTION_POOL
+def get_connection_pool() -> psycopg2_pool.ThreadedConnectionPool:
+    return _pool_registry.get()
 
 
 def close_connection_pool() -> None:
-    global _CONNECTION_POOL
-
-    with _POOL_LOCK:
-        if _CONNECTION_POOL is not None:
-            _CONNECTION_POOL.closeall()
-            _CONNECTION_POOL = None
+    _pool_registry.close()
 
 
-def _acquire_connection() -> "psycopg2.extensions.connection":
+def _discard_broken_connection(
+    connection_pool: psycopg2_pool.ThreadedConnectionPool,
+    conn: psycopg2.extensions.connection,
+) -> None:
+    try:
+        connection_pool.putconn(conn, close=True)
+    except (psycopg2.Error, RuntimeError):
+        logger.debug(
+            "Failed to discard broken pooled connection", exc_info=True
+        )
+
+
+def _acquire_connection() -> psycopg2.extensions.connection:
     connection_pool = get_connection_pool()
     last_error: Optional[Exception] = None
 
@@ -105,39 +137,41 @@ def _acquire_connection() -> "psycopg2.extensions.connection":
             return conn
         except (psycopg2.InterfaceError, psycopg2.OperationalError) as error:
             last_error = error
-            try:
-                connection_pool.putconn(conn, close=True)
-            except Exception:
-                pass
+            _discard_broken_connection(connection_pool, conn)
 
     if last_error:
         raise last_error
     raise RuntimeError("Unable to acquire database connection")
 
 
-def _release_connection(conn: "psycopg2.extensions.connection") -> None:
+def _release_connection(conn: psycopg2.extensions.connection) -> None:
     close_connection = bool(getattr(conn, "closed", 0))
     try:
         if not close_connection:
             conn.rollback()
-    except Exception:
+    except (psycopg2.Error, RuntimeError):
         close_connection = True
+    connection_pool = get_connection_pool()
     try:
-        get_connection_pool().putconn(conn, close=close_connection)
+        connection_pool.putconn(conn, close=close_connection)
     except TypeError:
-        get_connection_pool().putconn(conn)
-    except Exception:
-        pass
+        connection_pool.putconn(conn)
+    except (psycopg2.Error, RuntimeError):
+        logger.debug("Failed to return connection to pool", exc_info=True)
 
 
 class DbSession:
     def __init__(
         self,
-        conn: "psycopg2.extensions.connection",
-        close_connection: Optional[Callable[["psycopg2.extensions.connection"], None]] = None,
+        conn: psycopg2.extensions.connection,
+        close_connection: Optional[
+            Callable[[psycopg2.extensions.connection], None]
+        ] = None,
     ):
         self._conn = conn
-        self._close_connection = close_connection or (lambda connection: connection.close())
+        self._close_connection = close_connection or (
+            lambda connection: connection.close()
+        )
         self._closed = False
 
     def execute(self, sql: str, params: Optional[Sequence[Any]] = None):
@@ -207,8 +241,3 @@ def get_db_context() -> Generator[DbSession, None, None]:
         yield session
     finally:
         session.close()
-
-
-def init_database(*args: Any, **kwargs: Any) -> None:
-    message = "Database schema is managed via Supabase migrations"
-    raise NotImplementedError(message)

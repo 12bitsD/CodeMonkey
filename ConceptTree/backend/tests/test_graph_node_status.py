@@ -1,8 +1,3 @@
-import json
-
-import pytest
-
-
 def _get_created_node_id(client, plan_id, original_node_id, headers):
     graph = client.get(f"/api/plans/{plan_id}/graph", headers=headers)
     assert graph.status_code == 200
@@ -176,7 +171,9 @@ def test_update_node_status_node_not_found(client, auth_headers_a):
     assert resp.status_code == 404
 
 
-def test_update_node_status_forbidden_other_user(client, auth_headers_a, auth_headers_b):
+def test_update_node_status_forbidden_other_user(
+    client, auth_headers_a, auth_headers_b
+):
     plan_data = {
         "title": "用户A的计划",
         "originalInput": "input",
@@ -235,7 +232,9 @@ def test_update_node_status_creates_learning_session(client, auth_headers_a):
     }
     create = client.post("/api/plans", json=plan_data, headers=auth_headers_a)
     plan_id = create.json()["data"]["id"]
-    node_id = _get_created_node_id(client, plan_id, "session_n1", auth_headers_a)
+    node_id = _get_created_node_id(
+        client, plan_id, "session_n1", auth_headers_a
+    )
 
     resp = client.put(
         f"/api/plans/{plan_id}/nodes/{node_id}/status",
@@ -245,7 +244,9 @@ def test_update_node_status_creates_learning_session(client, auth_headers_a):
     assert resp.status_code == 200
 
 
-def test_update_node_status_learned_updates_mastered_knowledge(client, auth_headers_a):
+def test_update_node_status_learned_updates_mastered_knowledge(
+    client, auth_headers_a
+):
     plan_data = {
         "title": "测试计划",
         "originalInput": "input",
@@ -270,7 +271,9 @@ def test_update_node_status_learned_updates_mastered_knowledge(client, auth_head
     }
     create = client.post("/api/plans", json=plan_data, headers=auth_headers_a)
     plan_id = create.json()["data"]["id"]
-    node_id = _get_created_node_id(client, plan_id, "mastery_n1", auth_headers_a)
+    node_id = _get_created_node_id(
+        client, plan_id, "mastery_n1", auth_headers_a
+    )
 
     resp = client.put(
         f"/api/plans/{plan_id}/nodes/{node_id}/status",

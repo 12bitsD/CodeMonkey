@@ -1,10 +1,15 @@
-import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import DeepLearnPage from "./DeepLearnPage.jsx";
 
-const { deleteNoteMock, navigateMock, useDeepLearnSessionMock, useNoteContextMock, toastMock } = vi.hoisted(() => ({
+const {
+  deleteNoteMock,
+  navigateMock,
+  useDeepLearnSessionMock,
+  useNoteContextMock,
+  toastMock,
+} = vi.hoisted(() => ({
   deleteNoteMock: vi.fn(),
   navigateMock: vi.fn(),
   useDeepLearnSessionMock: vi.fn(),
@@ -33,7 +38,10 @@ describe("DeepLearnPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     deleteNoteMock.mockResolvedValue();
-    useNoteContextMock.mockReturnValue({ allNotes: [], actions: { deleteNote: deleteNoteMock } });
+    useNoteContextMock.mockReturnValue({
+      allNotes: [],
+      actions: { deleteNote: deleteNoteMock },
+    });
   });
 
   const mockReadySession = (overrides = {}) => {
@@ -49,7 +57,11 @@ describe("DeepLearnPage", () => {
       isStreaming: false,
       isInitializing: false,
       canSendMessage: true,
-      uiFlags: { showCommands: false, showTestConfirm: null, showFailOptions: null },
+      uiFlags: {
+        showCommands: false,
+        showTestConfirm: null,
+        showFailOptions: null,
+      },
       sendMessage: vi.fn(),
       sendCommand: vi.fn(),
       error: null,
@@ -77,50 +89,60 @@ describe("DeepLearnPage", () => {
     expect(navigateMock).toHaveBeenCalledWith("/graph/plan-1");
   });
 
-  it("shows initialization errors instead of staying on a silent loader", () => {
-    useDeepLearnSessionMock.mockReturnValue({
-      session: null,
-      messages: [],
-      conceptsStatus: {},
-      weakPoints: [],
-      isStreaming: false,
-      uiFlags: {},
-      sendMessage: vi.fn(),
-      sendCommand: vi.fn(),
-      error: "createSession failed: 404",
-    });
+  it(
+    "shows initialization errors instead of staying on a silent loader",
+    () => {
+      useDeepLearnSessionMock.mockReturnValue({
+        session: null,
+        messages: [],
+        conceptsStatus: {},
+        weakPoints: [],
+        isStreaming: false,
+        uiFlags: {},
+        sendMessage: vi.fn(),
+        sendCommand: vi.fn(),
+        error: "createSession failed: 404",
+      });
 
-    render(<DeepLearnPage />);
+      render(<DeepLearnPage />);
 
-    expect(screen.getByText("createSession failed: 404")).toBeInTheDocument();
-    expect(screen.getByText("学习环境准备失败")).toBeInTheDocument();
-  });
+      expect(screen.getByText("createSession failed: 404")).toBeInTheDocument();
+      expect(screen.getByText("学习环境准备失败")).toBeInTheDocument();
+    },
+  );
 
-  it("disables free-text input while the session is waiting for a command", () => {
-    const sendMessage = vi.fn();
-    useDeepLearnSessionMock.mockReturnValue({
-      session: {
-        nodeName: "数据清洗",
-        whatList: ["缺失值"],
-      },
-      messages: [],
-      conceptsStatus: {},
-      weakPoints: [],
-      isStreaming: false,
-      canSendMessage: false,
-      uiFlags: { showCommands: true, showTestConfirm: null, showFailOptions: null },
-      sendMessage,
-      sendCommand: vi.fn(),
-      error: null,
-    });
+  it(
+    "disables free-text input while the session is waiting for a command",
+    () => {
+      const sendMessage = vi.fn();
+      useDeepLearnSessionMock.mockReturnValue({
+        session: {
+          nodeName: "数据清洗",
+          whatList: ["缺失值"],
+        },
+        messages: [],
+        conceptsStatus: {},
+        weakPoints: [],
+        isStreaming: false,
+        canSendMessage: false,
+        uiFlags: {
+          showCommands: true,
+          showTestConfirm: null,
+          showFailOptions: null,
+        },
+        sendMessage,
+        sendCommand: vi.fn(),
+        error: null,
+      });
 
-    render(<DeepLearnPage />);
+      render(<DeepLearnPage />);
 
-    const input = screen.getByPlaceholderText("请选择下一步操作...");
-    expect(input).toBeDisabled();
-    expect(screen.getByText("继续 →")).toBeInTheDocument();
-    expect(sendMessage).not.toHaveBeenCalled();
-  });
+      const input = screen.getByPlaceholderText("请选择下一步操作...");
+      expect(input).toBeDisabled();
+      expect(screen.getByText("继续 →")).toBeInTheDocument();
+      expect(sendMessage).not.toHaveBeenCalled();
+    },
+  );
 
   it("shows a trustworthy first-time initialization panel", () => {
     useDeepLearnSessionMock.mockReturnValue({
@@ -135,7 +157,11 @@ describe("DeepLearnPage", () => {
       isStreaming: true,
       isInitializing: true,
       canSendMessage: false,
-      uiFlags: { showCommands: false, showTestConfirm: null, showFailOptions: null },
+      uiFlags: {
+        showCommands: false,
+        showTestConfirm: null,
+        showFailOptions: null,
+      },
       sendMessage: vi.fn(),
       sendCommand: vi.fn(),
       error: null,
@@ -213,7 +239,8 @@ describe("DeepLearnPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "编辑笔记" }));
     expect(screen.getByText(/当前节点共 1 条笔记/)).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("支持 Markdown 语法...")).toHaveValue("## 侧边笔记\n\n- 已保存内容");
+    const editor = screen.getByPlaceholderText("支持 Markdown 语法...");
+    expect(editor).toHaveValue("## 侧边笔记\n\n- 已保存内容");
   });
 
   it("deletes a saved node note from the rendered side reader", async () => {
@@ -257,32 +284,38 @@ describe("DeepLearnPage", () => {
 
   it("lets the user resize the three learning panes", () => {
     mockReadySession();
-    const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
-      width: 1280,
-      height: 800,
-      top: 0,
-      left: 0,
-      bottom: 800,
-      right: 1280,
-      x: 0,
-      y: 0,
-      toJSON: () => {},
-    });
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue({
+        width: 1280,
+        height: 800,
+        top: 0,
+        left: 0,
+        bottom: 800,
+        right: 1280,
+        x: 0,
+        y: 0,
+        toJSON: () => {},
+      });
 
     try {
       render(<DeepLearnPage />);
 
-      fireEvent.mouseDown(screen.getByRole("button", { name: "调整概念列表和学习区宽度" }), {
-        clientX: 288,
+      const leftHandle = screen.getByRole("button", {
+        name: "调整概念列表和学习区宽度",
       });
+      fireEvent.mouseDown(leftHandle, { clientX: 288 });
       fireEvent.mouseMove(window, { clientX: 348 });
       fireEvent.mouseUp(window);
 
-      expect(screen.getByLabelText("概念列表区域")).toHaveStyle({ width: "348px" });
-
-      fireEvent.mouseDown(screen.getByRole("button", { name: "调整学习区和侧边工作区宽度" }), {
-        clientX: 840,
+      expect(screen.getByLabelText("概念列表区域")).toHaveStyle({
+        width: "348px",
       });
+
+      const rightHandle = screen.getByRole("button", {
+        name: "调整学习区和侧边工作区宽度",
+      });
+      fireEvent.mouseDown(rightHandle, { clientX: 840 });
       fireEvent.mouseMove(window, { clientX: 780 });
       fireEvent.mouseUp(window);
 

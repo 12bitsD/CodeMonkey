@@ -1,6 +1,3 @@
-from unittest.mock import patch, AsyncMock, MagicMock
-
-
 def make_plan(client, auth_headers):
     plan_data = {
         "title": "学Python",
@@ -70,11 +67,18 @@ def test_apply_changes_plan_not_found(client, auth_headers_a):
     assert resp.status_code == 404
 
 
-def test_apply_changes_forbidden_for_other_user(client, auth_headers_a, auth_headers_b):
+def test_apply_changes_forbidden_for_other_user(
+    client, auth_headers_a, auth_headers_b
+):
     plan_id = make_plan(client, auth_headers_a)
     resp = client.post(
         f"/api/plans/{plan_id}/apply-changes",
-        json={"keep": ["n1"], "remove": ["n3"], "add": [], "newTitle": "新目标"},
+        json={
+            "keep": ["n1"],
+            "remove": ["n3"],
+            "add": [],
+            "newTitle": "新目标",
+        },
         headers=auth_headers_b,
     )
     assert resp.status_code == 403
@@ -97,7 +101,9 @@ def test_apply_changes_removes_nodes(client, auth_headers_a):
     assert resp.status_code == 200
     assert resp.json()["success"] is True
 
-    graph = client.get(f"/api/plans/{plan_id}/graph", headers=auth_headers_a).json()
+    graph = client.get(
+        f"/api/plans/{plan_id}/graph", headers=auth_headers_a
+    ).json()
     node_names = [n["name"] for n in graph["data"]["nodes"]]
     assert "文件读写" not in node_names
     assert "变量与类型" in node_names
@@ -109,13 +115,22 @@ def test_apply_changes_preserves_learned_status(client, auth_headers_a):
 
     resp = client.post(
         f"/api/plans/{plan_id}/apply-changes",
-        json={"keep": ["n1", "n2"], "remove": ["n3"], "add": [], "newTitle": "新目标"},
+        json={
+            "keep": ["n1", "n2"],
+            "remove": ["n3"],
+            "add": [],
+            "newTitle": "新目标",
+        },
         headers=auth_headers_a,
     )
     assert resp.status_code == 200
 
-    graph = client.get(f"/api/plans/{plan_id}/graph", headers=auth_headers_a).json()
-    learned = next(n for n in graph["data"]["nodes"] if n["name"] == "变量与类型")
+    graph = client.get(
+        f"/api/plans/{plan_id}/graph", headers=auth_headers_a
+    ).json()
+    learned = next(
+        n for n in graph["data"]["nodes"] if n["name"] == "变量与类型"
+    )
     assert learned["status"] == "learned"
 
 
@@ -134,7 +149,9 @@ def test_apply_changes_adds_stub_nodes(client, auth_headers_a):
     )
     assert resp.status_code == 200
 
-    graph = client.get(f"/api/plans/{plan_id}/graph", headers=auth_headers_a).json()
+    graph = client.get(
+        f"/api/plans/{plan_id}/graph", headers=auth_headers_a
+    ).json()
     node_names = [n["name"] for n in graph["data"]["nodes"]]
     assert "NumPy基础" in node_names
     assert "pandas入门" in node_names

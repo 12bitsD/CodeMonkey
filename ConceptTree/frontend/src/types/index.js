@@ -73,36 +73,3 @@ export const createEmptyUserProfile = () => ({
   abilities: [],
   masteredKnowledge: [],
 });
-
-export const createEmptyNode = (id, name, x = 0, y = 0) => ({
-  id,
-  name,
-  status: "unlearned",
-  x,
-  y,
-  why: "",
-  what: [],
-  mastery: [],
-  prompt: "",
-  resources: [],
-  isTarget: false,
-  targetEndDate: null,
-});
-
-export const createEmptyPlan = (id, title) => ({
-  id,
-  title,
-  progress: 0,
-  total: 0,
-  status: "active",
-  lastAccess: "刚刚",
-  createdAt: null,
-  startDate: null,
-  targetEndDate: null,
-  studyFrequency: "flexible",
-  studyDaysPerWeek: 3,
-  reminderEnabled: false,
-  reminderTime: "",
-  reminderTimezone: "",
-  archivedReason: null,
-});

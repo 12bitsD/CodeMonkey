@@ -46,7 +46,13 @@ describe("plansApi plan management", () => {
     await plansApi.resume("plan_1");
 
     const calledUrls = fetchMock.mock.calls.map(([url]) => String(url));
-    expect(calledUrls.some((url) => url.endsWith("/plans/plan_1/pause"))).toBe(true);
-    expect(calledUrls.some((url) => url.endsWith("/plans/plan_1/resume"))).toBe(true);
+    const hasPause = calledUrls.some((url) =>
+      url.endsWith("/plans/plan_1/pause"),
+    );
+    const hasResume = calledUrls.some((url) =>
+      url.endsWith("/plans/plan_1/resume"),
+    );
+    expect(hasPause).toBe(true);
+    expect(hasResume).toBe(true);
   });
 });

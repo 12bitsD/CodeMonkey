@@ -3,9 +3,6 @@
 Covers plans, graph, notes, and AI endpoints.
 """
 
-import pytest
-
-
 # ── helpers ───────────────────────────────────────────────────────────────────
 
 _PLAN_BODY = {
@@ -32,7 +29,7 @@ def _create_plan(client, headers):
     return resp.json()["data"]["id"]
 
 
-# ── 401: unauthenticated ───────────────────────────────────────────────────────
+# ── 401: unauthenticated ────────────────────────────────────────────────
 
 
 class TestUnauthenticatedReturns401:
@@ -45,7 +42,10 @@ class TestUnauthenticatedReturns401:
         assert client.post("/api/plans", json=_PLAN_BODY).status_code == 401
 
     def test_plans_update(self, client):
-        assert client.put("/api/plans/p_xxx", json={"title": "x"}).status_code == 401
+        assert (
+            client.put("/api/plans/p_xxx", json={"title": "x"}).status_code
+            == 401
+        )
 
     def test_plans_delete(self, client):
         assert client.delete("/api/plans/p_xxx").status_code == 401
@@ -81,7 +81,8 @@ class TestUnauthenticatedReturns401:
     def test_notes_create(self, client):
         assert (
             client.post(
-                "/api/notes", json={"planId": "p", "nodeId": "n", "content": "c"}
+                "/api/notes",
+                json={"planId": "p", "nodeId": "n", "content": "c"},
             ).status_code
             == 401
         )
@@ -94,7 +95,10 @@ class TestUnauthenticatedReturns401:
 
     def test_ai_parse_goal(self, client):
         assert (
-            client.post("/api/ai/parse-goal", json={"input": "test"}).status_code == 401
+            client.post(
+                "/api/ai/parse-goal", json={"input": "test"}
+            ).status_code
+            == 401
         )
 
     def test_ai_generate_graph(self, client):
@@ -139,24 +143,36 @@ class TestUnauthenticatedReturns401:
 class TestCrossUserReturns403:
     """User B must not access or modify User A's resources."""
 
-    def test_plans_update_by_other_user(self, client, auth_headers_a, auth_headers_b):
+    def test_plans_update_by_other_user(
+        self, client, auth_headers_a, auth_headers_b
+    ):
         plan_id = _create_plan(client, auth_headers_a)
         resp = client.put(
-            f"/api/plans/{plan_id}", json={"title": "hijack"}, headers=auth_headers_b
+            f"/api/plans/{plan_id}",
+            json={"title": "hijack"},
+            headers=auth_headers_b,
         )
         assert resp.status_code == 403
 
-    def test_plans_delete_by_other_user(self, client, auth_headers_a, auth_headers_b):
+    def test_plans_delete_by_other_user(
+        self, client, auth_headers_a, auth_headers_b
+    ):
         plan_id = _create_plan(client, auth_headers_a)
         resp = client.delete(f"/api/plans/{plan_id}", headers=auth_headers_b)
         assert resp.status_code == 403
 
-    def test_plans_archive_by_other_user(self, client, auth_headers_a, auth_headers_b):
+    def test_plans_archive_by_other_user(
+        self, client, auth_headers_a, auth_headers_b
+    ):
         plan_id = _create_plan(client, auth_headers_a)
-        resp = client.put(f"/api/plans/{plan_id}/archive", headers=auth_headers_b)
+        resp = client.put(
+            f"/api/plans/{plan_id}/archive", headers=auth_headers_b
+        )
         assert resp.status_code == 403
 
-    def test_graph_get_by_other_user(self, client, auth_headers_a, auth_headers_b):
+    def test_graph_get_by_other_user(
+        self, client, auth_headers_a, auth_headers_b
+    ):
         plan_id = _create_plan(client, auth_headers_a)
         resp = client.get(f"/api/plans/{plan_id}/graph", headers=auth_headers_b)
         assert resp.status_code == 403

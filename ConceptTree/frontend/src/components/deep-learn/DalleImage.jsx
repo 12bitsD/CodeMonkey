@@ -2,7 +2,13 @@ import { AlertCircle, Pin } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useLanguage } from '../../contexts/LanguageContext';
 
-export default function DalleImage({ id, url, reason, onPin, pending = false }) {
+export default function DalleImage({
+  id,
+  url,
+  reason,
+  onPin,
+  pending = false,
+}) {
   const { t } = useLanguage();
   const [loadFailed, setLoadFailed] = useState(false);
 
@@ -20,7 +26,13 @@ export default function DalleImage({ id, url, reason, onPin, pending = false }) 
 
   if (!url || loadFailed) {
     return (
-      <div role="status" className="my-3 flex items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+      <div
+        role="status"
+        className={
+          "my-3 flex items-center gap-3 rounded-xl border border-rose-200 " +
+          "bg-rose-50 px-4 py-3 text-sm text-rose-700"
+        }
+      >
         <AlertCircle size={17} className="shrink-0" />
         <span>{t('deep.image.failed')}</span>
       </div>

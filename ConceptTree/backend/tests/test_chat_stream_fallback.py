@@ -1,15 +1,11 @@
 import asyncio
-import os
-import sys
 
 import pytest
-
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from services.llm.client import LLMServiceError, UnifiedLLMClient
 from services.llm.providers.openai_compatible import LLMProviderError
 
-pytestmark = pytest.mark.no_db
+pytestmark = pytest.mark.no_db  # bits:allow(BCS011): pytest 模块级标记
 
 
 class _FakeProvider:
@@ -45,7 +41,9 @@ async def _collect_chunks(async_gen):
 
 def test_chat_stream_falls_back_before_first_chunk():
     client = UnifiedLLMClient.__new__(UnifiedLLMClient)
-    client.primary = _FakeProvider(error=LLMProviderError("primary unavailable"))
+    client.primary = _FakeProvider(
+        error=LLMProviderError("primary unavailable")
+    )
     client.fallback = _FakeProvider(chunks=["hello", " world"])
     client.max_retries = 3
 
@@ -60,5 +58,7 @@ def test_chat_stream_does_not_switch_provider_after_partial_output():
     client.fallback = _FakeProvider(chunks=["fallback"])
     client.max_retries = 3
 
-    with pytest.raises(LLMServiceError, match="primary stream broke after emitting"):
+    with pytest.raises(
+        LLMServiceError, match="primary stream broke after emitting"
+    ):
         asyncio.run(_collect_chunks(client.chat_stream(messages=[])))

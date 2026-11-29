@@ -3,15 +3,15 @@ from fastapi import HTTPException
 
 from routers.notes import _resolve_node_id
 
-pytestmark = pytest.mark.no_db
+pytestmark = pytest.mark.no_db  # bits:allow(BCS011): pytest 模块级标记
 
 
 class FakeResult:
-    def __init__(self, row):
-        self._row = row
+    def __init__(self, rows):
+        self._rows = rows
 
-    def fetchone(self):
-        return self._row
+    def fetchall(self):
+        return self._rows
 
 
 class FakeDb:
@@ -21,10 +21,13 @@ class FakeDb:
 
     def execute(self, sql, params=None):
         self.queries.append(params)
-        node_id, plan_id = params
-        if node_id in self.existing_ids:
-            return FakeResult({"id": node_id, "plan_id": plan_id})
-        return FakeResult(None)
+        plan_id, *candidate_ids = params
+        rows = [
+            {"id": node_id, "plan_id": plan_id}
+            for node_id in candidate_ids
+            if node_id in self.existing_ids
+        ]
+        return FakeResult(rows)
 
 
 def test_resolve_node_id_accepts_stored_node_id():
@@ -47,4 +50,3 @@ def test_resolve_node_id_rejects_missing_node():
 
     assert exc.value.status_code == 404
     assert exc.value.detail["error"]["code"] == "NODE_NOT_FOUND"
-

@@ -7,12 +7,20 @@ import uuid
 from database import DbSession
 from models_deep_learn import SessionState
 
-
 _ALLOWED_UPDATE_FIELDS = {
-    "state", "current_concept_index", "difficulty_level", "wrong_count_current",
-    "concepts_status", "weak_points", "recent_turns", "conversation_summary",
-    "test_questions", "test_current_index", "test_results",
-    "ended_at", "status",
+    "state",
+    "current_concept_index",
+    "difficulty_level",
+    "wrong_count_current",
+    "concepts_status",
+    "weak_points",
+    "recent_turns",
+    "conversation_summary",
+    "test_questions",
+    "test_current_index",
+    "test_results",
+    "ended_at",
+    "status",
 }
 
 
@@ -38,7 +46,9 @@ def _row_to_state(row: dict) -> SessionState:
     )
 
 
-def get_active_session(db: DbSession, user_id: str, node_id: str) -> Optional[SessionState]:
+def get_active_session(
+    db: DbSession, *, user_id: str, node_id: str
+) -> Optional[SessionState]:
     row = db.execute(
         "SELECT * FROM deep_learn_sessions "
         "WHERE user_id=? AND node_id=? AND status='in_progress' "
@@ -48,7 +58,9 @@ def get_active_session(db: DbSession, user_id: str, node_id: str) -> Optional[Se
     return _row_to_state(row) if row else None
 
 
-def get_session_by_id(db: DbSession, session_id: str, user_id: str) -> Optional[SessionState]:
+def get_session_by_id(
+    db: DbSession, *, session_id: str, user_id: str
+) -> Optional[SessionState]:
     row = db.execute(
         "SELECT * FROM deep_learn_sessions WHERE id=? AND user_id=?",
         (session_id, user_id),
@@ -57,7 +69,12 @@ def get_session_by_id(db: DbSession, session_id: str, user_id: str) -> Optional[
 
 
 def create_session(
-    db: DbSession, *, user_id: str, node_id: str, plan_id: str, what_list: list[str],
+    db: DbSession,
+    *,
+    user_id: str,
+    node_id: str,
+    plan_id: str,
+    what_list: list[str],
 ) -> SessionState:
     session_id = str(uuid.uuid4())
     concepts_status = {str(i): "pending" for i in range(len(what_list))}
@@ -78,7 +95,8 @@ def update_session(db: DbSession, session_id: str, **fields) -> None:
     set_parts = ", ".join(f"{k}=?" for k in safe)
     values = list(safe.values()) + [session_id]
     db.execute(
-        f"UPDATE deep_learn_sessions SET {set_parts}, updated_at=NOW() WHERE id=?",
+        f"UPDATE deep_learn_sessions SET {set_parts}, updated_at=NOW() "
+        "WHERE id=?",
         values,
     )
     db.commit()
@@ -86,13 +104,13 @@ def update_session(db: DbSession, session_id: str, **fields) -> None:
 
 def append_recent_turn(
     db: DbSession,
+    *,
     session_id: str,
     user_id: str,
     turn: dict,
-    *,
     mark_illustration_generated: bool = False,
 ) -> None:
-    """Atomically append one turn while preserving the eight-turn session window."""
+    """Atomically append one turn while preserving the 8-turn window."""
     db.execute(
         """
         WITH appended AS (
@@ -102,13 +120,21 @@ def append_recent_turn(
         )
         UPDATE deep_learn_sessions AS sessions
         SET recent_turns = (
-            SELECT COALESCE(jsonb_agg(entry.value ORDER BY entry.ordinality), '[]'::jsonb)
-            FROM jsonb_array_elements(appended.turns) WITH ORDINALITY AS entry(value, ordinality)
-            WHERE entry.ordinality > GREATEST(jsonb_array_length(appended.turns) - 8, 0)
+            SELECT COALESCE(
+                jsonb_agg(entry.value ORDER BY entry.ordinality), '[]'::jsonb
+            )
+            FROM jsonb_array_elements(appended.turns)
+                WITH ORDINALITY AS entry(value, ordinality)
+            WHERE entry.ordinality > GREATEST(
+                jsonb_array_length(appended.turns) - 8, 0
+            )
         ),
         conversation_summary = CASE
-            WHEN ? AND COALESCE(conversation_summary, '') NOT LIKE '%[illustration_generated]%'
-            THEN CONCAT(COALESCE(conversation_summary, ''), '[illustration_generated]')
+            WHEN ? AND COALESCE(conversation_summary, '')
+                NOT LIKE '%[illustration_generated]%'
+            THEN CONCAT(
+                COALESCE(conversation_summary, ''), '[illustration_generated]'
+            )
             ELSE conversation_summary
         END,
         updated_at=NOW()
@@ -121,4 +147,9 @@ def append_recent_turn(
 
 
 def abandon_session(db: DbSession, session_id: str) -> None:
-    update_session(db, session_id, status="abandoned", ended_at=datetime.now(timezone.utc))
+    update_session(
+        db,
+        session_id,
+        status="abandoned",
+        ended_at=datetime.now(timezone.utc),
+    )

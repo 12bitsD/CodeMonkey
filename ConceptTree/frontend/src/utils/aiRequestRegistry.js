@@ -1,11 +1,9 @@
-export const createAiRequestRegistry = () => {
-  const requests = new Map();
-  let counter = 0;
+class AiRequestRegistry {
+  #requests = new Map();
+  #counter = 0;
 
-  const begin = (key, options = {}) => {
-    const { dedupe = false } = options;
-    const existing = requests.get(key);
-
+  begin(key, { dedupe = false } = {}) {
+    const existing = this.#requests.get(key);
     if (existing && !existing.signal.aborted) {
       if (dedupe) {
         return { ...existing, deduped: true };
@@ -13,56 +11,58 @@ export const createAiRequestRegistry = () => {
       existing.controller.abort();
     }
 
-    counter += 1;
+    this.#counter += 1;
     const controller = new AbortController();
-    const entry = {
+    const entry = Object.freeze({
       key,
-      requestId: `${key}:${Date.now()}:${counter}`,
+      requestId: `${key}:${Date.now()}:${this.#counter}`,
       controller,
       signal: controller.signal,
       deduped: false,
-    };
-    requests.set(key, entry);
+    });
+    this.#requests.set(key, entry);
     return entry;
-  };
+  }
 
-  const isCurrent = (key, requestId) =>
-    requests.get(key)?.requestId === requestId;
+  isCurrent(key, requestId) {
+    return this.#requests.get(key)?.requestId === requestId;
+  }
 
-  const finish = (key, requestId) => {
-    if (isCurrent(key, requestId)) {
-      requests.delete(key);
+  finish(key, requestId) {
+    if (this.isCurrent(key, requestId)) {
+      this.#requests.delete(key);
     }
-  };
+  }
 
-  const abort = (key) => {
-    const existing = requests.get(key);
-    if (!existing) return;
-    existing.controller.abort();
-    requests.delete(key);
-  };
+  _cancel(key, entry) {
+    entry.controller.abort();
+    this.#requests.delete(key);
+  }
 
-  const abortMatching = (predicate) => {
-    for (const [key, entry] of requests.entries()) {
-      if (!predicate(key, entry)) continue;
-      entry.controller.abort();
-      requests.delete(key);
+  abort(key) {
+    const existing = this.#requests.get(key);
+    if (existing) {
+      this._cancel(key, existing);
     }
-  };
+  }
 
-  const abortAll = () => {
-    abortMatching(() => true);
-  };
+  abortMatching(predicate) {
+    for (const [key, entry] of this.#requests.entries()) {
+      if (predicate(key, entry)) {
+        this._cancel(key, entry);
+      }
+    }
+  }
 
-  return {
-    begin,
-    isCurrent,
-    finish,
-    abort,
-    abortMatching,
-    abortAll,
-    size: () => requests.size,
-  };
-};
+  abortAll() {
+    this.abortMatching(() => true);
+  }
+
+  size() {
+    return this.#requests.size;
+  }
+}
+
+export const createAiRequestRegistry = () => new AiRequestRegistry();
 
 export default createAiRequestRegistry;

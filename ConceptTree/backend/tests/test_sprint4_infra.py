@@ -17,8 +17,12 @@ def test_health_endpoint_includes_security_headers():
     assert response.status_code == 200
     assert response.headers["x-frame-options"] == "DENY"
     assert response.headers["x-content-type-options"] == "nosniff"
-    assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
-    assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
+    assert (
+        response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+    )
+    assert (
+        "frame-ancestors 'none'" in response.headers["content-security-policy"]
+    )
     assert response.headers["x-request-id"]
 
 
@@ -84,12 +88,17 @@ def test_health_db_reports_degraded_without_crashing(monkeypatch):
 @pytest.mark.no_db
 def test_internal_metrics_are_not_public_and_still_count_requests():
     from main import app
-    from utils.observability import get_metrics_snapshot, reset_observability_for_tests
+    from utils.observability import (
+        get_metrics_snapshot,
+        reset_observability_for_tests,
+    )
 
     reset_observability_for_tests()
 
     with TestClient(app) as client:
-        response = client.get("/health", headers={"X-Request-ID": "test-request-id"})
+        response = client.get(
+            "/health", headers={"X-Request-ID": "test-request-id"}
+        )
         public_metrics = client.get("/health/metrics")
 
     assert response.headers["x-request-id"] == "test-request-id"
@@ -250,7 +259,9 @@ def test_schema_not_ready_errors_return_recoverable_json():
     assert response.status_code == 503
     assert response.json()["success"] is False
     assert response.json()["error"]["code"] == "SCHEMA_NOT_READY"
-    assert response.json()["error"]["missingColumns"] == ["nodes.target_end_date"]
+    assert response.json()["error"]["missingColumns"] == [
+        "nodes.target_end_date"
+    ]
 
 
 @pytest.mark.no_db
@@ -311,7 +322,9 @@ def test_release_connection_closes_broken_connection(monkeypatch):
 
 @pytest.mark.no_db
 def test_dockerfile_runs_as_non_root_user():
-    dockerfile = (Path(__file__).resolve().parents[1] / "Dockerfile").read_text(encoding="utf-8")
+    dockerfile = (Path(__file__).resolve().parents[1] / "Dockerfile").read_text(
+        encoding="utf-8"
+    )
 
     assert "useradd" in dockerfile or "adduser" in dockerfile
     assert "USER appuser" in dockerfile

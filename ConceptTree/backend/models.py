@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict
 from typing import List, Optional, Dict, Any, Literal
 from enum import Enum
 
@@ -7,12 +7,6 @@ class NodeStatus(str, Enum):
     unlearned = "unlearned"
     learned = "learned"
     skipped = "skipped"
-
-
-class LearningPurpose(str, Enum):
-    explore = "explore"   # 了解这个领域 → 认知层+理解层（depth 1-2）
-    apply   = "apply"     # 项目/工作中能用 → 认知+理解+应用层（depth 1-3）
-    master  = "master"    # 系统精通 → 全4层（含内化/自测）
 
 
 # ========== 认证和用户相关模型 ==========
@@ -28,33 +22,12 @@ class LoginRequest(BaseModel):
     password: str
 
 
-class AuthResponse(BaseModel):
-    user: Dict[str, str]
-    token: str
-    expiresIn: Optional[int] = 604800
-
-
-class UserProfile(BaseModel):
-    occupation: Optional[str] = None
-    education: Optional[str] = None
-    programmingLevel: Optional[str] = "入门"
-    mathLevel: Optional[str] = "入门"
-    abilities: List[str] = []
-    masteredKnowledge: List[str] = []
-
-
 class UpdateProfileRequest(BaseModel):
     occupation: Optional[str] = None
     education: Optional[str] = None
     programmingLevel: Optional[str] = None
     mathLevel: Optional[str] = None
     abilities: Optional[List[str]] = None
-
-
-class BackgroundSummary(BaseModel):
-    text: str
-    source: str
-    isStrength: bool
 
 
 class SplitSuggestion(BaseModel):
@@ -67,12 +40,6 @@ class Resource(BaseModel):
     name: str
     url: Optional[str] = ""
     reason: str
-
-
-class ResourceSearchCache(BaseModel):
-    items: List[Dict[str, str]] = []
-    query: Optional[str] = None
-    updatedAt: Optional[str] = None
 
 
 class NodeData(BaseModel):
@@ -279,30 +246,6 @@ class BulkPositionUpdateResponse(BaseModel):
     data: Dict[str, int]
 
 
-class AiRecommendRequest(BaseModel):
-    planId: str
-
-
-class AiRecommendResponse(BaseModel):
-    success: bool
-    data: Dict[str, Any]
-
-
-class AiClarifyRequest(BaseModel):
-    planId: str
-    clarification: str
-
-
-class AiClarifyResponse(BaseModel):
-    success: bool
-    data: Dict[str, Any]
-
-
-class ApplyChangesResponse(BaseModel):
-    success: bool
-    data: Dict[str, Any]
-
-
 # ========== AI 响应模型 ==========
 
 
@@ -349,9 +292,9 @@ class GraphNode(BaseModel):
     isTarget: bool = False
     domain: Optional[str] = None
     # F3 — 阶段分组字段
-    phase: Optional[str] = None        # 地基 / 核心 / 应用 / 进阶
-    phase_order: int = 0               # 阶段排序
-    depth_level: int = 2               # 内容深度（由 learning_purpose 决定）
+    phase: Optional[str] = None  # 地基 / 核心 / 应用 / 进阶
+    phase_order: int = 0  # 阶段排序
+    depth_level: int = 2  # 内容深度（由 learning_purpose 决定）
 
 
 class GraphEdge(BaseModel):
@@ -421,30 +364,6 @@ class IntegrationResult(BaseModel):
     revised_nodes: List[IntegrationRevision] = []
 
 
-class GraphNodeV2(BaseModel):
-    """Fully assembled node after all 3 phases"""
-
-    id: str
-    name: str
-    domain: Optional[str] = None
-    status: str = "unlearned"
-    x: float = 0.0
-    y: float = 0.0
-    isTarget: bool = False
-    why: str = ""
-    what: List[str] = []
-    mastery: List[str] = []
-    prompt: str = ""
-    resources: List[Resource] = []
-
-
-class GenerateGraphV2AIResult(BaseModel):
-    """Wrapper returned by ai_service.generate_graph_v2_stream caller"""
-
-    success: bool
-    error: Optional[ApiError] = None
-
-
 class UserBackgroundInput(BaseModel):
     occupation: str = ""
     education: str = ""
@@ -475,7 +394,9 @@ class ClarifyGoalAIResult(BaseModel):
 
 
 class RecommendNextResponse(BaseModel):
-    recommendedNodeId: Optional[str] = Field(default=None, alias="recommended_node_id")
+    recommendedNodeId: Optional[str] = Field(
+        default=None, alias="recommended_node_id"
+    )
     reason: str
 
     model_config = ConfigDict(populate_by_name=True)
@@ -492,6 +413,7 @@ class RecommendNextAIResult(BaseModel):
 
 class NodeContextInput(BaseModel):
     """节点学习上下文（用于 explain-topic 和 chat）"""
+
     nodeName: str
     why: Optional[str] = None
     planTitle: Optional[str] = None
@@ -499,6 +421,7 @@ class NodeContextInput(BaseModel):
 
 class ExplainTopicRequest(BaseModel):
     """F7: 解释 what 列表中的某个主题"""
+
     nodeId: str
     topicIndex: int
     topicText: str
@@ -508,12 +431,14 @@ class ExplainTopicRequest(BaseModel):
 
 class ChatMessage(BaseModel):
     """单条聊天消息"""
-    role: str   # "user" or "assistant"
+
+    role: str  # "user" or "assistant"
     content: str
 
 
 class ChatRequest(BaseModel):
     """F4: 节点聊天请求"""
+
     messages: List[ChatMessage]
     nodeContext: Optional[NodeContextInput] = None
     enableWebSearch: bool = False

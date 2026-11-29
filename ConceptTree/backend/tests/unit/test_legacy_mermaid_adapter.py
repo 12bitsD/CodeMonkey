@@ -5,8 +5,7 @@ from services.deep_learn.legacy_mermaid import (
     normalize_legacy_visual_turns,
 )
 
-
-pytestmark = pytest.mark.no_db
+pytestmark = pytest.mark.no_db  # bits:allow(BCS011): pytest 模块级标记
 
 
 def test_converts_the_supported_legacy_lr_subset_to_a_diagram_spec():
@@ -27,14 +26,27 @@ def test_converts_the_supported_legacy_lr_subset_to_a_diagram_spec():
 def test_rejects_unsupported_or_potentially_active_mermaid_syntax():
     assert convert_legacy_mermaid("sequenceDiagram\nA->>B: hello") is None
     assert convert_legacy_mermaid("graph LR\nclick A call dangerous()") is None
-    assert convert_legacy_mermaid("graph LR\nA-->B\nB-->C\nstyle A fill:red") is None
+    assert (
+        convert_legacy_mermaid("graph LR\nA-->B\nB-->C\nstyle A fill:red")
+        is None
+    )
 
 
 def test_normalizes_legacy_turns_without_losing_unrenderable_history():
-    normalized = normalize_legacy_visual_turns([
-        {"role": "assistant", "kind": "mermaid", "content": "graph TD\nA[根]-->B[叶]"},
-        {"role": "assistant", "kind": "mermaid", "content": "sequenceDiagram\nA->>B: hi"},
-    ])
+    normalized = normalize_legacy_visual_turns(
+        [
+            {
+                "role": "assistant",
+                "kind": "mermaid",
+                "content": "graph TD\nA[根]-->B[叶]",
+            },
+            {
+                "role": "assistant",
+                "kind": "mermaid",
+                "content": "sequenceDiagram\nA->>B: hi",
+            },
+        ]
+    )
 
     assert normalized[0]["kind"] == "diagram"
     assert normalized[0]["content"]["layout"] == "hierarchy"
@@ -43,11 +55,18 @@ def test_normalizes_legacy_turns_without_losing_unrenderable_history():
 
 
 def test_hides_server_side_illustration_prompts_from_resumed_clients():
-    normalized = normalize_legacy_visual_turns([{
-        "id": "offer-1",
-        "role": "assistant",
-        "kind": "illustration_offer",
-        "content": {"caption": "演示空间关系", "prompt": "private generation prompt"},
-    }])
+    normalized = normalize_legacy_visual_turns(
+        [
+            {
+                "id": "offer-1",
+                "role": "assistant",
+                "kind": "illustration_offer",
+                "content": {
+                    "caption": "演示空间关系",
+                    "prompt": "private generation prompt",
+                },
+            }
+        ]
+    )
 
     assert normalized[0]["content"] == {"caption": "演示空间关系"}

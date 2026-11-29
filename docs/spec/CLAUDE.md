@@ -20,12 +20,13 @@ CodeMonkey/
 │   │   └── utils/        auth.py / password.py / id_generator.py
 │   └── frontend/         React 18 + Vite 应用
 │       └── src/
-│           ├── pages/    AuthPage / HomePage / GraphPage / MyLearningPage
-│           ├── components/ ui/ common/ node/
-│           ├── contexts/ AppContext.jsx / AuthContext.jsx
-│           ├── services/ api.js（唯一后端调用入口）
-│           ├── hooks/    useGraphInteraction.js
-│           └── utils/    progress.js
+│           ├── pages/    页面组合根 + admin/ home/ graph/ deep-learn/ my-learning/
+│           ├── components/ ui/ common/ node/ deep-learn/ chat/ loaders/
+│           ├── contexts/ AppContext.jsx / AuthContext.jsx / PlanContext.jsx 等
+│           ├── services/ api.js（唯一入口）、sseClient.js、localCache.js、authToken.js
+│           ├── hooks/    useGraphInteraction.js / useDeepLearnSession.js
+│           ├── config/   api.js、locales.js（zh-CN/en-US 语言常量唯一真相）
+│           └── utils/    纯函数工具（planDisplay.js 等，Bits pure 层，禁止 IO）
 └── docs/
     ├── spec/             AI 必读合同（本目录）
     ├── architecture/     设计文档（按需注入）
@@ -110,11 +111,13 @@ db.execute("SELECT * FROM plans WHERE id = ?", (plan_id,))
 ### 4.1 API 调用
 
 ```javascript
-// 所有后端调用必须经过 services/api.js
+// 所有后端调用必须经过 services/api.js（统一 re-export 门面）
 // 禁止在组件里直接 fetch()
+// 新增接口按域放入 services/{apiCore,plansApi,graphApi,aiApi}.js 并由 api.js 导出
 
 // edges 字段映射（后端用 from_node/to_node，前端用 from/to）
 // api.js 已有 mapEdgesFromBackend / mapEdgesToBackend，必须用这两个函数
+// 多语言文案统一放 src/i18n/，contexts/LanguageContext.jsx 只维护语言状态
 ```
 
 ### 4.2 全局状态
@@ -233,3 +236,30 @@ LLM_FALLBACK_API_KEY=...         # 备用 LLM（可选）
 - LLM 未实现响应缓存
 
 详细状态 → `进度总览.md`
+
+---
+
+## 9. Bits’s Coding Style（v0.7.1）
+
+仓库根目录已接入 `bits.toml` 与 `.github/workflows/bits.yml`，规则与工作流详见根目录 `AGENTS.md`。
+
+所有 `bits` 命令必须在**仓库根目录**执行（保证 `[[layers]]` 路径前缀与 `--diff` 一致）：
+
+```bash
+# 增量检查（提交前必跑，硬违规必须为 0）
+bits style check --diff --commit origin/main --config bits.toml --violations-only --format compact
+# 确定性修复（连续两次应幂等）
+bits style fix --diff --commit origin/main --config bits.toml
+# 全量扫描
+bits style check . --config bits.toml --violations-only --format compact
+```
+
+分层纯度契约（`BCS017`）：
+- `frontend/src/utils/**`、`backend/services/deep_learn/state_machine.py`、`legacy_mermaid.py` 为 `pure = true`，禁止直接或传递依赖 IO（网络、storage、DB、DOM 下载等）。浏览器副作用放 `services/`（如 `downloadHtml.js`、`localCache.js`）。
+- `routers/` 禁止直接导入 `openai`；`services/` 禁止反向导入 `pages/`、`components/`、`contexts/`。
+
+配套验证命令：
+- 后端（`ConceptTree/backend`，Python 3.11 venv）：`venv/bin/black --check . && venv/bin/flake8 && venv/bin/python -m pytest -q --ignore=tests/manual`
+- 前端（`ConceptTree/frontend`）：`npm run lint && npm run test:unit && npm run test:e2e && npm run build`
+
+`bits:allow(rule): reason` 仅用于外部硬契约（如 FastAPI 模块级 `app`/`router`、pytest 模块级 `pytestmark`），未命中诊断的豁免会触发 `BCS015` 硬错误；不新增未经独立审查的 `bits:prove`。

@@ -47,6 +47,7 @@ describe('MasteryChecklist', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: /item1/ })).toHaveClass('text-teal-800');
+    const button = screen.getByRole('button', { name: /item1/ });
+    expect(button).toHaveClass('text-teal-800');
   });
 });

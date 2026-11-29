@@ -1,6 +1,8 @@
 """密码加密工具"""
+
 from passlib.context import CryptContext
 
+# bits:allow(BCS011): passlib CryptContext 为线程安全的哈希算法注册表
 pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
 
 

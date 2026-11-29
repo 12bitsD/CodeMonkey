@@ -1,14 +1,17 @@
-import React from "react";
-
 import { useLanguage } from "../../contexts/LanguageContext";
+import { ZH_CN_LOCALE, resolveLocale } from "../../config/locales";
 
 export const formatLocalizedDate = (value, language) => {
-  if (!value) return language === "zh-CN" ? "年 / 月 / 日" : "MM / DD / YYYY";
+  if (!value) {
+    return language === ZH_CN_LOCALE ? "年 / 月 / 日" : "MM / DD / YYYY";
+  }
 
   const [year, month, day] = value.split("-");
-  if (!year || !month || !day) return value;
+  if (!year || !month || !day) {
+    return value;
+  }
 
-  return language === "zh-CN"
+  return language === ZH_CN_LOCALE
     ? `${year} / ${month} / ${day}`
     : `${month} / ${day} / ${year}`;
 };
@@ -28,7 +31,7 @@ const LocalizedDateInput = ({
       <input
         {...inputProps}
         type="date"
-        lang={language === "zh-CN" ? "zh-CN" : "en-US"}
+        lang={resolveLocale(language)}
         value={value}
         className={`localized-date-input relative z-10 w-full text-transparent caret-transparent ${className}`}
       />

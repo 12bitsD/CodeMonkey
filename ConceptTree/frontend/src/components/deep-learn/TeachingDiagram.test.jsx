@@ -1,4 +1,3 @@
-import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -30,23 +29,31 @@ const diagram = {
     },
   ],
   edges: [
-    { source: "slope", target: "derivative", relation: "prerequisite", label: "取极限" },
+    {
+      source: "slope",
+      target: "derivative",
+      relation: "prerequisite",
+      label: "取极限",
+    },
   ],
 };
 
 
 describe("TeachingDiagram", () => {
-  it("opens the selected knowledge point details without injecting markup", () => {
-    const { container } = render(<TeachingDiagram spec={diagram} />);
+  it(
+    "opens the selected knowledge point details without injecting markup",
+    () => {
+      const { container } = render(<TeachingDiagram spec={diagram} />);
 
-    fireEvent.click(screen.getByRole("button", { name: /导数：无限接近后的瞬时变化率/ }));
+      fireEvent.click(screen.getByRole("button", { name: /导数：无限接近后的瞬时变化率/ }));
 
-    expect(screen.getByRole("dialog", { name: "导数" })).toBeInTheDocument();
-    expect(screen.getByText("导数等于切线斜率")).toBeInTheDocument();
-    expect(screen.getByText("位移函数的导数是瞬时速度")).toBeInTheDocument();
-    expect(screen.getByText("不是两个很小的量直接相除")).toBeInTheDocument();
-    expect(container.querySelector("script")).toBeNull();
-  });
+      expect(screen.getByRole("dialog", { name: "导数" })).toBeInTheDocument();
+      expect(screen.getByText("导数等于切线斜率")).toBeInTheDocument();
+      expect(screen.getByText("位移函数的导数是瞬时速度")).toBeInTheDocument();
+      expect(screen.getByText("不是两个很小的量直接相除")).toBeInTheDocument();
+      expect(container.querySelector("script")).toBeNull();
+    },
+  );
 
   it("zooms only the internal canvas and resets it", () => {
     render(<TeachingDiagram spec={diagram} />);
@@ -61,19 +68,23 @@ describe("TeachingDiagram", () => {
     expect(canvas.style.transform).toContain("scale(1)");
   });
 
-  it("draws connectors between node boundaries so arrowheads stay visible", () => {
-    const { container } = render(<TeachingDiagram spec={diagram} />);
+  it(
+    "draws connectors between node boundaries so arrowheads stay visible",
+    () => {
+      const { container } = render(<TeachingDiagram spec={diagram} />);
 
-    expect(container.querySelector('path[marker-end]')?.getAttribute('d'))
-      .toBe('M 208 240 L 692 240');
-  });
+      expect(container.querySelector('path[marker-end]')?.getAttribute('d'))
+        .toBe('M 208 240 L 692 240');
+    },
+  );
 
   it("keeps compact pinned diagrams readable without the full toolbar", () => {
     render(<TeachingDiagram spec={diagram} compact />);
     const canvas = screen.getByTestId("teaching-diagram-canvas");
 
     expect(canvas.style.transform).toContain("scale(0.85)");
-    expect(screen.queryByRole("button", { name: "缩小图表" })).not.toBeInTheDocument();
+    const zoomOutButton = screen.queryByRole("button", { name: "缩小图表" });
+    expect(zoomOutButton).not.toBeInTheDocument();
   });
 
   it("closes node details with Escape and restores focus", () => {
@@ -83,7 +94,8 @@ describe("TeachingDiagram", () => {
 
     fireEvent.keyDown(document, { key: "Escape" });
 
-    expect(screen.queryByRole("dialog", { name: "导数" })).not.toBeInTheDocument();
+    const dialog = screen.queryByRole("dialog", { name: "导数" });
+    expect(dialog).not.toBeInTheDocument();
     expect(node).toHaveFocus();
   });
 
@@ -92,9 +104,23 @@ describe("TeachingDiagram", () => {
     const viewport = screen.getByTestId("teaching-diagram-viewport");
     const canvas = screen.getByTestId("teaching-diagram-canvas");
 
-    fireEvent.pointerDown(viewport, { pointerId: 1, button: 0, clientX: 100, clientY: 100 });
-    fireEvent.pointerDown(viewport, { pointerId: 2, button: 0, clientX: 200, clientY: 100 });
-    fireEvent.pointerMove(viewport, { pointerId: 2, clientX: 260, clientY: 100 });
+    fireEvent.pointerDown(viewport, {
+      pointerId: 1,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    });
+    fireEvent.pointerDown(viewport, {
+      pointerId: 2,
+      button: 0,
+      clientX: 200,
+      clientY: 100,
+    });
+    fireEvent.pointerMove(viewport, {
+      pointerId: 2,
+      clientX: 260,
+      clientY: 100,
+    });
 
     expect(canvas.style.transform).toContain("scale(1.6)");
   });
@@ -102,7 +128,9 @@ describe("TeachingDiagram", () => {
   it("shows the semantic relation when an edge has no custom label", () => {
     const unlabeled = {
       ...diagram,
-      edges: [{ source: "slope", target: "derivative", relation: "prerequisite" }],
+      edges: [
+        { source: "slope", target: "derivative", relation: "prerequisite" },
+      ],
     };
 
     const { container } = render(<TeachingDiagram spec={unlabeled} />);

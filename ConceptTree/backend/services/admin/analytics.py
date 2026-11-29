@@ -40,67 +40,118 @@ def _decode_cursor(cursor: str | None) -> tuple[str, str] | None:
         )
 
 
-def get_overview(db: DbSession, start: datetime, end: datetime) -> dict[str, Any]:
+def _int_metric(values: dict[str, Any], key: str) -> int:
+    return int(values.get(key) or 0)
+
+
+def _overview_to_dict(row: Any) -> dict[str, Any]:
+    values = dict(row or {})
+    started = _int_metric(values, "deep_sessions")
+    completed = _int_metric(values, "completed_sessions")
+    int_keys = {
+        "totalUsers": "total_users",
+        "newUsers": "new_users",
+        "plansCreated": "plans_created",
+        "activePlans": "active_plans",
+        "learningEvents": "learning_events",
+        "notesCreated": "notes_created",
+        "traceErrors": "trace_errors",
+        "totalTokens": "total_tokens",
+        "activeUsers": "active_users",
+    }
+    result: dict[str, Any] = {
+        out_key: _int_metric(values, col) for out_key, col in int_keys.items()
+    }
+    result.update(
+        {
+            "deepSessions": started,
+            "completedSessions": completed,
+            "estimatedCostUsd": float(values.get("estimated_cost_usd") or 0),
+            "costTrackingAvailable": bool(
+                values.get("cost_tracking_available")
+            ),
+            "completionRate": (round(completed / started, 4) if started else 0),
+        }
+    )
+    return result
+
+
+def get_overview(
+    db: DbSession, start: datetime, end: datetime
+) -> dict[str, Any]:
     row = db.execute(
         """
         SELECT
           (SELECT COUNT(*) FROM users) AS total_users,
-          (SELECT COUNT(*) FROM users WHERE created_at >= ? AND created_at < ?) AS new_users,
-          (SELECT COUNT(*) FROM plans WHERE created_at >= ? AND created_at < ?) AS plans_created,
-          (SELECT COUNT(*) FROM plans WHERE status = 'active') AS active_plans,
-          (SELECT COUNT(*) FROM learning_sessions WHERE created_at >= ? AND created_at < ?) AS learning_events,
-          (SELECT COUNT(*) FROM deep_learn_sessions WHERE created_at >= ? AND created_at < ?) AS deep_sessions,
-          (SELECT COUNT(*) FROM deep_learn_sessions WHERE status = 'completed' AND ended_at >= ? AND ended_at < ?) AS completed_sessions,
-          (SELECT COUNT(*) FROM notes WHERE created_at >= ? AND created_at < ?) AS notes_created,
-          (SELECT COUNT(*) FROM session_trace_events WHERE status = 'error' AND created_at >= ? AND created_at < ?) AS trace_errors,
-          (SELECT COALESCE(SUM(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)), 0)
-             FROM session_trace_events WHERE created_at >= ? AND created_at < ?) AS total_tokens,
+          (SELECT COUNT(*) FROM users
+             WHERE created_at >= ? AND created_at < ?) AS new_users,
+          (SELECT COUNT(*) FROM plans
+             WHERE created_at >= ? AND created_at < ?) AS plans_created,
+          (SELECT COUNT(*) FROM plans
+             WHERE status = 'active') AS active_plans,
+          (SELECT COUNT(*) FROM learning_sessions
+             WHERE created_at >= ? AND created_at < ?) AS learning_events,
+          (SELECT COUNT(*) FROM deep_learn_sessions
+             WHERE created_at >= ? AND created_at < ?) AS deep_sessions,
+          (SELECT COUNT(*) FROM deep_learn_sessions
+             WHERE status = 'completed'
+               AND ended_at >= ? AND ended_at < ?) AS completed_sessions,
+          (SELECT COUNT(*) FROM notes
+             WHERE created_at >= ? AND created_at < ?) AS notes_created,
+          (SELECT COUNT(*) FROM session_trace_events
+             WHERE status = 'error'
+               AND created_at >= ? AND created_at < ?) AS trace_errors,
+          (SELECT COALESCE(SUM(
+               COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)), 0)
+             FROM session_trace_events
+             WHERE created_at >= ? AND created_at < ?) AS total_tokens,
           (SELECT COALESCE(SUM(estimated_cost_usd), 0)
-             FROM session_trace_events WHERE created_at >= ? AND created_at < ?) AS estimated_cost_usd,
+             FROM session_trace_events
+             WHERE created_at >= ? AND created_at < ?) AS estimated_cost_usd,
           (SELECT COUNT(estimated_cost_usd) > 0
-             FROM session_trace_events WHERE created_at >= ? AND created_at < ?) AS cost_tracking_available,
+             FROM session_trace_events
+             WHERE created_at >= ? AND created_at < ?) AS cost_tracking_available,
           (SELECT COUNT(DISTINCT user_id) FROM (
-             SELECT user_id FROM learning_sessions WHERE created_at >= ? AND created_at < ?
+             SELECT user_id FROM learning_sessions
+               WHERE created_at >= ? AND created_at < ?
              UNION
-             SELECT user_id FROM deep_learn_sessions WHERE updated_at >= ? AND updated_at < ?
+             SELECT user_id FROM deep_learn_sessions
+               WHERE updated_at >= ? AND updated_at < ?
            ) activity) AS active_users
         """,
         (
-            start, end,
-            start, end,
-            start, end,
-            start, end,
-            start, end,
-            start, end,
-            start, end,
-            start, end,
-            start, end,
-            start, end,
-            start, end, start, end,
+            start,
+            end,
+            start,
+            end,
+            start,
+            end,
+            start,
+            end,
+            start,
+            end,
+            start,
+            end,
+            start,
+            end,
+            start,
+            end,
+            start,
+            end,
+            start,
+            end,
+            start,
+            end,
+            start,
+            end,
         ),
     ).fetchone()
-    values = dict(row or {})
-    started = int(values.get("deep_sessions") or 0)
-    completed = int(values.get("completed_sessions") or 0)
-    return {
-        "totalUsers": int(values.get("total_users") or 0),
-        "newUsers": int(values.get("new_users") or 0),
-        "plansCreated": int(values.get("plans_created") or 0),
-        "activePlans": int(values.get("active_plans") or 0),
-        "learningEvents": int(values.get("learning_events") or 0),
-        "deepSessions": started,
-        "completedSessions": completed,
-        "notesCreated": int(values.get("notes_created") or 0),
-        "traceErrors": int(values.get("trace_errors") or 0),
-        "totalTokens": int(values.get("total_tokens") or 0),
-        "estimatedCostUsd": float(values.get("estimated_cost_usd") or 0),
-        "costTrackingAvailable": bool(values.get("cost_tracking_available")),
-        "activeUsers": int(values.get("active_users") or 0),
-        "completionRate": round(completed / started, 4) if started else 0,
-    }
+    return _overview_to_dict(row)
 
 
-def get_timeseries(db: DbSession, start: datetime, end: datetime) -> list[dict[str, Any]]:
+def get_timeseries(
+    db: DbSession, start: datetime, end: datetime
+) -> list[dict[str, Any]]:
     rows = db.execute(
         """
         WITH days AS (
@@ -108,11 +159,14 @@ def get_timeseries(db: DbSession, start: datetime, end: datetime) -> list[dict[s
                                  date_trunc('day', ?::timestamptz),
                                  interval '1 day') AS day
         ), activity AS (
-          SELECT date_trunc('day', created_at) AS day, COUNT(DISTINCT user_id) AS active_users
-          FROM learning_sessions WHERE created_at >= ? AND created_at < ? GROUP BY 1
+          SELECT date_trunc('day', created_at) AS day,
+                 COUNT(DISTINCT user_id) AS active_users
+          FROM learning_sessions
+          WHERE created_at >= ? AND created_at < ? GROUP BY 1
         ), deep AS (
           SELECT date_trunc('day', created_at) AS day, COUNT(*) AS sessions
-          FROM deep_learn_sessions WHERE created_at >= ? AND created_at < ? GROUP BY 1
+          FROM deep_learn_sessions
+          WHERE created_at >= ? AND created_at < ? GROUP BY 1
         )
         SELECT days.day,
                COALESCE(activity.active_users, 0) AS active_users,
@@ -134,6 +188,13 @@ def get_timeseries(db: DbSession, start: datetime, end: datetime) -> list[dict[s
     ]
 
 
+def _next_cursor(rows: list[dict], limit: int) -> str | None:
+    if len(rows) <= limit or not rows:
+        return None
+    last = rows[limit - 1]
+    return _encode_cursor(last["created_at"], str(last["id"]))
+
+
 def list_users(
     db: DbSession,
     *,
@@ -147,15 +208,20 @@ def list_users(
     rows = db.execute(
         """
         SELECT users.id, users.email, users.created_at,
-               (SELECT COUNT(*) FROM plans WHERE plans.user_id = users.id) AS plan_count,
+               (SELECT COUNT(*) FROM plans
+                  WHERE plans.user_id = users.id) AS plan_count,
                (SELECT COUNT(*) FROM deep_learn_sessions
-                  WHERE deep_learn_sessions.user_id = users.id) AS deep_session_count,
-               (SELECT COUNT(*) FROM notes WHERE notes.user_id = users.id) AS note_count,
+                  WHERE deep_learn_sessions.user_id = users.id)
+                 AS deep_session_count,
+               (SELECT COUNT(*) FROM notes
+                  WHERE notes.user_id = users.id) AS note_count,
                (SELECT MAX(updated_at) FROM deep_learn_sessions
-                  WHERE deep_learn_sessions.user_id = users.id) AS last_active_at
+                  WHERE deep_learn_sessions.user_id = users.id)
+                 AS last_active_at
         FROM users
         WHERE (? IS NULL OR users.email ILIKE '%' || ? || '%' OR users.id = ?)
-          AND (? IS NULL OR (users.created_at, users.id) < (?::timestamptz, ?))
+          AND (? IS NULL
+               OR (users.created_at, users.id) < (?::timestamptz, ?))
         ORDER BY users.created_at DESC, users.id DESC
         LIMIT ?
         """,
@@ -169,7 +235,6 @@ def list_users(
             limit + 1,
         ),
     ).fetchall()
-    has_more = len(rows) > limit
     visible = rows[:limit]
     items = [
         {
@@ -183,11 +248,7 @@ def list_users(
         }
         for row in visible
     ]
-    next_cursor = None
-    if has_more and visible:
-        last = visible[-1]
-        next_cursor = _encode_cursor(last["created_at"], str(last["id"]))
-    return {"items": items, "nextCursor": next_cursor}
+    return {"items": items, "nextCursor": _next_cursor(rows, limit)}
 
 
 def get_user_detail(db: DbSession, user_id: str) -> dict[str, Any] | None:
@@ -197,9 +258,13 @@ def get_user_detail(db: DbSession, user_id: str) -> dict[str, Any] | None:
                user_profiles.occupation, user_profiles.education,
                user_profiles.programming_level, user_profiles.math_level,
                user_profiles.mastered_knowledge,
-               (SELECT COUNT(*) FROM plans WHERE plans.user_id = users.id) AS plan_count,
-               (SELECT COUNT(*) FROM deep_learn_sessions WHERE deep_learn_sessions.user_id = users.id) AS deep_session_count,
-               (SELECT COUNT(*) FROM notes WHERE notes.user_id = users.id) AS note_count
+               (SELECT COUNT(*) FROM plans
+                  WHERE plans.user_id = users.id) AS plan_count,
+               (SELECT COUNT(*) FROM deep_learn_sessions
+                  WHERE deep_learn_sessions.user_id = users.id)
+                 AS deep_session_count,
+               (SELECT COUNT(*) FROM notes
+                  WHERE notes.user_id = users.id) AS note_count
         FROM users
         LEFT JOIN user_profiles ON user_profiles.user_id = users.id
         WHERE users.id = ?
@@ -225,6 +290,22 @@ def get_user_detail(db: DbSession, user_id: str) -> dict[str, Any] | None:
     }
 
 
+def _session_list_item(row: dict) -> dict[str, Any]:
+    return {
+        "id": str(row["id"]),
+        "user": {"id": str(row["user_id"]), "email": mask_email(row["email"])},
+        "plan": {"id": str(row["plan_id"]), "title": row["plan_title"]},
+        "node": {"id": str(row["node_id"]), "name": row["node_name"]},
+        "state": row["state"],
+        "status": row["status"],
+        "createdAt": row["created_at"],
+        "updatedAt": row["updated_at"],
+        "endedAt": row["ended_at"],
+        "recentTurnCount": row["recent_turn_count"],
+        "testResultCount": len(row["test_results"] or []),
+    }
+
+
 def list_sessions(
     db: DbSession,
     *,
@@ -239,10 +320,12 @@ def list_sessions(
     rows = db.execute(
         """
         SELECT sessions.id, sessions.user_id, users.email, sessions.plan_id,
-               plans.title AS plan_title, sessions.node_id, nodes.name AS node_name,
-               sessions.state, sessions.status, sessions.created_at, sessions.updated_at,
+               plans.title AS plan_title, sessions.node_id,
+               nodes.name AS node_name, sessions.state, sessions.status,
+               sessions.created_at, sessions.updated_at,
                sessions.ended_at, sessions.test_results,
-               COALESCE(jsonb_array_length(sessions.recent_turns), 0) AS recent_turn_count
+               COALESCE(jsonb_array_length(sessions.recent_turns), 0)
+                 AS recent_turn_count
         FROM deep_learn_sessions AS sessions
         JOIN users ON users.id = sessions.user_id
         JOIN plans ON plans.id = sessions.plan_id
@@ -250,7 +333,8 @@ def list_sessions(
         WHERE (? IS NULL OR sessions.user_id = ?)
           AND (? IS NULL OR sessions.status = ?)
           AND (? IS NULL OR sessions.state = ?)
-          AND (? IS NULL OR (sessions.created_at, sessions.id) < (?::timestamptz, ?))
+          AND (? IS NULL
+               OR (sessions.created_at, sessions.id) < (?::timestamptz, ?))
         ORDER BY sessions.created_at DESC, sessions.id DESC
         LIMIT ?
         """,
@@ -267,36 +351,15 @@ def list_sessions(
             limit + 1,
         ),
     ).fetchall()
-    has_more = len(rows) > limit
-    visible = rows[:limit]
-    items = []
-    for row in visible:
-        items.append(
-            {
-                "id": str(row["id"]),
-                "user": {"id": str(row["user_id"]), "email": mask_email(row["email"])},
-                "plan": {"id": str(row["plan_id"]), "title": row["plan_title"]},
-                "node": {"id": str(row["node_id"]), "name": row["node_name"]},
-                "state": row["state"],
-                "status": row["status"],
-                "createdAt": row["created_at"],
-                "updatedAt": row["updated_at"],
-                "endedAt": row["ended_at"],
-                "recentTurnCount": row["recent_turn_count"],
-                "testResultCount": len(row["test_results"] or []),
-            }
-        )
-    next_cursor = None
-    if has_more and visible:
-        last = visible[-1]
-        next_cursor = _encode_cursor(last["created_at"], str(last["id"]))
-    return {"items": items, "nextCursor": next_cursor}
+    items = [_session_list_item(row) for row in rows[:limit]]
+    return {"items": items, "nextCursor": _next_cursor(rows, limit)}
 
 
 def get_session_detail(db: DbSession, session_id: str) -> dict[str, Any] | None:
     row = db.execute(
         """
-        SELECT sessions.*, users.email, plans.title AS plan_title, nodes.name AS node_name
+        SELECT sessions.*, users.email,
+               plans.title AS plan_title, nodes.name AS node_name
         FROM deep_learn_sessions AS sessions
         JOIN users ON users.id = sessions.user_id
         JOIN plans ON plans.id = sessions.plan_id
@@ -335,7 +398,9 @@ def get_session_detail(db: DbSession, session_id: str) -> dict[str, Any] | None:
     }
 
 
-def get_ai_usage(db: DbSession, start: datetime, end: datetime) -> dict[str, Any]:
+def get_ai_usage(
+    db: DbSession, start: datetime, end: datetime
+) -> dict[str, Any]:
     rows = db.execute(
         """
         SELECT provider, model, COUNT(*) AS calls,

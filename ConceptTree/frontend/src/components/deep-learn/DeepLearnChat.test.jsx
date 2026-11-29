@@ -1,4 +1,3 @@
-import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -6,7 +5,11 @@ import DeepLearnChat from "./DeepLearnChat.jsx";
 
 const baseProps = {
   canSendMessage: true,
-  uiFlags: { showCommands: false, showTestConfirm: null, showFailOptions: null },
+  uiFlags: {
+    showCommands: false,
+    showTestConfirm: null,
+    showFailOptions: null,
+  },
   onSendMessage: vi.fn(),
   onSendCommand: vi.fn(),
 };
@@ -51,14 +54,26 @@ describe("DeepLearnChat", () => {
       <DeepLearnChat
         {...baseProps}
         isStreaming={false}
-        messages={[{ id: "diagram-1", role: "assistant", kind: "diagram", content: diagram }]}
+        messages={[
+          {
+            id: "diagram-1",
+            role: "assistant",
+            kind: "diagram",
+            content: diagram,
+          },
+        ]}
         onPinImage={onPinImage}
       />,
     );
 
     expect(screen.getByText("导数关系图")).toBeInTheDocument();
     fireEvent.click(screen.getByTitle("钉到概念区"));
-    expect(onPinImage).toHaveBeenCalledWith("diagram-1", diagram, "导数关系图", "diagram");
+    expect(onPinImage).toHaveBeenCalledWith(
+      "diagram-1",
+      diagram,
+      "导数关系图",
+      "diagram",
+    );
   });
 
   it("renders markdown inside question cards", () => {
@@ -138,8 +153,10 @@ describe("DeepLearnChat", () => {
       />,
     );
 
-    expect(screen.getByTestId("deep-learn-chat")).toHaveClass("min-w-0", "overflow-hidden");
-    expect(screen.getByTestId("deep-learn-scroll-area")).toHaveClass("min-w-0", "overflow-x-hidden");
+    const chatRoot = screen.getByTestId("deep-learn-chat");
+    const scrollArea = screen.getByTestId("deep-learn-scroll-area");
+    expect(chatRoot).toHaveClass("min-w-0", "overflow-hidden");
+    expect(scrollArea).toHaveClass("min-w-0", "overflow-x-hidden");
     expect(screen.getByTestId("deep-learn-composer")).toHaveClass("min-w-0");
   });
 });

@@ -12,7 +12,11 @@ def test_generate_graph_route_uses_interpretation_field(monkeypatch):
 
     class FakeAIService:
         async def generate_graph(
-            self, interpretation, original_input, user_background=None, learning_purpose=None
+            self,
+            interpretation,
+            original_input,
+            user_background=None,
+            learning_purpose=None,
         ):
             captured["interpretation"] = interpretation
             captured["original_input"] = original_input

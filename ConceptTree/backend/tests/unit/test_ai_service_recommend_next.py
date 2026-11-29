@@ -4,30 +4,40 @@ from services.ai_service import AIService
 from models import RecommendNextAIResult
 
 
-GRAPH_FIXTURE = {
-    "nodes": [
-        {"id": "n1", "name": "矩阵乘法", "status": "learned"},
-        {"id": "n2", "name": "链式法则", "status": "unlearned"},
-        {"id": "n3", "name": "反向传播", "status": "unlearned", "isTarget": True},
-    ],
-    "edges": [
-        {"from_node": "n1", "to_node": "n2"},
-        {"from_node": "n2", "to_node": "n3"},
-    ],
-    "target_node_id": "n3",
-}
+def _graph_fixture() -> dict:
+    return {
+        "nodes": [
+            {"id": "n1", "name": "矩阵乘法", "status": "learned"},
+            {"id": "n2", "name": "链式法则", "status": "unlearned"},
+            {
+                "id": "n3",
+                "name": "反向传播",
+                "status": "unlearned",
+                "isTarget": True,
+            },
+        ],
+        "edges": [
+            {"from_node": "n1", "to_node": "n2"},
+            {"from_node": "n2", "to_node": "n3"},
+        ],
+        "target_node_id": "n3",
+    }
 
-PROFILE_FIXTURE = {
-    "occupation": "大三学生",
-    "math_level": "入门",
-    "abilities": ["Python基础"],
-}
 
-HISTORY_FIXTURE = {
-    "last_node": "矩阵乘法",
-    "learned_nodes": ["n1"],
-    "skipped_nodes": [],
-}
+def _profile_fixture() -> dict:
+    return {
+        "occupation": "大三学生",
+        "math_level": "入门",
+        "abilities": ["Python基础"],
+    }
+
+
+def _history_fixture() -> dict:
+    return {
+        "last_node": "矩阵乘法",
+        "learned_nodes": ["n1"],
+        "skipped_nodes": [],
+    }
 
 
 class TestAIServiceRecommendNext:
@@ -45,9 +55,9 @@ class TestAIServiceRecommendNext:
 
             service = AIService()
             result = await service.recommend_next(
-                graph=GRAPH_FIXTURE,
-                user_profile=PROFILE_FIXTURE,
-                learning_history=HISTORY_FIXTURE,
+                graph=_graph_fixture(),
+                user_profile=_profile_fixture(),
+                learning_history=_history_fixture(),
                 learning_goal="理解反向传播",
             )
 
@@ -71,11 +81,16 @@ class TestAIServiceRecommendNext:
             service = AIService()
             result = await service.recommend_next(
                 graph={
-                    **GRAPH_FIXTURE,
-                    "nodes": [{"id": "n1", "name": "矩阵乘法", "status": "learned"}],
+                    **_graph_fixture(),
+                    "nodes": [
+                        {"id": "n1", "name": "矩阵乘法", "status": "learned"}
+                    ],
                 },
-                user_profile=PROFILE_FIXTURE,
-                learning_history={**HISTORY_FIXTURE, "learned_nodes": ["n1"]},
+                user_profile=_profile_fixture(),
+                learning_history={
+                    **_history_fixture(),
+                    "learned_nodes": ["n1"],
+                },
                 learning_goal="理解反向传播",
             )
 
@@ -86,14 +101,16 @@ class TestAIServiceRecommendNext:
     async def test_returns_error_on_llm_failure(self):
         with patch("services.ai_service.get_llm_client") as mock_get_client:
             mock_client = MagicMock()
-            mock_client.chat_json = AsyncMock(side_effect=Exception("LLM timeout"))
+            mock_client.chat_json = AsyncMock(
+                side_effect=Exception("LLM timeout")
+            )
             mock_get_client.return_value = mock_client
 
             service = AIService()
             result = await service.recommend_next(
-                graph=GRAPH_FIXTURE,
-                user_profile=PROFILE_FIXTURE,
-                learning_history=HISTORY_FIXTURE,
+                graph=_graph_fixture(),
+                user_profile=_profile_fixture(),
+                learning_history=_history_fixture(),
                 learning_goal="理解反向传播",
             )
 
@@ -115,9 +132,9 @@ class TestAIServiceRecommendNext:
 
             service = AIService()
             await service.recommend_next(
-                graph=GRAPH_FIXTURE,
-                user_profile=PROFILE_FIXTURE,
-                learning_history=HISTORY_FIXTURE,
+                graph=_graph_fixture(),
+                user_profile=_profile_fixture(),
+                learning_history=_history_fixture(),
                 learning_goal="理解反向传播",
             )
 

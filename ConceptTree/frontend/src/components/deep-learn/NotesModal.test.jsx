@@ -1,4 +1,3 @@
-import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -56,7 +55,8 @@ describe("NotesModal", () => {
     expect(screen.getByText("当前节点共 1 条笔记")).toBeInTheDocument();
     expect(screen.getAllByText("旧笔记").length).toBeGreaterThan(0);
     expect(screen.queryByText("其他节点笔记")).not.toBeInTheDocument();
-    expect(screen.getByPlaceholderText("支持 Markdown 语法...")).toHaveValue("## 旧笔记\n\n内容 A");
+    const editor = screen.getByPlaceholderText("支持 Markdown 语法...");
+    expect(editor).toHaveValue("## 旧笔记\n\n内容 A");
   });
 
   it("updates an existing node note", async () => {
@@ -74,7 +74,9 @@ describe("NotesModal", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
-    await waitFor(() => expect(updateNote).toHaveBeenCalledWith("note-1", "## 已编辑"));
+    await waitFor(() =>
+      expect(updateNote).toHaveBeenCalledWith("note-1", "## 已编辑"),
+    );
     expect(addNote).not.toHaveBeenCalled();
   });
 
@@ -109,6 +111,8 @@ describe("NotesModal", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
-    await waitFor(() => expect(addNote).toHaveBeenCalledWith("plan-1", "node-1", "# 新笔记"));
+    await waitFor(() =>
+      expect(addNote).toHaveBeenCalledWith("plan-1", "node-1", "# 新笔记"),
+    );
   });
 });

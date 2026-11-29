@@ -1,5 +1,12 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { notesApi } from "../services/api";
+import { readLocalCache, writeLocalCache } from "../services/localCache";
 import { useAuth } from "./AuthContext";
 import { useToast } from "./ToastContext";
 
@@ -7,27 +14,22 @@ const NoteContext = createContext(null);
 const NOTES_CACHE_KEY = "concept_tree_notes_cache";
 
 const readNotesCache = () => {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(NOTES_CACHE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed?.notes) ? parsed.notes : [];
-  } catch {
-    return [];
-  }
+  const parsed = readLocalCache(NOTES_CACHE_KEY, null);
+  return Array.isArray(parsed?.notes) ? parsed.notes : [];
 };
 
-const writeNotesCache = (notes) => {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(
-      NOTES_CACHE_KEY,
-      JSON.stringify({ notes: Array.isArray(notes) ? notes : [], savedAt: Date.now() }),
-    );
-  } catch {
-    // localStorage may be unavailable; notes still work for this session.
-  }
+const writeNotesCache = (notes) =>
+  writeLocalCache(NOTES_CACHE_KEY, {
+    notes: Array.isArray(notes) ? notes : [],
+    savedAt: Date.now(),
+  });
+
+const updateNotesState = (setAllNotes, updater) => {
+  setAllNotes((prev) => {
+    const next = updater(prev);
+    writeNotesCache(next);
+    return next;
+  });
 };
 
 export const useNoteContext = () => {
@@ -36,6 +38,46 @@ export const useNoteContext = () => {
     throw new Error("useNoteContext must be used within a NoteProvider");
   }
   return context;
+};
+
+const createNoteActions = (setAllNotes, toast) => {
+  const runAction = async (request, errorMessage, applyLocal) => {
+    try {
+      const result = await request();
+      if (applyLocal) {
+        updateNotesState(setAllNotes, (prev) => applyLocal(prev, result));
+      }
+      return result;
+    } catch (error) {
+      toast.error(errorMessage);
+      throw error;
+    }
+  };
+
+  return {
+    setAllNotes,
+    addNote: (planId, nodeId, content) =>
+      runAction(
+        () => notesApi.create(planId, nodeId, content),
+        "添加笔记失败",
+        (prev, newNote) => [newNote, ...prev],
+      ),
+    updateNote: (noteId, content) =>
+      runAction(
+        () => notesApi.update(noteId, content),
+        "更新笔记失败",
+        (prev, updated) =>
+          prev.map((note) =>
+            note.id === noteId ? { ...note, ...updated, content } : note,
+          ),
+      ),
+    deleteNote: (noteId) =>
+      runAction(
+        () => notesApi.delete(noteId),
+        "删除笔记失败",
+        (prev) => prev.filter((note) => note.id !== noteId),
+      ),
+  };
 };
 
 export const NoteProvider = ({ children }) => {
@@ -48,25 +90,25 @@ export const NoteProvider = ({ children }) => {
 
   useEffect(() => {
     const loadNotes = async () => {
-      if (authLoading) return;
-
+      if (authLoading) {
+        return;
+      }
       setIsLoading(true);
       try {
         if (isAuthenticated) {
           const notesList = await notesApi.list();
-          const nextNotes = Array.isArray(notesList) ? notesList : (notesList?.notes || []);
-          setAllNotes(nextNotes);
-          writeNotesCache(nextNotes);
+          const next = Array.isArray(notesList)
+            ? notesList
+            : notesList?.notes || [];
+          updateNotesState(setAllNotes, () => next);
           setLoadError(null);
         } else {
-          setAllNotes([]);
-          writeNotesCache([]);
+          updateNotesState(setAllNotes, () => []);
           setLoadError(null);
         }
       } catch (error) {
         if (error?.status === 401) {
-          setAllNotes([]);
-          writeNotesCache([]);
+          updateNotesState(setAllNotes, () => []);
           setLoadError(null);
           return;
         }
@@ -87,64 +129,15 @@ export const NoteProvider = ({ children }) => {
   }, [authLoading, isAuthenticated, toast]);
 
   const actions = useMemo(
-    () => ({
-      setAllNotes,
-      async addNote(planId, nodeId, content) {
-        try {
-          const newNote = await notesApi.create(planId, nodeId, content);
-          setAllNotes((prev) => {
-            const next = [newNote, ...prev];
-            writeNotesCache(next);
-            return next;
-          });
-          return newNote;
-        } catch (error) {
-          toast.error("添加笔记失败");
-          throw error;
-        }
-      },
-      async updateNote(noteId, content) {
-        try {
-          const updatedNote = await notesApi.update(noteId, content);
-          setAllNotes((prev) => {
-            const next = prev.map((note) =>
-              note.id === noteId ? { ...note, ...updatedNote, content } : note,
-            );
-            writeNotesCache(next);
-            return next;
-          });
-          return updatedNote;
-        } catch (error) {
-          toast.error("更新笔记失败");
-          throw error;
-        }
-      },
-      async deleteNote(noteId) {
-        try {
-          await notesApi.delete(noteId);
-          setAllNotes((prev) => {
-            const next = prev.filter((note) => note.id !== noteId);
-            writeNotesCache(next);
-            return next;
-          });
-        } catch (error) {
-          toast.error("删除笔记失败");
-          throw error;
-        }
-      },
-    }),
+    () => createNoteActions(setAllNotes, toast),
     [toast],
   );
-
   const value = useMemo(
-    () => ({
-      allNotes,
-      isLoading,
-      loadError,
-      actions,
-    }),
+    () => ({ allNotes, isLoading, loadError, actions }),
     [actions, allNotes, isLoading, loadError],
   );
 
-  return <NoteContext.Provider value={value}>{children}</NoteContext.Provider>;
+  return (
+    <NoteContext.Provider value={value}>{children}</NoteContext.Provider>
+  );
 };

@@ -9,7 +9,9 @@ import {
 
 describe("legacy Mermaid adapter", () => {
   it("converts the historical LR/TD subset without rendering Mermaid", () => {
-    const spec = convertLegacyMermaid("graph LR\nconcept[概念]-->mechanism[机制]\nmechanism-->result[结果]");
+    const spec = convertLegacyMermaid(
+      "graph LR\nconcept[概念]-->mechanism[机制]\nmechanism-->result[结果]",
+    );
 
     expect(spec.layout).toBe("flow");
     expect(spec.nodes.map((node) => node.title)).toEqual(["概念", "机制", "结果"]);
@@ -18,7 +20,8 @@ describe("legacy Mermaid adapter", () => {
 
   it("rejects active and unsupported syntax", () => {
     expect(convertLegacyMermaid("sequenceDiagram\nA->>B: hi")).toBeNull();
-    expect(convertLegacyMermaid("graph LR\nA-->B\nclick A call dangerous()" )).toBeNull();
+    const activeSyntax = "graph LR\nA-->B\nclick A call dangerous()";
+    expect(convertLegacyMermaid(activeSyntax)).toBeNull();
   });
 
   it("migrates legacy pinned strings and removes unconvertible ones", () => {
@@ -33,15 +36,18 @@ describe("legacy Mermaid adapter", () => {
     expect(migrated[1].url).toBe("/static/image.png");
   });
 
-  it("normalizes old resumed turns without preserving raw code on failure", () => {
-    const message = normalizeLegacyVisualMessage({
-      id: "old",
-      role: "assistant",
-      kind: "mermaid",
-      content: "sequenceDiagram\nA->>B: hi",
-    });
+  it(
+    "normalizes old resumed turns without preserving raw code on failure",
+    () => {
+      const message = normalizeLegacyVisualMessage({
+        id: "old",
+        role: "assistant",
+        kind: "mermaid",
+        content: "sequenceDiagram\nA->>B: hi",
+      });
 
-    expect(message.kind).toBe("legacy_diagram_unavailable");
-    expect(JSON.stringify(message)).not.toContain("sequenceDiagram");
-  });
+      expect(message.kind).toBe("legacy_diagram_unavailable");
+      expect(JSON.stringify(message)).not.toContain("sequenceDiagram");
+    },
+  );
 });

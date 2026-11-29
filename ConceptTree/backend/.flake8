@@ -1,0 +1,6 @@
+[flake8]
+max-line-length = 80
+# E501 is enforced by Bits BCS002 (80 display columns, CJK-aware, string-exempt)
+# to stay aligned with Black, which intentionally does not split string literals.
+extend-ignore = E203, W503, E501
+exclude = venv, .venv, __pycache__, static

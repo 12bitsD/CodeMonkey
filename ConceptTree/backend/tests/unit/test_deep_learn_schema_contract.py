@@ -2,21 +2,24 @@ from pathlib import Path
 
 import pytest
 
-
-pytestmark = pytest.mark.no_db
+pytestmark = pytest.mark.no_db  # bits:allow(BCS011): pytest 模块级标记
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_PATH = BACKEND_ROOT / "schema.sql"
-MIGRATION_PATH = BACKEND_ROOT / "sql" / "2026-05-20_deep_learn_sessions_schema.sql"
+MIGRATION_PATH = (
+    BACKEND_ROOT / "sql" / "2026-05-20_deep_learn_sessions_schema.sql"
+)
 MEMORY_MIGRATION_PATH = BACKEND_ROOT / "sql" / "2026-05-21_memory_schema.sql"
-COMPLETION_NOTES_MIGRATION_PATH = BACKEND_ROOT / "sql" / "2026-05-21_completion_notes.sql"
+COMPLETION_NOTES_MIGRATION_PATH = (
+    BACKEND_ROOT / "sql" / "2026-05-21_completion_notes.sql"
+)
 
-REQUIRED_COLUMNS = [
+REQUIRED_COLUMNS: tuple[str, ...] = (
     "test_questions",
     "test_current_index",
     "test_results",
     "ended_at",
-]
+)
 
 
 def _read(path: Path) -> str:
@@ -41,7 +44,9 @@ def test_deep_learn_runtime_migration_backfills_missing_columns():
 def test_deep_learn_child_tables_match_text_session_ids():
     memory_sql = _read(MEMORY_MIGRATION_PATH)
     completion_sql = _read(COMPLETION_NOTES_MIGRATION_PATH)
-    expected = "session_id          TEXT NOT NULL REFERENCES deep_learn_sessions(id)"
+    expected = (
+        "session_id          TEXT NOT NULL REFERENCES deep_learn_sessions(id)"
+    )
     assert expected in memory_sql
     assert expected in completion_sql
 

@@ -76,7 +76,9 @@ def test_clarify_goal_without_plan_id_still_works(client, auth_headers_a):
     assert body["success"] is True
 
 
-def test_clarify_goal_with_plan_id_passes_nodes_to_service(client, auth_headers_a):
+def test_clarify_goal_with_plan_id_passes_nodes_to_service(
+    client, auth_headers_a
+):
     plan_id = make_plan_with_nodes(client, auth_headers_a)
     captured_kwargs = {}
 
@@ -105,7 +107,9 @@ def test_clarify_goal_with_plan_id_passes_nodes_to_service(client, auth_headers_
     assert "n2" in node_ids
 
 
-def test_clarify_goal_ignores_other_users_plan(client, auth_headers_a, auth_headers_b):
+def test_clarify_goal_ignores_other_users_plan(
+    client, auth_headers_a, auth_headers_b
+):
     plan_id = make_plan_with_nodes(client, auth_headers_a)
     captured_kwargs = {}
 

@@ -1,0 +1,63 @@
+# Bits’s Coding Style v0.7.1
+# Run all bits commands from the repository root so relative paths stay stable.
+min_version = "0.7.1"
+exclude = [
+  "**/generated/**",
+  "**/vendor/**",
+  "**/node_modules/**",
+  "**/target/**",
+  "**/dist/**",
+  "**/build/**",
+  "**/venv/**",
+  "**/.venv/**",
+  "**/static/**",
+  "**/test-results/**",
+  "**/.claude/**",
+  "**/htmlcov/**",
+]
+io_sources = [
+  "psycopg2.*",
+  "openai.*",
+  "DbSession.execute",
+  "localStorage.*",
+  "window.localStorage.*",
+  "fetchApi",
+]
+
+[[layers]]
+name = "backend_domain"
+paths = [
+  "ConceptTree/backend/services/deep_learn/state_machine.py",
+  "ConceptTree/backend/services/deep_learn/legacy_mermaid.py",
+]
+pure = true
+forbid_imports = [
+  "database",
+  "backend_routers",
+  "psycopg2",
+  "psycopg2.*",
+  "openai",
+  "httpx",
+]
+
+[[layers]]
+name = "backend_routers"
+paths = ["ConceptTree/backend/routers/**"]
+forbid_imports = ["openai", "openai.*", "frontend_utils", "frontend_api"]
+
+[[layers]]
+name = "frontend_utils"
+paths = ["ConceptTree/frontend/src/utils/**"]
+pure = true
+forbid_imports = [
+  "frontend_api",
+  "**/services/**",
+  "**/contexts/**",
+  "**/pages/**",
+  "**/components/**",
+]
+
+[[layers]]
+name = "frontend_api"
+paths = ["ConceptTree/frontend/src/services/**"]
+forbid_imports = ["**/pages/**", "**/components/**", "**/contexts/**"]

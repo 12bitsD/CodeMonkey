@@ -29,7 +29,9 @@ describe("aiRequestRegistry", () => {
     const explain = registry.begin("explain:p1:n1:0");
     const other = registry.begin("recommend:p1");
 
-    registry.abortMatching((key) => key.startsWith("chat:") || key.startsWith("explain:"));
+    registry.abortMatching(
+      (key) => key.startsWith("chat:") || key.startsWith("explain:"),
+    );
 
     expect(chat.signal.aborted).toBe(true);
     expect(explain.signal.aborted).toBe(true);

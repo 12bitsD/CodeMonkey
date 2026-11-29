@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { getPlanReminder, getStudyIntervalDays, getTopPlanReminder } from "./planReminders";
+import {
+  getPlanReminder,
+  getStudyIntervalDays,
+  getTopPlanReminder,
+} from "./planReminders";
 
 describe("planReminders", () => {
   it("computes interval days from frequency", () => {
     expect(getStudyIntervalDays({ studyFrequency: "daily" })).toBe(1);
     expect(getStudyIntervalDays({ studyFrequency: "weekly" })).toBe(7);
-    expect(getStudyIntervalDays({ studyFrequency: "custom", studyDaysPerWeek: 2 })).toBe(4);
+    const customPlan = { studyFrequency: "custom", studyDaysPerWeek: 2 };
+    expect(getStudyIntervalDays(customPlan)).toBe(4);
     expect(getStudyIntervalDays({ studyFrequency: "flexible" })).toBe(3);
   });
 

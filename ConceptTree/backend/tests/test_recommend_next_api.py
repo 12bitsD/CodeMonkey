@@ -1,4 +1,3 @@
-import pytest
 from unittest.mock import patch, MagicMock, AsyncMock
 
 
@@ -93,7 +92,9 @@ def test_recommend_next_returns_node_id(client, auth_headers_a):
     assert "reason" in body["data"]
 
 
-def test_recommend_next_falls_back_to_local_rule_when_ai_fails(client, auth_headers_a):
+def test_recommend_next_falls_back_to_local_rule_when_ai_fails(
+    client, auth_headers_a
+):
     plan_id = make_plan(client, auth_headers_a)
 
     mock_result = MagicMock()
