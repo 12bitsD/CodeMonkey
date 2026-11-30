@@ -2,8 +2,9 @@
 
 本目录是 ConceptTree 的 **Human-in-Code Wiki 业务数据**，遵循独立仓库 [`12bitsD/human-in-code-wiki`](https://github.com/12bitsD/human-in-code-wiki)（当前锁定 `v0.1.0`）定义的协议。
 
+- **在线阅读（GitHub Pages）**：<https://12bitsd.github.io/CodeMonkey/>
 - 通用协议规范（锚点语义、图形类型、错误码、行号迁移算法）：[`PROTOCOL.md`](https://github.com/12bitsD/human-in-code-wiki/blob/v0.1.0/PROTOCOL.md)
-- 阅读器在线体验：直接用浏览器打开本目录下的 `dist/index.html`（离线单文件，无需起服务）。
+- 离线阅读：直接用浏览器打开本目录下的 `dist/index.html`（单文件，无需起服务）。
 
 ## 本仓库的覆盖范围
 
@@ -36,6 +37,15 @@
 ```
 
 修改了被追踪的源码而未更新 Wiki 时，CI 约 1 秒快速失败（`WIKI_STALE` / `WIKI_LINE_DRIFT` / `WIKI_SYMBOL_MISSING` / `WIKI_OUT_OF_DATE` 等）。
+
+## 自动发布到 GitHub Pages
+
+`.github/workflows/wiki-pages.yml` 在 `main` 分支的 `docs/wiki/**` 变更时触发：
+
+1. **先校验**：运行 `12bitsD/human-in-code-wiki@v0.1.0` 确认 Wiki 与源码一致；不一致则拒绝发布。
+2. **再部署**：将 `docs/wiki/dist/` 发布到 GitHub Pages（<https://12bitsd.github.io/CodeMonkey/>）。
+
+因此提交到 `main` 的 Wiki 改动会自动上线，无需手动维护静态站点分支。
 
 ## 本地同步与模型自修复
 
