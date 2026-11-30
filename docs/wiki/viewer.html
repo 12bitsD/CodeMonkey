@@ -1,0 +1,1370 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ConceptTree 后端架构 · 逐层下钻拆解</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f7f5;
+        --panel: #ffffff;
+        --soft: #fafaf8;
+        --ink: #1b1e24;
+        --muted: #6b7280;
+        --line: #e5e4df;
+        --accent: #0d9488;
+        --accent-soft: #e6f5f3;
+        --c-route: #4f46e5;
+        --c-svc: #0d9488;
+        --c-decide: #d97706;
+        --c-db: #0284c7;
+        --c-ext: #7c3aed;
+        --c-sse: #e11d48;
+        --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+        --ease-io: cubic-bezier(0.77, 0, 0.175, 1);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #121417;
+          --panel: #1a1d22;
+          --soft: #16191e;
+          --ink: #e7e9ee;
+          --muted: #939ba8;
+          --line: #2b3038;
+          --accent: #2dd4bf;
+          --accent-soft: #102f2c;
+          --c-route: #818cf8;
+          --c-svc: #2dd4bf;
+          --c-decide: #fbbf24;
+          --c-db: #38bdf8;
+          --c-ext: #a78bfa;
+          --c-sse: #fb7185;
+        }
+      }
+      * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font: 13.5px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+      }
+      code, .mono {
+        font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+        font-size: 0.88em;
+      }
+      .wrap { max-width: 1320px; margin: 0 auto; padding: 22px 22px 48px; }
+
+      /* Header */
+      .top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      h1 { margin: 0 0 3px; font-size: 21px; letter-spacing: -0.02em; }
+      .top p { margin: 0; color: var(--muted); font-size: 12.8px; }
+
+      /* Breadcrumb */
+      .crumbs {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 12px;
+        font-size: 12.5px;
+      }
+      .crumb {
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--muted);
+        border-radius: 7px;
+        padding: 4px 10px;
+        cursor: pointer;
+        font: inherit;
+        font-size: 12.5px;
+        transition: transform 140ms var(--ease-out), border-color 140ms ease, color 140ms ease;
+      }
+      .crumb:active { transform: scale(0.97); }
+      .crumb[aria-current="page"] {
+        color: var(--ink);
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        font-weight: 600;
+        cursor: default;
+      }
+      .crumb-sep { color: var(--muted); opacity: 0.6; }
+      .wiki-badge {
+        display: inline-block;
+        vertical-align: middle;
+        margin-left: 6px;
+        padding: 2px 8px;
+        border-radius: 99px;
+        border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0;
+      }
+      .nav-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .search-box { position: relative; margin-bottom: 12px; }
+      #module-search {
+        width: 250px;
+        padding: 6px 11px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--panel);
+        color: var(--ink);
+        font: inherit;
+        font-size: 12.5px;
+      }
+      #module-search:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+      .search-results {
+        position: absolute;
+        right: 0;
+        top: calc(100% + 6px);
+        width: 340px;
+        max-height: 320px;
+        overflow-y: auto;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+        z-index: 30;
+        padding: 5px;
+      }
+      .sr-item {
+        display: block;
+        width: 100%;
+        text-align: left;
+        border: 0;
+        background: transparent;
+        color: var(--ink);
+        font: inherit;
+        font-size: 12.5px;
+        padding: 8px 10px;
+        border-radius: 7px;
+        cursor: pointer;
+      }
+      .sr-item:hover, .sr-item:focus-visible { background: var(--accent-soft); outline: none; }
+      .sr-item .sr-lv { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
+      .kbd-hint { margin-left: auto; font-size: 11.5px; color: var(--muted); }
+      kbd {
+        font: 11px "SF Mono", Menlo, monospace;
+        border: 1px solid var(--line);
+        border-bottom-width: 2px;
+        border-radius: 4px;
+        padding: 0 5px;
+        background: var(--panel);
+      }
+
+      /* Workspace */
+      .workspace {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 368px;
+        gap: 16px;
+        align-items: start;
+      }
+      @media (max-width: 1080px) { .workspace { grid-template-columns: 1fr; } }
+
+      .canvas-card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        overflow: hidden;
+      }
+      .canvas-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 11px 16px;
+        border-bottom: 1px solid var(--line);
+        background: var(--soft);
+      }
+      .flow-stepper {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 10px 14px;
+        overflow-x: auto;
+        border-bottom: 1px solid var(--line);
+        background: var(--panel);
+        scrollbar-width: none;
+      }
+      .flow-stepper::-webkit-scrollbar { display: none; }
+      .f-step {
+        flex: 1 0 auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border: 1px solid var(--line);
+        background: var(--soft);
+        color: var(--muted);
+        border-radius: 8px;
+        padding: 5px 10px 5px 6px;
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: transform 160ms var(--ease-out), border-color 160ms ease,
+          background-color 160ms ease, color 160ms ease;
+      }
+      .f-step:active { transform: scale(0.97); }
+      .f-step .f-num {
+        display: inline-grid;
+        place-items: center;
+        width: 19px;
+        height: 19px;
+        border-radius: 50%;
+        background: var(--line);
+        color: var(--ink);
+        font-size: 10.5px;
+        font-weight: 700;
+        font-family: "SF Mono", Menlo, monospace;
+      }
+      .f-step.done .f-num { background: color-mix(in srgb, var(--accent) 35%, var(--line)); }
+      .f-step[aria-current="step"] {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        color: var(--ink);
+        font-weight: 650;
+      }
+      .f-step[aria-current="step"] .f-num { background: var(--accent); color: #fff; }
+      .f-sep { color: var(--line); font-size: 12px; flex: 0 0 auto; }
+
+      .drill-hit { cursor: pointer; }
+      .drill-hit rect {
+        fill: var(--accent-soft);
+        stroke: var(--accent);
+        stroke-width: 1;
+        transition: transform 140ms var(--ease-out);
+      }
+      .drill-hit:hover rect { stroke-width: 1.8; }
+      .drill-hit text { fill: var(--accent) !important; font-size: 10px !important; font-weight: 700 !important; }
+
+      .mini-code-wrap { margin-top: 12px; }
+      .mini-code-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 11px;
+        color: var(--muted);
+        margin-bottom: 4px;
+      }
+      .link-btn {
+        border: 0; background: transparent; color: var(--accent);
+        font: inherit; font-size: 11.5px; cursor: pointer; padding: 0;
+      }
+      .diff-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+      .diff-chip {
+        font-family: "SF Mono", Menlo, monospace;
+        font-size: 10.8px;
+        padding: 2px 7px;
+        border-radius: 5px;
+        background: var(--soft);
+        border: 1px solid var(--line);
+      }
+      .diff-chip.w { border-color: color-mix(in srgb, var(--c-decide) 45%, var(--line)); color: var(--c-decide); }
+      .diff-chip.r { border-color: color-mix(in srgb, var(--c-db) 45%, var(--line)); color: var(--c-db); }
+      .canvas-title { font-weight: 650; font-size: 14px; }
+      .canvas-sub { font-size: 12px; color: var(--muted); margin-left: 8px; font-weight: 400; }
+      .controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+      .stage {
+        position: relative;
+        background-image: radial-gradient(var(--line) 0.8px, transparent 0.8px);
+        background-size: 18px 18px;
+        background-position: 9px 9px;
+      }
+      #svg-root { width: 100%; height: auto; display: block; transform-origin: 50% 40%; }
+
+      /* Legend */
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        padding: 10px 16px;
+        border-top: 1px solid var(--line);
+        background: var(--soft);
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+      .lg { display: inline-flex; align-items: center; gap: 6px; }
+      .lg-shape { display: inline-block; width: 14px; height: 10px; border: 1.6px solid currentColor; }
+      .lg-pill { border-radius: 99px; color: var(--c-route); }
+      .lg-mod { border-radius: 3px; color: var(--c-svc); }
+      .lg-dia { width: 10px; height: 10px; transform: rotate(45deg); color: var(--c-decide); }
+      .lg-db { border-radius: 50% / 25%; color: var(--c-db); }
+      .lg-hex { clip-path: polygon(20% 0, 80% 0, 100% 50%, 80% 100%, 20% 100%, 0 50%); background: var(--c-ext); border: 0; }
+      .lg-sse { border-style: dashed; color: var(--c-sse); }
+
+      /* SVG semantics */
+      #svg-root text {
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+        fill: var(--ink);
+        user-select: none;
+      }
+      #svg-root .mono { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+      #svg-root .lane { fill: var(--soft); stroke: var(--line); stroke-dasharray: 4 4; }
+      #svg-root .lane-tag { fill: var(--panel); stroke: var(--line); }
+      #svg-root .lane-t { font-size: 11.5px; font-weight: 650; fill: var(--muted); letter-spacing: 0.04em; }
+      #svg-root .shape { fill: var(--panel); stroke-width: 1.5; transition: filter 160ms ease; }
+      #svg-root .n-title { font-size: 12.5px; font-weight: 650; }
+      #svg-root .n-sub { font-size: 11px; fill: var(--muted); }
+      #svg-root .n-tiny { font-size: 10px; fill: var(--muted); }
+      #svg-root .node { cursor: pointer; outline: none; }
+      @media (hover: hover) and (pointer: fine) {
+        #svg-root .node:hover .shape { filter: brightness(0.985); stroke-width: 2.2; }
+      }
+      #svg-root .node:focus-visible .shape { stroke: var(--accent); stroke-width: 2.6; }
+      #svg-root .node.selected .shape { stroke: var(--accent); stroke-width: 2.6; fill: var(--accent-soft); }
+      #svg-root .node.dimmed { opacity: 0.38; }
+      #svg-root .chevron { font-size: 14px; font-weight: 700; fill: var(--accent); }
+      #svg-root .step-dot { fill: var(--accent); }
+      #svg-root .step-num { fill: #fff; font-size: 10.5px; font-weight: 700; }
+      #svg-root .edge { fill: none; stroke: #a3acb9; stroke-width: 1.5; transition: opacity 160ms ease; }
+      #svg-root .edge-hit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; }
+      #svg-root .edge-g { cursor: pointer; outline: none; }
+      #svg-root .edge-g:hover .edge, #svg-root .edge-g:focus-visible .edge { stroke: var(--accent); stroke-width: 2.4; }
+      #svg-root .edge-g.selected .edge, #svg-root .edge-g.active .edge { stroke: var(--accent); stroke-width: 2.4; }
+      #svg-root .edge-g.dimmed { opacity: 0.2; }
+      #svg-root .e-lbl-bg { fill: var(--panel); stroke: var(--line); }
+      #svg-root .e-lbl { font-size: 10px; fill: var(--muted); }
+      #svg-root .edge-g.selected .e-lbl, #svg-root .edge-g.active .e-lbl { fill: var(--accent); font-weight: 650; }
+      #svg-root .flow-dash {
+        stroke-dasharray: 5 5;
+        animation: march 0.9s linear infinite;
+      }
+      @keyframes march { to { stroke-dashoffset: -10; } }
+      #svg-root .packet { fill: var(--accent); stroke: var(--panel); stroke-width: 1.5; }
+
+      /* Right inspector */
+      .side {
+        position: sticky;
+        top: 14px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        overflow: hidden;
+      }
+      .side-tabs {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        border-bottom: 1px solid var(--line);
+        background: var(--soft);
+      }
+      .side-tab {
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        font: inherit;
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 10px 6px;
+        cursor: pointer;
+        position: relative;
+        transition: color 140ms ease;
+      }
+      .side-tab[aria-selected="true"] { color: var(--ink); }
+      .side-tab[aria-selected="true"]::after {
+        content: "";
+        position: absolute;
+        inset: auto 14px 0;
+        border-bottom: 2px solid var(--accent);
+      }
+      .side-body { padding: 16px; max-height: 720px; overflow-y: auto; }
+      .kind-chip {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 650;
+        padding: 1px 8px;
+        border-radius: 99px;
+        margin-bottom: 8px;
+        border: 1px solid currentColor;
+      }
+      .side h2 { margin: 0 0 4px; font-size: 16px; line-height: 1.4; }
+      .side-path { font-size: 11.5px; color: var(--accent); word-break: break-all; margin-bottom: 12px; }
+      .kv { display: grid; gap: 10px; margin-bottom: 14px; }
+      .kv dt { font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: 0.04em; }
+      .kv dd { margin: 2px 0 0; font-size: 12.8px; }
+      .note {
+        font-size: 12px;
+        color: var(--muted);
+        border-left: 2px solid var(--accent);
+        padding: 4px 0 4px 10px;
+        margin: 12px 0;
+      }
+      .diff-list {
+        background: var(--soft);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-size: 12px;
+        display: grid;
+        gap: 5px;
+      }
+      .diff-list .w { color: var(--c-decide); font-weight: 600; }
+      .diff-list .r { color: var(--c-db); font-weight: 600; }
+      .drill-cta {
+        width: 100%;
+        margin-top: 12px;
+        padding: 9px 12px;
+        border-radius: 8px;
+        border: 1px solid var(--accent);
+        background: var(--accent-soft);
+        color: var(--ink);
+        font: inherit;
+        font-size: 12.8px;
+        font-weight: 650;
+        cursor: pointer;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        transition: transform 140ms var(--ease-out);
+      }
+      .drill-cta:active { transform: scale(0.98); }
+
+      /* Code viewer (L4) */
+      .code-head {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        margin-bottom: 10px;
+      }
+      .code-pill {
+        border: 1px solid var(--line);
+        background: var(--soft);
+        color: var(--muted);
+        border-radius: 6px;
+        padding: 3px 8px;
+        font-size: 11px;
+        cursor: pointer;
+        font-family: "SF Mono", Menlo, monospace;
+      }
+      .code-pill.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 650; }
+      .code-file {
+        font-size: 11.5px;
+        color: var(--muted);
+        margin-bottom: 8px;
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      pre.code-view {
+        margin: 0;
+        background: #10141b;
+        color: #d5deeb;
+        border-radius: 10px;
+        padding: 10px 0;
+        overflow-x: auto;
+        font: 11.3px/1.65 "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+      }
+      .cl { display: block; padding: 0 12px; white-space: pre; }
+      .cl .ln {
+        display: inline-block;
+        width: 34px;
+        color: #566378;
+        user-select: none;
+        text-align: right;
+        margin-right: 12px;
+      }
+      .cl.hl { background: rgba(45, 212, 191, 0.14); box-shadow: inset 2px 0 0 #2dd4bf; }
+      .cl.hl .ln { color: #2dd4bf; }
+      .tok-k { color: #c792ea; }
+      .tok-s { color: #a5d6a7; }
+      .tok-c { color: #69778c; font-style: italic; }
+      .tok-n { color: #f78c6c; }
+
+      .side-panel[hidden] { display: none !important; }
+      .action-btn {
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--ink);
+        border-radius: 7px;
+        padding: 4px 11px;
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+        transition: transform 130ms var(--ease-out), border-color 130ms ease;
+      }
+      .action-btn:active { transform: scale(0.96); }
+      .action-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+
+      .code-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .seg-toggle {
+        display: inline-flex;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        padding: 2px;
+        background: var(--soft);
+      }
+      .seg-btn {
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        font: inherit;
+        font-size: 11.5px;
+        padding: 3px 9px;
+        border-radius: 5px;
+        cursor: pointer;
+      }
+      .seg-btn[aria-pressed="true"] { background: var(--panel); color: var(--ink); font-weight: 650; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+      .code-actions { display: flex; gap: 6px; margin: 10px 0; }
+      .ann-summary {
+        font-size: 12px;
+        color: var(--ink);
+        background: var(--accent-soft);
+        border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+        border-radius: 8px;
+        padding: 8px 10px;
+        margin-bottom: 8px;
+      }
+      .cl.ann {
+        white-space: pre-wrap;
+        word-break: break-word;
+        color: #7dd3a8;
+        background: rgba(125, 211, 168, 0.06);
+        padding: 2px 12px 4px 58px;
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #svg-root .flow-dash { animation: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="top">
+        <div>
+          <h1>ConceptTree 后端架构拆解 <span class="wiki-badge" id="wiki-badge" title="Human-in-Code Wiki：由 AST 符号锚点与 SHA-256 绑定当前源码，CI 自动校验新鲜度"></span></h1>
+          <p>从全局分层逐层点击进入子系统、运行流程与真实代码；点击连线查看模块间传递的数据契约。</p>
+        </div>
+        <div class="controls">
+          <button type="button" class="action-btn primary" id="btn-play-all">▶ 演示主链路：深学作答</button>
+          <button type="button" class="action-btn" id="btn-dl-md">下载拆解文档 .md</button>
+          <button type="button" class="action-btn" id="btn-dl-html">下载离线网页 .html</button>
+        </div>
+      </div>
+
+      <div class="nav-row">
+        <nav class="crumbs" id="crumbs" aria-label="层级导航"></nav>
+        <div class="search-box">
+          <input type="search" id="module-search" placeholder="跨层搜索模块 / 文件名 / 概念…" aria-label="跨层搜索模块" autocomplete="off" />
+          <div class="search-results" id="search-results" hidden></div>
+        </div>
+      </div>
+
+      <div class="workspace">
+        <div class="canvas-card">
+          <div class="canvas-bar">
+            <div>
+              <span class="canvas-title" id="level-title"></span>
+              <span class="canvas-sub" id="level-sub"></span>
+            </div>
+            <div class="controls" id="step-controls">
+              <button type="button" class="action-btn" id="st-prev">上一步</button>
+              <button type="button" class="action-btn primary" id="st-play">单步播放</button>
+              <button type="button" class="action-btn" id="st-next">下一步</button>
+              <span class="mono" id="st-count" style="font-size:11.5px;color:var(--muted)">1 / 6</span>
+            </div>
+          </div>
+          <div class="flow-stepper" id="flow-stepper" aria-label="当前层级流程步骤"></div>
+          <div class="stage">
+            <svg id="svg-root" viewBox="0 0 900 600" role="img" aria-label="后端架构图"></svg>
+          </div>
+          <div class="legend">
+            <span class="lg"><i class="lg-shape lg-pill"></i>HTTP 接口</span>
+            <span class="lg"><i class="lg-shape lg-mod"></i>服务 / 模块（带 › 可下钻）</span>
+            <span class="lg"><i class="lg-shape lg-dia"></i>分支 / 状态机</span>
+            <span class="lg"><i class="lg-shape lg-db"></i>数据库表（R/W）</span>
+            <span class="lg"><i class="lg-shape lg-hex"></i>外部服务</span>
+            <span class="lg"><i class="lg-shape lg-sse"></i>SSE 帧流 / 队列</span>
+          </div>
+        </div>
+
+        <aside class="side">
+          <div class="side-tabs" role="tablist" aria-label="详情面板">
+            <button type="button" class="side-tab" id="tab-info" role="tab" aria-selected="true" aria-controls="panel-info" tabindex="0">职责与契约</button>
+            <button type="button" class="side-tab" id="tab-code" role="tab" aria-selected="false" aria-controls="panel-code" tabindex="-1">代码 L4</button>
+            <button type="button" class="side-tab" id="tab-state" role="tab" aria-selected="false" aria-controls="panel-state" tabindex="-1">数据变化</button>
+          </div>
+          <div class="side-body">
+            <div class="side-panel" id="panel-info" role="tabpanel" aria-labelledby="tab-info"></div>
+            <div class="side-panel" id="panel-code" role="tabpanel" aria-labelledby="tab-code" hidden></div>
+            <div class="side-panel" id="panel-state" role="tabpanel" aria-labelledby="tab-state" hidden></div>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <script>window.WIKI_DATA = /*__WIKI_DATA__*/;</script>
+    <script>
+      const NS = "http://www.w3.org/2000/svg";
+      const COLORS = {
+        route: "var(--c-route)", svc: "var(--c-svc)", decide: "var(--c-decide)",
+        db: "var(--c-db)", ext: "var(--c-ext)", sse: "var(--c-sse)", neutral: "#64748b",
+      };
+      const KIND_NAMES = {
+        pill: "HTTP 接口", card: "服务 / 模块", diamond: "分支决策",
+        cylinder: "数据库表", hex: "外部服务", queue: "滑动窗口队列",
+        fork: "并行状态写入", stream: "SSE 帧流", client: "调用方",
+      };
+
+      const mk = (tag, attrs = {}, text = "") => {
+        const e = document.createElementNS(NS, tag);
+        for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+        if (text !== "") e.textContent = text;
+        return e;
+      };
+      const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+      // ── Semantic SVG shape library ─────────────────────────────────────
+      function drawLane(svg, n) {
+        const g = mk("g");
+        g.appendChild(mk("rect", { class: "lane", x: n.x, y: n.y, width: n.w, height: n.h, rx: 12 }));
+        const tw = n.title.length * 13 + 20;
+        g.appendChild(mk("rect", { class: "lane-tag", x: n.x + 12, y: n.y - 9, width: tw, height: 18, rx: 5 }));
+        g.appendChild(mk("text", { class: "lane-t", x: n.x + 22, y: n.y + 4 }, n.title));
+        svg.appendChild(g);
+      }
+
+      function drawNode(svg, n) {
+        const g = mk("g", {
+          class: "node", "data-id": n.id, tabindex: "0", role: "button",
+          "aria-label": `${KIND_NAMES[n.shape] || "模块"} ${n.title}${n.drill ? "，点击进入下一层" : ""}`,
+        });
+        const color = COLORS[n.tone || "svc"];
+        const cx = n.x + n.w / 2;
+        const cy = n.y + n.h / 2;
+
+        if (n.shape === "pill") {
+          g.appendChild(mk("rect", { class: "shape", x: n.x, y: n.y, width: n.w, height: n.h, rx: n.h / 2, stroke: color }));
+          g.appendChild(mk("rect", { x: n.x + 8, y: n.y + n.h / 2 - 9, width: 36, height: 18, rx: 9, fill: color, opacity: 0.14 }));
+          g.appendChild(mk("text", { x: n.x + 26, y: n.y + n.h / 2 + 4, "text-anchor": "middle", style: `font-size:9.5px;font-weight:700;fill:${color}` }, n.verb || "POST"));
+          g.appendChild(mk("text", { class: "n-title mono", x: n.x + 52, y: n.y + (n.sub ? n.h / 2 - 2 : n.h / 2 + 4), style: "font-size:11.8px" }, n.title));
+          if (n.sub) g.appendChild(mk("text", { class: "n-sub", x: n.x + 52, y: n.y + n.h / 2 + 14 }, n.sub));
+        } else if (n.shape === "diamond") {
+          const pts = `${cx},${n.y} ${n.x + n.w},${cy} ${cx},${n.y + n.h} ${n.x},${cy}`;
+          g.appendChild(mk("polygon", { class: "shape", points: pts, stroke: color, fill: "var(--panel)" }));
+          const lines = n.title.split("\n");
+          lines.forEach((ln, i) => {
+            g.appendChild(mk("text", { class: i === 0 ? "n-title mono" : "n-sub", x: cx, y: cy - (lines.length - 1) * 8 + i * 17 + 4, "text-anchor": "middle", style: "font-size:11px" }, ln));
+          });
+        } else if (n.shape === "cylinder") {
+          const ry = 9;
+          const bodyD = `M ${n.x} ${n.y + ry} V ${n.y + n.h - ry} A ${n.w / 2} ${ry} 0 0 0 ${n.x + n.w} ${n.y + n.h - ry} V ${n.y + ry}`;
+          g.appendChild(mk("path", { class: "shape", d: bodyD, stroke: color }));
+          g.appendChild(mk("ellipse", { class: "shape", cx, cy: n.y + ry, rx: n.w / 2, ry, stroke: color }));
+          g.appendChild(mk("text", { class: "n-title mono", x: cx, y: n.y + 30, "text-anchor": "middle", style: "font-size:11.5px" }, n.title));
+          (n.rows || []).forEach((r, i) => {
+            const yy = n.y + 48 + i * 17;
+            const tagColor = r.startsWith("R") ? COLORS.db : COLORS.decide;
+            g.appendChild(mk("text", { x: n.x + 10, y: yy, style: `font-size:9.8px;font-weight:700;fill:${tagColor}`, class: "mono" }, r.slice(0, 1)));
+            g.appendChild(mk("text", { class: "n-tiny mono", x: n.x + 24, y: yy }, r.slice(2)));
+          });
+          if (!n.rows) g.appendChild(mk("text", { class: "n-sub", x: cx, y: n.y + 50, "text-anchor": "middle" }, n.sub || ""));
+        } else if (n.shape === "hex") {
+          const cut = n.w * 0.18;
+          const pts = `${n.x + cut},${n.y} ${n.x + n.w - cut},${n.y} ${n.x + n.w},${cy} ${n.x + n.w - cut},${n.y + n.h} ${n.x + cut},${n.y + n.h} ${n.x},${cy}`;
+          g.appendChild(mk("polygon", { class: "shape", points: pts, stroke: color }));
+          g.appendChild(mk("text", { class: "n-title", x: cx, y: cy - 2, "text-anchor": "middle" }, n.title));
+          if (n.sub) g.appendChild(mk("text", { class: "n-sub", x: cx, y: cy + 15, "text-anchor": "middle" }, n.sub));
+        } else if (n.shape === "queue") {
+          g.appendChild(mk("rect", { class: "shape", x: n.x, y: n.y, width: n.w, height: n.h, rx: 10, stroke: color, "stroke-dasharray": "4 3" }));
+          g.appendChild(mk("text", { class: "n-title mono", x: n.x + 12, y: n.y + 18, style: "font-size:11.5px" }, n.title));
+          const slotW = (n.w - 28) / 8;
+          for (let i = 0; i < 8; i += 1) {
+            const sx = n.x + 14 + i * slotW;
+            const fill = i % 2 === 0 ? COLORS.ext : COLORS.db;
+            g.appendChild(mk("rect", { class: "q-slot", "data-slot": i, x: sx, y: n.y + 28, width: slotW - 5, height: 24, rx: 4, fill, opacity: 0.22, stroke: fill, "stroke-width": 1 }));
+            g.appendChild(mk("text", { x: sx + (slotW - 5) / 2, y: n.y + 44, "text-anchor": "middle", style: "font-size:8.5px;fill:var(--muted)" }, i % 2 === 0 ? "AI" : "用户"));
+          }
+          g.appendChild(mk("text", { class: "n-tiny", x: n.x + 12, y: n.y + n.h - 7 }, n.sub || ""));
+        } else if (n.shape === "fork") {
+          g.appendChild(mk("text", { class: "n-title mono", x: n.x, y: n.y - 8, style: "font-size:11.8px" }, n.title));
+          g.appendChild(mk("rect", { x: n.x, y: n.y, width: n.w, height: 6, rx: 3, fill: color }));
+          (n.chips || []).forEach((c, i) => {
+            const cw = (n.w - 24) / n.chips.length;
+            const cx0 = n.x + i * (cw + 8);
+            const mid = cx0 + cw / 2;
+            g.appendChild(mk("path", { d: `M ${mid} ${n.y + 6} V ${n.y + 20}`, stroke: color, "stroke-width": 1.4 }));
+            g.appendChild(mk("rect", { class: "shape", x: cx0, y: n.y + 20, width: cw, height: 48, rx: 7, stroke: color }));
+            g.appendChild(mk("text", { class: "n-tiny mono", x: mid, y: n.y + 37, "text-anchor": "middle", style: "font-weight:650" }, c[0]));
+            g.appendChild(mk("text", { class: "n-sub mono", "data-chip-val": c[0], x: mid, y: n.y + 55, "text-anchor": "middle", style: "font-size:10.5px" }, c[1]));
+          });
+        } else if (n.shape === "stream") {
+          const chips = n.chips || [];
+          const cw = (n.w - (chips.length - 1) * 12) / chips.length;
+          g.appendChild(mk("path", { class: "edge flow-dash", d: `M ${n.x} ${n.y + 18} H ${n.x + n.w}`, stroke: color, "stroke-width": 1.6 }));
+          chips.forEach((c, i) => {
+            const x0 = n.x + i * (cw + 12);
+            g.appendChild(mk("rect", { class: "shape", x: x0, y: n.y + 4, width: cw, height: 28, rx: 6, stroke: color, fill: "var(--panel)" }));
+            g.appendChild(mk("text", { class: "mono", x: x0 + cw / 2, y: n.y + 22, "text-anchor": "middle", style: `font-size:9.5px;fill:${color};font-weight:650` }, c));
+          });
+          g.appendChild(mk("text", { class: "n-tiny", x: n.x, y: n.y + 50 }, n.sub || ""));
+        } else {
+          // module / client card
+          const rx = n.shape === "client" ? 16 : 10;
+          g.appendChild(mk("rect", { class: "shape", x: n.x, y: n.y, width: n.w, height: n.h, rx, stroke: color }));
+          g.appendChild(mk("rect", { x: n.x, y: n.y + 12, width: 3.5, height: n.h - 24, rx: 1.75, fill: color }));
+          const tx = n.x + 14;
+          g.appendChild(mk("text", { class: "n-title", x: tx, y: n.y + 23, style: n.monoTitle ? "font-family:SF Mono,Menlo,monospace;font-size:12px" : "" }, n.title));
+          (n.sub || "").split("\n").forEach((ln, i) => {
+            g.appendChild(mk("text", { class: "n-sub", x: tx, y: n.y + 42 + i * 16 }, ln));
+          });
+        }
+
+        if (n.step) {
+          g.appendChild(mk("circle", { class: "step-dot", cx: n.x + 2, cy: n.y + 2, r: 10 }));
+          g.appendChild(mk("text", { class: "step-num", x: n.x + 2, y: n.y + 5.5, "text-anchor": "middle" }, n.step));
+        }
+        if (n.drill) {
+          const db = mk("g", { class: "drill-hit", "data-drill-node": n.drill, "aria-label": `下钻到 ${n.title}` });
+          db.appendChild(mk("rect", { x: n.x + n.w - 50, y: n.y + 8, width: 42, height: 19, rx: 9.5 }));
+          db.appendChild(mk("text", { x: n.x + n.w - 29, y: n.y + 21, "text-anchor": "middle" }, "下钻 ›"));
+          db.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            navigateTo(n.drill, "in");
+          });
+          g.appendChild(db);
+        }
+        svg.appendChild(g);
+      }
+
+      function drawEdge(svg, e, nodeMap) {
+        const g = mk("g", { class: "edge-g", "data-eid": e.id, tabindex: "0", role: "button", "aria-label": `连线契约 ${e.label || e.id}` });
+        const isActive = e.flow;
+        g.appendChild(mk("path", { class: "edge-hit", d: e.d }));
+        g.appendChild(mk("path", {
+          class: "edge" + (isActive ? " flow-dash" : ""), d: e.d,
+          "stroke-dasharray": e.dash && !isActive ? "4 4" : isActive ? "5 5" : "none",
+          "marker-end": "url(#arrow-end)",
+        }));
+        if (e.label) {
+          const w = e.label.length * 10.5 + 12;
+          g.appendChild(mk("rect", { class: "e-lbl-bg", x: e.lx - w / 2, y: e.ly - 10, width: w, height: 18, rx: 5 }));
+          g.appendChild(mk("text", { class: "e-lbl mono", x: e.lx, y: e.ly + 3, "text-anchor": "middle" }, e.label));
+        }
+        svg.appendChild(g);
+      }
+    </script>
+    <script>
+      const WIKI = window.WIKI_DATA || { snippets: {}, annotations: {}, levels: {}, protocol_version: 1, generated_at: "" };
+      const SNIPPETS = WIKI.snippets;
+      const LEVELS = WIKI.levels;
+      // ── Navigation, Inspector, Code Viewer, Step Player ─────────────────
+      const svg = document.getElementById("svg-root");
+      let currentLevel = "root";
+      let selectedNodeId = null;
+      let selectedEdgeId = null;
+      let activeStep = 1;
+      let playTimer = null;
+      let activeCodeKey = null;
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      const TAB_NAMES = ["info", "code", "state"];
+      function setTab(name) {
+        TAB_NAMES.forEach((t) => {
+          const on = t === name;
+          const tab = document.getElementById("tab-" + t);
+          tab.setAttribute("aria-selected", String(on));
+          tab.tabIndex = on ? 0 : -1;
+          document.getElementById("panel-" + t).hidden = !on;
+        });
+      }
+      TAB_NAMES.forEach((t, i) => {
+        const tab = document.getElementById("tab-" + t);
+        tab.addEventListener("click", () => setTab(t));
+        tab.addEventListener("keydown", (ev) => {
+          let next = null;
+          if (ev.key === "ArrowRight") next = TAB_NAMES[(i + 1) % TAB_NAMES.length];
+          else if (ev.key === "ArrowLeft") next = TAB_NAMES[(i + TAB_NAMES.length - 1) % TAB_NAMES.length];
+          else if (ev.key === "Home") next = TAB_NAMES[0];
+          else if (ev.key === "End") next = TAB_NAMES[TAB_NAMES.length - 1];
+          if (next) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            setTab(next);
+            document.getElementById("tab-" + next).focus();
+          }
+        });
+      });
+
+      function renderCrumbs() {
+        const chain = [];
+        let cur = currentLevel;
+        while (cur) {
+          chain.unshift(cur);
+          cur = LEVELS[cur].parent;
+        }
+        const nav = document.getElementById("crumbs");
+        nav.innerHTML = chain
+          .map((k, i) => {
+            const last = i === chain.length - 1;
+            return `<button type="button" class="crumb" data-level="${k}" ${last ? 'aria-current="page"' : ""}>${esc(LEVELS[k].title)}</button>${last ? "" : '<span class="crumb-sep">›</span>'}`;
+          })
+          .join("") + '<span class="kbd-hint"><kbd>←</kbd><kbd>→</kbd> 滑步 · <kbd>Enter</kbd> 下钻 · <kbd>Esc</kbd> 返回 · <kbd>/</kbd> 搜索</span>';
+        nav.querySelectorAll(".crumb").forEach((b) => {
+          b.addEventListener("click", () => { if (b.dataset.level !== currentLevel) navigateTo(b.dataset.level); });
+        });
+      }
+
+      function animateSvgTransition(direction) {
+        if (reduceMotion || !svg.animate) return;
+        const fromScale = direction === "in" ? 0.975 : 1.02;
+        svg.animate(
+          [{ opacity: 0, transform: `scale(${fromScale})` }, { opacity: 1, transform: "scale(1)" }],
+          { duration: 260, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+        );
+      }
+
+      const stepMemory = { root: 1, deeplearn: 1, "answer-flow": 1, ai: 1, graph: 1 };
+
+      function renderStepper() {
+        const flow = LEVELS[currentLevel].flow || [];
+        const bar = document.getElementById("flow-stepper");
+        bar.innerHTML = flow
+          .map((s, i) => {
+            const cur = i + 1 === activeStep;
+            const cls = "f-step" + (i + 1 < activeStep ? " done" : "");
+            return `<button type="button" class="${cls}" data-step="${i + 1}" ${cur ? 'aria-current="step"' : ""}><span class="f-num">${i + 1}</span><span>${esc(s.label)}</span></button>${i < flow.length - 1 ? '<span class="f-sep">→</span>' : ""}`;
+          })
+          .join("");
+        bar.querySelectorAll(".f-step").forEach((b) => {
+          b.addEventListener("click", () => goStep(Number(b.dataset.step)));
+        });
+        const activePill = bar.querySelector('[aria-current="step"]');
+        if (activePill) activePill.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+
+      function renderLevel(direction = "in") {
+        const lv = LEVELS[currentLevel];
+        document.getElementById("level-title").textContent = lv.title;
+        document.getElementById("level-sub").textContent = lv.sub || "";
+        svg.setAttribute("viewBox", lv.viewBox);
+        svg.innerHTML = `
+          <defs>
+            <marker id="arrow-end" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M0,1 L7,4 L0,7 Z" fill="#a3acb9"></path>
+            </marker>
+          </defs>`;
+        (lv.lanes || []).forEach((ln) => drawLane(svg, ln));
+        (lv.edges || []).forEach((e) => drawEdge(svg, e));
+        (lv.nodes || []).forEach((n) => drawNode(svg, n));
+
+        svg.querySelectorAll(".node").forEach((g) => {
+          const n = lv.nodes.find((x) => x.id === g.dataset.id);
+          g.addEventListener("click", () => selectNode(n, true));
+          g.addEventListener("dblclick", () => { if (n.drill) navigateTo(n.drill, "in"); });
+          g.addEventListener("keydown", (ev) => {
+            if (ev.key === "Enter" || ev.key === " ") {
+              ev.preventDefault();
+              if (n.drill) navigateTo(n.drill, "in");
+              else selectNode(n, true);
+            }
+          });
+        });
+        svg.querySelectorAll(".edge-g").forEach((g) => {
+          const e = lv.edges.find((x) => x.id === g.dataset.eid);
+          g.addEventListener("click", () => selectEdge(e));
+          g.addEventListener("keydown", (ev) => {
+            if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); selectEdge(e); }
+          });
+        });
+
+        renderCrumbs();
+        animateSvgTransition(direction);
+        goStep(stepMemory[currentLevel] || 1, false);
+      }
+
+      function navigateTo(levelKey, direction = "in") {
+        stopPlay();
+        stepMemory[currentLevel] = activeStep;
+        currentLevel = levelKey;
+        selectedEdgeId = null;
+        activeStep = stepMemory[levelKey] || 1;
+        setTab("info");
+        renderLevel(direction);
+      }
+
+      function highlightSelection() {
+        const lv = LEVELS[currentLevel];
+        const step = (lv.flow || [])[activeStep - 1] || {};
+        const onNodes = new Set([step.node, ...(step.extra || [])]);
+        svg.querySelectorAll(".node").forEach((g) => {
+          const sel = g.dataset.id === selectedNodeId;
+          const on = onNodes.has(g.dataset.id);
+          g.classList.toggle("selected", on || sel);
+          g.classList.toggle("dimmed", !on && !sel);
+        });
+        svg.querySelectorAll(".edge-g").forEach((g) => {
+          const sel = g.dataset.eid === selectedEdgeId;
+          const on = g.dataset.eid === step.edge;
+          g.classList.toggle("selected", sel);
+          g.classList.toggle("active", on);
+          g.classList.toggle("dimmed", !on && !sel);
+        });
+      }
+
+      function selectNode(n, userAction) {
+        const flow = LEVELS[currentLevel].flow || [];
+        if (userAction) {
+          const idx = flow.findIndex((s) => s.node === n.id);
+          if (idx >= 0) {
+            goStep(idx + 1, true);
+            return;
+          }
+        }
+        selectedNodeId = n.id;
+        selectedEdgeId = null;
+        highlightSelection();
+        renderInfoPanel(n);
+        renderCodePanel(n.code || [], n.hl || []);
+        renderStatePanel(n.diffs || []);
+      }
+
+      function edgeCodeRef(e) {
+        const lv = LEVELS[currentLevel];
+        if (e.step && (lv.flow || [])[e.step - 1]) {
+          const fs = lv.flow[e.step - 1];
+          const node = lv.nodes.find((n) => n.id === fs.node) || {};
+          return { keys: fs.code || node.code || [], hl: fs.hl || node.hl || [] };
+        }
+        const text = (e.contract || []).join(" ");
+        const keys = Object.keys(SNIPPETS).filter((k) => {
+          const fname = SNIPPETS[k].path.split("/").pop();
+          return text.includes(fname);
+        });
+        const hl = [...text.matchAll(/[\w.-]+\.py:(\d+)/g)].map((m) => Number(m[1]));
+        return { keys, hl };
+      }
+
+      function selectEdge(e) {
+        if (e.drill) {
+          // First click shows contract + packet animation; second click or CTA drills in
+          if (selectedEdgeId === e.id) { navigateTo(e.drill, "in"); return; }
+        }
+        selectedEdgeId = e.id;
+        selectedNodeId = null;
+        highlightSelection();
+        animatePacket(e.id);
+        const ref = edgeCodeRef(e);
+        renderCodePanel(ref.keys, ref.hl);
+        const lines = e.contract || [];
+        document.getElementById("panel-info").innerHTML = `
+          <span class="kind-chip" style="color:var(--accent)">连接契约 · 数据流向</span>
+          <h2>${esc(e.label || "模块调用")}</h2>
+          <div class="side-path mono">${esc(e.id)}</div>
+          <div class="kv">
+            <div><dt>传递内容与代码位置</dt><dd>${lines.map((l) => `<div class="mono" style="margin-bottom:5px">${esc(l)}</div>`).join("")}</dd></div>
+          </div>
+          <div class="note">连线上的光点演示一次数据传递方向。${e.drill ? "再次点击连线或下方按钮进入下一层。" : ""}</div>
+          ${e.drill ? `<button type="button" class="drill-cta" data-drill="${e.drill}"><span>沿此链路下钻</span><span>›</span></button>` : ""}
+        `;
+        bindDrillButtons();
+        setTab("info");
+      }
+
+      function animatePacket(eid) {
+        if (reduceMotion) return;
+        const g = svg.querySelector(`.edge-g[data-eid="${eid}"] .edge`);
+        if (!g) return;
+        const len = g.getTotalLength();
+        const dot = mk("circle", { class: "packet", r: 4.5 });
+        svg.appendChild(dot);
+        const start = performance.now();
+        const dur = 850;
+        const tick = (now) => {
+          const t = Math.min(1, (now - start) / dur);
+          const eased = 1 - Math.pow(1 - t, 3);
+          const p = g.getPointAtLength(len * eased);
+          dot.setAttribute("cx", p.x);
+          dot.setAttribute("cy", p.y);
+          if (t < 1) requestAnimationFrame(tick);
+          else dot.remove();
+        };
+        requestAnimationFrame(tick);
+      }
+
+      function buildMiniCode(keys, hl) {
+        const key = (keys || []).find((k) => SNIPPETS[k]);
+        if (!key) return "";
+        const snip = SNIPPETS[key];
+        const targetLines = (hl && hl.length ? hl : snip.hl).filter((ln) => ln >= snip.start && ln <= snip.end);
+        const showSet = new Set();
+        targetLines.forEach((ln) => { showSet.add(ln - 1); showSet.add(ln); showSet.add(ln + 1); });
+        const rows = snip.code.split("\n").map((raw) => {
+          const m = raw.match(/^\s*(\d+)\s{2}(.*)$/);
+          return m ? { num: Number(m[1]), txt: m[2] } : null;
+        }).filter((r) => r && showSet.has(r.num)).slice(0, 9);
+        if (!rows.length) return "";
+        const annLines = (ANNOTATIONS[key] || {}).lines || {};
+        return `
+          <div class="mini-code-wrap">
+            <div class="mini-code-head mono">
+              <span>${esc(snip.path.split("/").pop())} 关键行</span>
+              <button type="button" class="link-btn" id="goto-full-code">注释讲解 / 完整代码 →</button>
+            </div>
+            <pre class="code-view">${rows.map((r) => {
+              let h = `<span class="cl ${targetLines.includes(r.num) ? "hl" : ""}"><span class="ln">${r.num}</span>${highlightPython(r.txt)}</span>`;
+              if (annLines[r.num]) h += `<span class="cl ann"># ▶ ${esc(annLines[r.num])}</span>`;
+              return h;
+            }).join("")}</pre>
+          </div>`;
+      }
+
+      function renderInfoPanel(n, override = {}) {
+        const kind = KIND_NAMES[n.shape] || "模块";
+        const color = COLORS[n.tone || "svc"];
+        const flow = LEVELS[currentLevel].flow || [];
+        const fs = flow[activeStep - 1];
+        const stepBadge = fs && (fs.node === n.id || (fs.extra || []).includes(n.id))
+          ? `<span class="kind-chip" style="color:var(--accent);margin-left:4px">第 ${activeStep} / ${flow.length} 步 · ${esc(fs.label)}</span>` : "";
+        const codeKeys = override.code || n.code || [];
+        const hl = override.hl || n.hl || [];
+        const diffs = n.diffs || [];
+        document.getElementById("panel-info").innerHTML = `
+          <div><span class="kind-chip" style="color:${color}">${esc(kind)}</span>${stepBadge}</div>
+          <h2>${esc(n.title.replace("\n", " "))}</h2>
+          <div class="side-path mono">${esc(n.loc || "")}</div>
+          <dl class="kv">
+            <div><dt>收到什么</dt><dd>${esc(n.recv || "—")}</dd></div>
+            <div><dt>做什么</dt><dd>${esc(n.act || "—")}</dd></div>
+            <div><dt>交给谁</dt><dd>${esc(n.next || "—")}</dd></div>
+          </dl>
+          ${n.term ? `<div class="note">${esc(n.term)}</div>` : ""}
+          ${buildMiniCode(codeKeys, hl)}
+          ${diffs.length ? `<div class="diff-chips">${diffs.map((d) => `<span class="diff-chip ${d.startsWith("W") ? "w" : d.startsWith("R") ? "r" : ""}">${esc(d)}</span>`).join("")}</div>` : ""}
+          ${n.drill ? `<button type="button" class="drill-cta" data-drill="${n.drill}"><span>下钻查看内部 Flow：${esc(LEVELS[n.drill].title)}</span><span>›</span></button>` : ""}
+        `;
+        const gotoBtn = document.getElementById("goto-full-code");
+        if (gotoBtn) gotoBtn.addEventListener("click", () => setTab("code"));
+        bindDrillButtons();
+      }
+
+      function renderStatePanel(diffs) {
+        document.getElementById("panel-state").innerHTML = `
+          <span class="kind-chip" style="color:var(--c-decide)">数据读取与修改</span>
+          <h2>本环节数据变化</h2>
+          <div class="diff-list">
+            ${(diffs.length ? diffs : ["无直接数据写入"]).map((d) => {
+              const cls = d.startsWith("W") ? "w" : d.startsWith("R") ? "r" : "";
+              return `<div class="mono ${cls}">${esc(d)}</div>`;
+            }).join("")}
+          </div>
+          <div class="note">R = 读取数据库或请求上下文；W = 写入数据库表；→ = 推送给外部服务或前端。</div>
+        `;
+      }
+
+      function highlightPython(line) {
+        const re = /(#.*$)|("[^"]*"|'[^']*')|\b(async|def|await|return|if|else|elif|for|in|with|as|from|import|class|try|except|finally|raise|yield|not|and|or|None|True|False)\b/g;
+        let out = "";
+        let last = 0;
+        for (const m of line.matchAll(re)) {
+          out += esc(line.slice(last, m.index));
+          const cls = m[1] ? "tok-c" : m[2] ? "tok-s" : "tok-k";
+          out += `<span class="${cls}">${esc(m[0])}</span>`;
+          last = m.index + m[0].length;
+        }
+        return out + esc(line.slice(last));
+      }
+
+      const ANNOTATIONS = WIKI.annotations || {};
+      let codeViewMode = "annotated";
+      let lastCodeState = { keys: [], hl: [] };
+
+      function buildAnnotatedPython(key) {
+        const snip = SNIPPETS[key];
+        const ann = ANNOTATIONS[key] || { lines: {}, summary: "" };
+        const head = `# 源码位置: ${snip.path} (L${snip.start}-L${snip.end})\n# 模块导读: ${ann.summary || "—"}\n\n`;
+        const body = snip.code.split("\n").map((raw) => {
+          const m = raw.match(/^\s*(\d+)\s{2}(.*)$/);
+          if (!m) return raw;
+          const num = Number(m[1]);
+          const txt = m[2];
+          const note = ann.lines[num];
+          if (!note) return txt;
+          const indent = (txt.match(/^\s*/) || [""])[0];
+          return `${txt}\n${indent}# ▶ ${note}`;
+        }).join("\n");
+        return head + body + "\n";
+      }
+
+      function renderCodePanel(keys, hl = []) {
+        lastCodeState = { keys, hl };
+        const valid = keys.filter((k) => SNIPPETS[k]);
+        const panel = document.getElementById("panel-code");
+        if (!valid.length) {
+          panel.innerHTML = '<div class="note">该元素为外部服务或前端边界，无后端 Python 片段。</div>';
+          return;
+        }
+        if (!valid.includes(activeCodeKey) || hl.length) activeCodeKey = valid[0];
+        const snip = SNIPPETS[activeCodeKey];
+        const ann = ANNOTATIONS[activeCodeKey] || { lines: {}, summary: "" };
+        const isAnn = codeViewMode === "annotated";
+        const lines = snip.code.split("\n");
+        panel.innerHTML = `
+          <div class="code-toolbar">
+            <div class="seg-toggle" role="group" aria-label="代码显示模式">
+              <button type="button" class="seg-btn" data-mode="annotated" aria-pressed="${isAnn}">注释讲解版</button>
+              <button type="button" class="seg-btn" data-mode="raw" aria-pressed="${!isAnn}">原始代码</button>
+            </div>
+            <button type="button" class="action-btn" id="btn-dl-py">下载注释版 .py</button>
+          </div>
+          <div class="code-head">
+            ${valid.map((k) => `<button type="button" class="code-pill ${k === activeCodeKey ? "active" : ""}" data-code="${k}">${esc(SNIPPETS[k].path.split("/").pop())}</button>`).join("")}
+          </div>
+          <div class="code-file mono"><span>${esc(snip.path)}</span><span>L${snip.start}–${snip.end}</span></div>
+          ${isAnn && ann.summary ? `<div class="ann-summary">${esc(ann.summary)}</div>` : ""}
+          <pre class="code-view">${lines.map((raw) => {
+            const m = raw.match(/^\s*(\d+)\s{2}(.*)$/);
+            const num = m ? Number(m[1]) : 0;
+            const txt = m ? m[2] : raw;
+            const on = hl.includes(num);
+            let html = `<span class="cl ${on ? "hl" : ""}"><span class="ln">${num}</span>${highlightPython(txt)}</span>`;
+            if (isAnn && ann.lines[num]) {
+              html += `<span class="cl ann"># ▶ ${esc(ann.lines[num])}</span>`;
+            }
+            return html;
+          }).join("")}</pre>
+          <div class="note">青绿底色 = 当前步骤对应行；绿色 <code># ▶</code> = 逐行讲解（下载的 .py 均为语法完整的源码片段，可直接在 IDE 打开对照）。</div>
+        `;
+        panel.querySelectorAll(".code-pill").forEach((b) => {
+          b.addEventListener("click", () => {
+            activeCodeKey = b.dataset.code;
+            renderCodePanel(valid, []);
+          });
+        });
+        panel.querySelectorAll(".seg-btn").forEach((b) => {
+          b.addEventListener("click", () => {
+            codeViewMode = b.dataset.mode;
+            renderCodePanel(valid, hl);
+          });
+        });
+        document.getElementById("btn-dl-py").addEventListener("click", () => {
+          const base = snip.path.split("/").pop().replace(/\.py$/, "");
+          downloadBlob(`${base}.annotated.py`, buildAnnotatedPython(activeCodeKey), "text/x-python;charset=utf-8");
+        });
+      }
+
+      function downloadBlob(filename, content, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function buildFullMarkdown() {
+        const out = [
+          "# ConceptTree 后端架构拆解（四级下钻 + 注释源码）",
+          "",
+          "> 主业务链路：`POST /api/deep-learn/sessions/{session_id}/message`（深学提交作答 → 判题 → 更新五维状态 → 连错 2 次自动重讲 → SSE 返回）。",
+          "",
+        ];
+        const order = ["root", "deeplearn", "answer-flow", "ai", "graph"];
+        const seenCode = new Set();
+        order.forEach((lk) => {
+          const lv = LEVELS[lk];
+          out.push(`\n## ${lv.title}`, "", lv.sub || "", "");
+          (lv.flow || []).forEach((fs, i) => {
+            const n = lv.nodes.find((x) => x.id === fs.node);
+            if (!n) return;
+            const codeKeys = fs.code || n.code || [];
+            out.push(`### 第 ${i + 1} 步 · ${fs.label} — ${n.title.replace("\n", " ")}`, "");
+            out.push(`- **收到什么**：${n.recv || "—"}`);
+            out.push(`- **做什么**：${n.act || "—"}`);
+            out.push(`- **交给谁**：${n.next || "—"}`);
+            out.push(`- **代码位置**：\`${n.loc || "—"}\``);
+            if (n.term) out.push(`- **术语白话**：${n.term}`);
+            if (n.diffs && n.diffs.length) out.push(`- **数据变化**：${n.diffs.map((d) => `\`${d}\``).join("；")}`);
+            codeKeys.filter((k) => SNIPPETS[k]).forEach((ck) => {
+              if (seenCode.has(ck)) return;
+              seenCode.add(ck);
+              out.push("", `\`\`\`python`, buildAnnotatedPython(ck).trimEnd(), `\`\`\``);
+            });
+            out.push("");
+          });
+          if ((lv.edges || []).length) {
+            out.push("#### 连线数据契约", "", "| 连线 | 传递内容与代码位置 |", "| --- | --- |");
+            lv.edges.forEach((e) => {
+              out.push(`| ${esc(e.label || e.id)} | ${(e.contract || []).join("<br>")} |`);
+            });
+            out.push("");
+          }
+        });
+        return out.join("\n");
+      }
+
+      function downloadOfflineHtml() {
+        let html = "<!doctype html>\n" + document.documentElement.outerHTML;
+        html = html.replace('renderLevel("in");', 'currentLevel = "root"; activeStep = 1; renderLevel("in");');
+        downloadBlob("concepttree-backend-architecture.html", html, "text/html;charset=utf-8");
+      }
+
+      function bindDrillButtons() {
+        document.querySelectorAll("[data-drill]").forEach((b) => {
+          b.addEventListener("click", () => navigateTo(b.dataset.drill, "in"));
+        });
+      }
+
+      // Unified step player across ALL levels
+      function goStep(step, animate = true) {
+        const lv = LEVELS[currentLevel];
+        const flow = lv.flow || [];
+        if (!flow.length) return;
+        activeStep = Math.max(1, Math.min(flow.length, step));
+        stepMemory[currentLevel] = activeStep;
+        document.getElementById("st-count").textContent = `${activeStep} / ${flow.length}`;
+        const fs = flow[activeStep - 1];
+        const target = lv.nodes.find((n) => n.id === fs.node) || lv.nodes[0];
+
+        selectedNodeId = target.id;
+        selectedEdgeId = null;
+        highlightSelection();
+        renderInfoPanel(target, fs);
+        renderCodePanel(fs.code || target.code || [], fs.hl || target.hl || []);
+        renderStatePanel(target.diffs || []);
+        renderStepper();
+
+        if (animate && fs.edge) animatePacket(fs.edge);
+
+        if (currentLevel === "answer-flow" && animate && !reduceMotion) {
+          if (activeStep === 3) {
+            svg.querySelectorAll(".q-slot").forEach((s, i) => {
+              s.animate(
+                [{ transform: "translateX(8px)", opacity: 0.4 }, { transform: "translateX(0)", opacity: 0.95 }],
+                { duration: 340, delay: i * 22, fill: "forwards", easing: "cubic-bezier(0.23,1,0.32,1)" },
+              );
+            });
+          }
+          if (activeStep === 6) {
+            svg.querySelectorAll("[data-chip-val]").forEach((el, i) => {
+              el.animate(
+                [{ opacity: 0.2, transform: "translateY(3px)" }, { opacity: 1, transform: "translateY(0)" }],
+                { duration: 280, delay: i * 60, fill: "forwards", easing: "ease-out" },
+              );
+            });
+          }
+        }
+      }
+
+      function stopPlay() {
+        clearInterval(playTimer);
+        playTimer = null;
+        const b = document.getElementById("st-play");
+        if (b) b.textContent = "单步播放";
+      }
+
+      document.getElementById("st-prev").addEventListener("click", () => goStep(activeStep - 1));
+      document.getElementById("st-next").addEventListener("click", () => goStep(activeStep + 1));
+      document.getElementById("st-play").addEventListener("click", () => {
+        if (playTimer) return stopPlay();
+        const total = (LEVELS[currentLevel].flow || []).length;
+        document.getElementById("st-play").textContent = "暂停";
+        if (activeStep >= total) goStep(1);
+        playTimer = setInterval(() => {
+          if (activeStep >= total) return stopPlay();
+          goStep(activeStep + 1);
+        }, 3200);
+      });
+
+      document.getElementById("btn-play-all").addEventListener("click", () => {
+        if (currentLevel !== "root") navigateTo("root", "out");
+        stepMemory.root = 1;
+        goStep(1, false);
+        setTab("info");
+        document.getElementById("st-play").click();
+      });
+
+      document.getElementById("btn-dl-md").addEventListener("click", () => {
+        downloadBlob("concepttree-backend-walkthrough.md", buildFullMarkdown(), "text/markdown;charset=utf-8");
+      });
+      document.getElementById("btn-dl-html").addEventListener("click", downloadOfflineHtml);
+
+      document.addEventListener("keydown", (e) => {
+        const tag = (e.target.tagName || "").toLowerCase();
+        if (tag === "input" || tag === "textarea") return;
+        if (e.key === "/" || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k")) {
+          e.preventDefault();
+          document.getElementById("module-search").focus();
+        } else if (e.key === "Escape" && LEVELS[currentLevel].parent) {
+          navigateTo(LEVELS[currentLevel].parent, "out");
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          goStep(activeStep + 1);
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          goStep(activeStep - 1);
+        }
+      });
+
+      // Cross-level module search
+      const searchInput = document.getElementById("module-search");
+      const searchResults = document.getElementById("search-results");
+      document.getElementById("wiki-badge").textContent =
+        `Wiki v${WIKI.protocol_version} · ${Object.keys(SNIPPETS).length} 个源码锚点已对齐 · ${WIKI.generated_at}`;
+
+      function closeSearch() {
+        searchResults.hidden = true;
+        searchResults.innerHTML = "";
+      }
+
+      searchInput.addEventListener("input", () => {
+        const q = searchInput.value.trim().toLowerCase();
+        if (!q) return closeSearch();
+        const hits = [];
+        Object.entries(LEVELS).forEach(([lk, lv]) => {
+          (lv.nodes || []).forEach((n) => {
+            const hay = `${n.title} ${n.sub || ""} ${n.loc || ""} ${n.recv || ""} ${n.act || ""}`.toLowerCase();
+            if (hay.includes(q)) hits.push({ lk, lvTitle: lv.title, node: n });
+          });
+        });
+        searchResults.innerHTML = hits.length
+          ? hits.slice(0, 10).map((h, i) => `<button type="button" class="sr-item" data-idx="${i}"><strong>${esc(h.node.title.replace("\n", " "))}</strong><span class="sr-lv mono">${esc(h.lvTitle)} · ${esc(h.node.loc || "")}</span></button>`).join("")
+          : '<div style="padding:10px;font-size:12px;color:var(--muted)">没有匹配的模块</div>';
+        searchResults.hidden = false;
+        searchResults.querySelectorAll(".sr-item").forEach((b) => {
+          b.addEventListener("click", () => {
+            const hit = hits[Number(b.dataset.idx)];
+            closeSearch();
+            searchInput.value = "";
+            if (hit.lk !== currentLevel) navigateTo(hit.lk, "in");
+            selectNode(hit.node, true);
+          });
+        });
+      });
+      document.addEventListener("click", (e) => {
+        if (!e.target.closest(".search-box")) closeSearch();
+      });
+
+      renderLevel("in");
+    </script>
+  </body>
+</html>

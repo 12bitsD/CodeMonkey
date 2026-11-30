@@ -37,3 +37,11 @@ Canonical documents: `STYLE.md` and `PROTOCOL.md` from https://github.com/12bits
 - `bits:allow(rule): reason` is only for external hard contracts (e.g. FastAPI module-level `app`/`router` registries). `bits:prove(rule[, test=name]): minimal reason; concrete risk` is for warnings only, max 1 new per diff, and requires independent Critic/human approval. Unused `allow`/`prove` annotations are hard errors (`BCS015`).
 - Keep `pure = true` `[[layers]]` modules (`frontend/src/utils/**`, `deep_learn/state_machine.py`, `deep_learn/legacy_mermaid.py`) free of direct or transitive IO (`BCS017`), and respect `forbid_imports` layer contracts in `bits.toml`.
 - `unsupported` files (`.sh`, `.ps1`) are skipped in directory/`--diff` scans but never count as covered. Compile errors, formatter errors, and real test failures remain hard failures.
+
+## Human-in-Code Wiki
+
+**Wiki 同步**：修改 `docs/wiki/manifest.json` 追踪的后端符号，或 CI 报 `WIKI_*` 错误时，先读 `docs/wiki/README.md`。
+
+1. 按代码 diff 更新 `docs/wiki/annotations.json`（导读与逐行注释）和 `docs/wiki/flows.json`（四要素、数据变化、连线契约）；符号重命名/拆分时同步修改 `manifest.json` 锚点。
+2. 运行 `python3 scripts/wiki_sync.py sync` 重新锚定行号与哈希，并重新生成 `docs/wiki/dist/` 与 `walkthrough.md`（生成产物不手改）。
+3. 完成标准：`python3 scripts/wiki_sync.py check` 通过（退出码 0），且 `docs/wiki/` 变更与源码改动在同一提交中。

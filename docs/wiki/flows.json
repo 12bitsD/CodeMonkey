@@ -1,0 +1,1898 @@
+{
+  "version": 1,
+  "levels": {
+    "root": {
+      "title": "L1 · 全局后端架构",
+      "sub": "按调用方、应用内部、存储与外部服务分区",
+      "parent": null,
+      "viewBox": "0 0 900 600",
+      "lanes": [
+        {
+          "x": 16,
+          "y": 62,
+          "w": 128,
+          "h": 500,
+          "title": "调用方"
+        },
+        {
+          "x": 160,
+          "y": 62,
+          "w": 516,
+          "h": 500,
+          "title": "应用内部（FastAPI）"
+        },
+        {
+          "x": 716,
+          "y": 62,
+          "w": 168,
+          "h": 500,
+          "title": "存储与外部"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "client",
+          "shape": "client",
+          "x": 26,
+          "y": 262,
+          "w": 108,
+          "h": 88,
+          "tone": "neutral",
+          "title": "浏览器 SPA",
+          "sub": "React · fetch\nSSE 流式渲染",
+          "recv": "用户点击或作答；后端返回的 JSON / SSE 帧。",
+          "act": "统一经 services/api.js 发请求；流式接口按行解析 data: {...} 更新界面。",
+          "next": "FastAPI 应用入口 main.py。",
+          "term": "SSE：服务器单向持续推送文本帧，前端边收边渲染，不用等全部生成完。",
+          "diffs": [
+            "发出 Authorization: Bearer <JWT>",
+            "接收 chunk / state_change / done"
+          ],
+          "step": 1
+        },
+        {
+          "id": "main",
+          "shape": "pill",
+          "verb": "APP",
+          "x": 180,
+          "y": 84,
+          "w": 476,
+          "h": 46,
+          "tone": "route",
+          "title": "main.py · 应用装配",
+          "sub": "中间件（request_id / 限流） · 挂载 9 个路由 · 统一错误封装",
+          "code": [
+            "main_app"
+          ],
+          "loc": "ConceptTree/backend/main.py:90",
+          "recv": "所有 /api/* HTTP 请求。",
+          "act": "生成 request_id、写入安全响应头；把数据库/校验异常统一转为 {success:false, error:{code,message}}。",
+          "next": "按 URL 前缀分发给 routers/ 下 9 个路由文件。",
+          "term": "中间件：所有请求进出都要经过的公共层，集中处理限流、请求 ID 和安全头。",
+          "diffs": [
+            "request.state.request_id = uuid",
+            "X-Frame-Options: DENY"
+          ],
+          "step": 2
+        },
+        {
+          "id": "r-crud",
+          "shape": "card",
+          "x": 180,
+          "y": 168,
+          "w": 228,
+          "h": 84,
+          "tone": "route",
+          "title": "账户 · 计划 · 笔记",
+          "sub": "auth · user · plans · notes · stats\nREST JSON · 幂等创建笔记",
+          "code": [
+            "db_session"
+          ],
+          "loc": "ConceptTree/backend/routers/",
+          "recv": "登录注册、画像读写、计划 CRUD、笔记与统计请求。",
+          "act": "Pydantic 校验请求体 → 校验归属 → 直接经 DbSession 读写对应表。",
+          "next": "PostgreSQL（users / plans / notes）。",
+          "term": "幂等：重复提交相同 Idempotency-Key 时直接返回首次结果，避免重复建笔记。",
+          "diffs": [
+            "R/W users, user_profiles, plans, notes"
+          ]
+        },
+        {
+          "id": "r-graph",
+          "shape": "card",
+          "x": 428,
+          "y": 168,
+          "w": 228,
+          "h": 84,
+          "tone": "route",
+          "drill": "graph",
+          "title": "图谱节点操作",
+          "sub": "routers/graph.py\n状态 · 坐标 · 截止日 · 资源搜索",
+          "code": [
+            "graph_status"
+          ],
+          "loc": "ConceptTree/backend/routers/graph.py:150",
+          "recv": "节点状态切换、坐标拖动、截止日修改、资源搜索请求。",
+          "act": "校验计划归属与幂等键 → 在事务中更新节点、重算进度并记录学习历史。",
+          "next": "点击进入图谱事务子链路 ›",
+          "term": "事务：多条 SQL 要么全部成功提交，要么整体回滚。",
+          "diffs": [
+            "W nodes.status",
+            "W plans.progress / total"
+          ]
+        },
+        {
+          "id": "r-ai",
+          "shape": "card",
+          "x": 180,
+          "y": 284,
+          "w": 228,
+          "h": 96,
+          "tone": "route",
+          "drill": "ai",
+          "title": "AI 生成与对话",
+          "sub": "routers/ai.py → AIService\n解析目标 · 图谱 v1/v2 · 聊天 · 推荐",
+          "code": [
+            "ai_facade"
+          ],
+          "loc": "ConceptTree/backend/services/ai_service.py:36",
+          "recv": "学习目标、用户画像、聊天消息。",
+          "act": "经 AIService 门面调用图谱流水线或上下文聊天服务，读取 JSON Prompt 并请求大模型。",
+          "next": "点击进入 AI 生成子链路 ›",
+          "term": "门面（Facade）：对外只暴露 AIService 一个入口，隐藏内部多个子模块。",
+          "diffs": [
+            "→ LLM API（JSON / SSE）",
+            "→ Search API（可选联网）"
+          ]
+        },
+        {
+          "id": "r-dl",
+          "shape": "card",
+          "x": 428,
+          "y": 284,
+          "w": 228,
+          "h": 192,
+          "tone": "svc",
+          "drill": "deeplearn",
+          "title": "深入学习子系统",
+          "sub": "routers/deep_learn.py\n\n端点：/sessions · /initialize\n　　　/message ★ · /command\n\n协调者 + 纯函数状态机\n+ 教学 / 评估 / 测试三条执行流",
+          "code": [
+            "router_message"
+          ],
+          "loc": "ConceptTree/backend/routers/deep_learn.py:291",
+          "recv": "深学会话创建、初始化讲课、学生作答、控制指令、生成插图。",
+          "act": "DeepLearnService 协调状态机与三条 Flow，逐概念讲课、判题并更新学习者五维状态。",
+          "next": "点击进入深学子系统（主业务） ›",
+          "term": "协调者（Mediator）：各子流程通过 DeepLearnService 共享 Agent 与落库能力，不互相调用。",
+          "diffs": [
+            "R deep_learn_sessions, nodes",
+            "W deep_learn_sessions, user_learning_profile",
+            "W session_trace_events"
+          ],
+          "step": 3
+        },
+        {
+          "id": "shared",
+          "shape": "card",
+          "x": 180,
+          "y": 412,
+          "w": 228,
+          "h": 62,
+          "tone": "svc",
+          "title": "共享领域规则",
+          "sub": "graph_nodes.py · recommender.py",
+          "code": [
+            "graph_status"
+          ],
+          "loc": "ConceptTree/backend/services/graph_nodes.py:17",
+          "recv": "计划 ID、节点字段、推荐上下文。",
+          "act": "统一提供 get_owned_plan 归属校验、截止日解析、进度重算与推荐规则兜底。",
+          "next": "供 plans / graph / notes / ai 路由复用。",
+          "term": "领域服务：把多个接口共用的业务规则收在一处，避免路由重复校验。",
+          "diffs": [
+            "get_owned_plan → 404 / 403 / plan 行"
+          ]
+        },
+        {
+          "id": "pg",
+          "shape": "cylinder",
+          "x": 728,
+          "y": 140,
+          "w": 144,
+          "h": 138,
+          "tone": "db",
+          "title": "PostgreSQL",
+          "rows": [
+            "R 会话 / 图谱 / 画像",
+            "W 进度 / 掌握度 / 追踪",
+            "· 连接池复用连接",
+            "· ? → %s 占位符"
+          ],
+          "code": [
+            "db_session"
+          ],
+          "loc": "ConceptTree/backend/database.py:229",
+          "recv": "DbSession.execute(sql, params)。",
+          "act": "从连接池借出连接，自动把 ? 占位符安全转成 %s，请求结束归还连接。",
+          "next": "Supabase PostgreSQL。",
+          "term": "连接池：保存可复用的数据库连接，省得每次请求都重新建连。",
+          "diffs": [
+            "get_db：随请求借还",
+            "get_db_context：独立事务块"
+          ],
+          "step": 4
+        },
+        {
+          "id": "llm",
+          "shape": "hex",
+          "x": 728,
+          "y": 340,
+          "w": 144,
+          "h": 86,
+          "tone": "ext",
+          "title": "LLM API",
+          "sub": "OpenAI 兼容协议",
+          "code": [
+            "llm_chat_json"
+          ],
+          "loc": "ConceptTree/backend/services/llm/client.py:429",
+          "recv": "system_prompt + user_prompt（JSON 模式或流式）。",
+          "act": "UnifiedLLMClient 负责超时、重试、错误分类、JSON 解析与调用链追踪。",
+          "next": "返回结构化 JSON 或 token 流。",
+          "term": "惰性初始化：第一次调模型时才创建 SDK 客户端，启动与单测无需 API Key。",
+          "diffs": [
+            "chat_json → Dict",
+            "chat_stream → AsyncGenerator[str]"
+          ],
+          "step": 5
+        },
+        {
+          "id": "search",
+          "shape": "hex",
+          "x": 728,
+          "y": 462,
+          "w": 144,
+          "h": 72,
+          "tone": "ext",
+          "title": "Search API",
+          "sub": "资源与聊天检索",
+          "recv": "搜索关键词（节点名 / 用户问题）。",
+          "act": "SearchService 抓取网页标题、链接与摘要。",
+          "next": "返回给资源搜索与联网聊天。",
+          "term": "外部适配器：把第三方搜索包装成统一的列表结果。",
+          "diffs": [
+            "[{title, url, snippet}]"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "d": "M 134 306 H 152 Q 164 306 164 292 V 107 H 178",
+          "label": "HTTP /api/*",
+          "lx": 144,
+          "ly": 210,
+          "contract": [
+            "浏览器 → main.py",
+            "Header: Authorization Bearer <JWT>",
+            "Body: JSON {content, language}",
+            "main.py:151 include_router"
+          ]
+        },
+        {
+          "id": "e2",
+          "d": "M 294 130 V 166",
+          "contract": [
+            "main.py → auth/user/plans/notes/stats",
+            "按 /api/auth、/api/plans 等前缀匹配 APIRouter"
+          ]
+        },
+        {
+          "id": "e3",
+          "d": "M 542 130 V 166",
+          "contract": [
+            "main.py → routers/graph.py",
+            "挂载 /plans/{plan_id}/graph 与节点子路径"
+          ]
+        },
+        {
+          "id": "e4",
+          "d": "M 180 107 H 170 V 332 H 178",
+          "contract": [
+            "main.py → routers/ai.py",
+            "挂载 /api/ai/*，支持 SSE StreamingResponse"
+          ]
+        },
+        {
+          "id": "e5",
+          "d": "M 656 107 H 668 V 340 H 658",
+          "flow": true,
+          "drill": "deeplearn",
+          "contract": [
+            "主业务链路：深学作答",
+            "POST /api/deep-learn/sessions/{id}/message",
+            "再次点击连线进入深学子系统 ›"
+          ]
+        },
+        {
+          "id": "e6",
+          "d": "M 656 420 H 692 Q 700 420 700 400 V 228 H 726",
+          "label": "SQL R/W",
+          "lx": 692,
+          "ly": 318,
+          "dash": true,
+          "contract": [
+            "DeepLearnService ↔ PostgreSQL",
+            "R: deep_learn_sessions, nodes",
+            "W: recent_turns, state, concepts_status, weak_points, difficulty_level"
+          ]
+        },
+        {
+          "id": "e7",
+          "d": "M 656 452 H 686 V 383 H 726",
+          "label": "LLM",
+          "lx": 692,
+          "ly": 442,
+          "dash": true,
+          "contract": [
+            "Agents → UnifiedLLMClient → LLM API",
+            "chat_json（判题/翻译）与 chat_stream（讲课）",
+            "每次调用记录 session_trace_events"
+          ]
+        },
+        {
+          "id": "e8",
+          "d": "M 294 380 V 538 H 800 V 428",
+          "label": "图谱 / 对话",
+          "lx": 520,
+          "ly": 530,
+          "dash": true,
+          "contract": [
+            "AIService → UnifiedLLMClient",
+            "读取 services/llm/configs/*.json 组装 Prompt"
+          ]
+        },
+        {
+          "id": "e9",
+          "d": "M 542 476 V 556 H 80 V 352",
+          "label": "SSE 流式返回",
+          "lx": 300,
+          "ly": 550,
+          "flow": true,
+          "contract": [
+            "后端 → 浏览器",
+            "StreamingResponse 逐帧推送 data: {...}",
+            "state_change → assessment → chunk* → questions → done"
+          ]
+        }
+      ],
+      "flow": [
+        {
+          "node": "client",
+          "edge": "e1",
+          "label": "发起请求"
+        },
+        {
+          "node": "main",
+          "edge": "e5",
+          "label": "入口与分发",
+          "extra": [
+            "r-crud",
+            "r-graph",
+            "r-ai"
+          ]
+        },
+        {
+          "node": "r-dl",
+          "edge": "e6",
+          "label": "深学协调"
+        },
+        {
+          "node": "pg",
+          "edge": "e6",
+          "label": "读写数据库"
+        },
+        {
+          "node": "llm",
+          "edge": "e7",
+          "label": "调用大模型"
+        },
+        {
+          "node": "r-dl",
+          "edge": "e9",
+          "label": "SSE 返回",
+          "hl": [
+            304,
+            307
+          ]
+        }
+      ]
+    },
+    "deeplearn": {
+      "title": "L2 · 深入学习子系统",
+      "sub": "接口层 → 协调者与纯函数状态机 → 三条执行流与记忆",
+      "parent": "root",
+      "viewBox": "0 0 900 600",
+      "lanes": [
+        {
+          "x": 24,
+          "y": 54,
+          "w": 852,
+          "h": 116,
+          "title": "接口层 routers/deep_learn.py"
+        },
+        {
+          "x": 24,
+          "y": 186,
+          "w": 852,
+          "h": 152,
+          "title": "协调与决策（services/deep_learn）"
+        },
+        {
+          "x": 24,
+          "y": 354,
+          "w": 852,
+          "h": 210,
+          "title": "执行流与记忆"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "ep-sess",
+          "shape": "pill",
+          "x": 44,
+          "y": 80,
+          "w": 170,
+          "h": 42,
+          "title": "/sessions",
+          "sub": "创建或恢复会话",
+          "tone": "route",
+          "code": [
+            "owned_session"
+          ],
+          "loc": "routers/deep_learn.py:194",
+          "recv": "{plan_id, node_id, language}",
+          "act": "校验计划归属，查活跃会话或创建新会话。",
+          "next": "返回 {session_id, state, concepts_status}",
+          "term": "会话：学生针对某个节点的一次完整深学过程。",
+          "diffs": [
+            "R/W deep_learn_sessions"
+          ]
+        },
+        {
+          "id": "ep-init",
+          "shape": "pill",
+          "x": 230,
+          "y": 80,
+          "w": 182,
+          "h": 42,
+          "title": "/initialize",
+          "sub": "开始第一堂课",
+          "tone": "route",
+          "code": [
+            "teaching_run"
+          ],
+          "loc": "routers/deep_learn.py:261",
+          "recv": "session_id + language",
+          "act": "确认 INITIALIZING 状态，启动 TeachingFlow。",
+          "next": "SSE 流式输出第一堂课",
+          "term": "StreamingResponse：FastAPI 的流式响应包装。",
+          "diffs": [
+            "state: INITIALIZING → TEACHING → QUESTIONING"
+          ]
+        },
+        {
+          "id": "ep-msg",
+          "shape": "pill",
+          "x": 428,
+          "y": 80,
+          "w": 190,
+          "h": 42,
+          "title": "/message ★",
+          "sub": "提交作答（点击下钻）",
+          "tone": "route",
+          "drill": "answer-flow",
+          "code": [
+            "router_message"
+          ],
+          "loc": "routers/deep_learn.py:291",
+          "recv": "session_id + {content, language}",
+          "act": "读会话、验归属、准备多语言节点元数据。",
+          "next": "点击进入作答判题流程 ›",
+          "term": "主链路：串起状态机、判题、掌握度更新与重讲。",
+          "diffs": [
+            "触发 7 步作答判题流"
+          ],
+          "step": 1
+        },
+        {
+          "id": "ep-cmd",
+          "shape": "pill",
+          "x": 634,
+          "y": 80,
+          "w": 190,
+          "h": 42,
+          "title": "/command",
+          "sub": "继续/展开/重讲/跳过",
+          "tone": "route",
+          "code": [
+            "state_machine"
+          ],
+          "loc": "routers/deep_learn.py:325",
+          "recv": "{command, language}",
+          "act": "把指令交给状态机决定下一步。",
+          "next": "TeachingFlow / TestFlow / restart",
+          "term": "显式指令：学生控制学习节奏的入口。",
+          "diffs": [
+            "advance_concept / mark_skipped / restart"
+          ]
+        },
+        {
+          "id": "owned",
+          "shape": "card",
+          "x": 300,
+          "y": 128,
+          "w": 300,
+          "h": 34,
+          "title": "_load_owned_session + 本地化节点",
+          "monoTitle": true,
+          "tone": "route",
+          "code": [
+            "owned_session"
+          ],
+          "loc": "routers/deep_learn.py:128",
+          "recv": "session_id + user_id",
+          "act": "SQL 按 id+user_id 查会话，不存在返回 404；读取节点 name/why/what。",
+          "next": "SessionState + node_meta",
+          "term": "归属校验：SQL 层直接限定 user_id，防止越权读别人会话。",
+          "diffs": [
+            "R deep_learn_sessions · R nodes"
+          ],
+          "step": 2
+        },
+        {
+          "id": "svc",
+          "shape": "card",
+          "x": 306,
+          "y": 208,
+          "w": 288,
+          "h": 76,
+          "title": "DeepLearnService",
+          "sub": "协调者：持有 5 个 Agent · 统一发 done",
+          "tone": "svc",
+          "code": [
+            "stream_message",
+            "persist_session"
+          ],
+          "loc": "services/deep_learn/service.py:311",
+          "recv": "SessionState, node_meta, content / command",
+          "act": "问状态机拿 Decision → 持久化对话 → 派发给对应 Flow → finally 发 done。",
+          "next": "TeachingFlow / AssessmentFlow / TestFlow",
+          "term": "Mediator：Flow 之间不互相 import，都经 service 协作。",
+          "diffs": [
+            "_persist_session：先写库再同步内存"
+          ],
+          "step": 3
+        },
+        {
+          "id": "sm",
+          "shape": "diamond",
+          "x": 52,
+          "y": 194,
+          "w": 180,
+          "h": 106,
+          "title": "state_machine.py\n纯函数 → Decision",
+          "tone": "decide",
+          "code": [
+            "state_machine"
+          ],
+          "loc": "services/deep_learn/state_machine.py:86",
+          "recv": "(state, command / wrong_count)",
+          "act": "根据当前状态与动作计算 next_state、action、teach_mode。",
+          "next": "返回冻结的 Decision 数据类",
+          "term": "纯函数状态机：不碰 IO，相同输入永远得到相同输出。",
+          "diffs": [
+            "QUESTIONING → EVALUATING",
+            "wrong≥2 → teach(probe_stuck)"
+          ],
+          "step": 4
+        },
+        {
+          "id": "sess-db",
+          "shape": "cylinder",
+          "x": 672,
+          "y": 194,
+          "w": 176,
+          "h": 120,
+          "tone": "db",
+          "title": "deep_learn_sessions",
+          "rows": [
+            "R WHERE id+user_id",
+            "W recent_turns",
+            "W state / concepts",
+            "W weak / difficulty"
+          ],
+          "code": [
+            "persist_session"
+          ],
+          "loc": "services/deep_learn/session_repo.py:91",
+          "recv": "update_session(db, id, **fields)",
+          "act": "白名单过滤允许更新的 13 个字段，执行 UPDATE 并 commit。",
+          "next": "PostgreSQL",
+          "term": "字段白名单：防止把任意键拼进 UPDATE 语句。",
+          "diffs": [
+            "updated_at = NOW()"
+          ],
+          "step": 6
+        },
+        {
+          "id": "f-teach",
+          "shape": "card",
+          "x": 52,
+          "y": 390,
+          "w": 240,
+          "h": 86,
+          "title": "TeachingFlow",
+          "sub": "讲课 · 切句 · 视觉建议\nteaching_flow.py",
+          "tone": "svc",
+          "code": [
+            "teaching_run"
+          ],
+          "loc": "services/deep_learn/teaching_flow.py:100",
+          "recv": "_LessonContext + TeachingMode",
+          "act": "调 TeachingAgent 流式生成 → 推 chunk → 落库对话 → 视觉决策 → 笔记建议。",
+          "next": "SSE chunk / questions / diagram",
+          "term": "TeachingMode：normal / expand / reteach / review_weak / probe_stuck。",
+          "diffs": [
+            "recent_turns += assistant + questions"
+          ],
+          "step": 7
+        },
+        {
+          "id": "f-assess",
+          "shape": "card",
+          "x": 330,
+          "y": 390,
+          "w": 240,
+          "h": 86,
+          "title": "AssessmentFlow",
+          "sub": "单题判题 · 更新五维状态\n点击进入作答流程 ›",
+          "tone": "svc",
+          "drill": "answer-flow",
+          "code": [
+            "assessment_run",
+            "assessment_branch"
+          ],
+          "loc": "services/deep_learn/assessment_flow.py:152",
+          "recv": "_LessonContext + user_answer",
+          "act": "切 EVALUATING → 判题 Agent → 合并弱点/难度/连错数 → 分支指令或重讲。",
+          "next": "点击进入 L3 作答流程 ›",
+          "term": "五维状态：state、concepts_status、wrong_count、weak_points、difficulty。",
+          "diffs": [
+            "触发 MemoryUpdateService.fire"
+          ],
+          "step": 5
+        },
+        {
+          "id": "f-test",
+          "shape": "card",
+          "x": 608,
+          "y": 390,
+          "w": 240,
+          "h": 86,
+          "title": "TestFlow",
+          "sub": "3 道综合题 · 结课笔记\ntest_flow.py",
+          "tone": "svc",
+          "recv": "全部概念学完后的测试作答",
+          "act": "就绪评估 → 综合测试 → 终判 → 生成结课笔记并标记节点 learned。",
+          "next": "note_ready / node_completed",
+          "term": "结课：通过综合测试后自动把图谱节点标为已学完。",
+          "diffs": [
+            "W nodes.status='learned'",
+            "W completion_notes"
+          ]
+        },
+        {
+          "id": "mem",
+          "shape": "card",
+          "x": 330,
+          "y": 498,
+          "w": 240,
+          "h": 50,
+          "title": "memory/ 三类记忆",
+          "sub": "长期画像 · 情景记录 · 程序偏好",
+          "tone": "svc",
+          "code": [
+            "memory_fire"
+          ],
+          "loc": "services/deep_learn/memory/update_service.py:94",
+          "recv": "MemoryEvent(concept_passed / failed_twice)",
+          "act": "答对写 mastered_concepts；连错 2 次写 weak_concepts。",
+          "next": "user_learning_profile",
+          "term": "长期记忆：跨会话记录常错概念，下次讲课自动补强。",
+          "diffs": [
+            "W user_learning_profile.weak_concepts"
+          ]
+        },
+        {
+          "id": "sse-l2",
+          "shape": "stream",
+          "x": 608,
+          "y": 502,
+          "w": 240,
+          "h": 52,
+          "chips": [
+            "state_chg",
+            "assess",
+            "chunk*",
+            "done"
+          ],
+          "sub": "逐帧推回浏览器",
+          "tone": "sse",
+          "code": [
+            "stream_message"
+          ],
+          "hl": [
+            344,
+            345
+          ],
+          "loc": "services/deep_learn/service.py:344",
+          "recv": "各 Flow yield 出的事件字典。",
+          "act": "编码为 data: {...}\\n\\n，由外层 finally 统一发送 done。",
+          "next": "浏览器 useDeepLearnSession。",
+          "term": "单一收尾：内层 Flow 不发 done，全部由 service 外层 finally 发送一次。",
+          "diffs": [
+            "→ SSE: state_change → assessment → chunk* → done"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "id": "d1",
+          "d": "M 523 122 V 126",
+          "contract": [
+            "POST /message → _load_owned_session",
+            "参数：session_id, user_id（来自 JWT）",
+            "返回：SessionState"
+          ]
+        },
+        {
+          "id": "d2",
+          "d": "M 450 162 V 206",
+          "label": "session, meta",
+          "lx": 516,
+          "ly": 186,
+          "flow": true,
+          "drill": "answer-flow",
+          "contract": [
+            "路由 → DeepLearnService.stream_message",
+            "传入：session, node_meta, req.content, background_tasks, language",
+            "deep_learn.py:299"
+          ]
+        },
+        {
+          "id": "d3",
+          "d": "M 306 246 H 236",
+          "label": "Decision",
+          "lx": 270,
+          "ly": 224,
+          "contract": [
+            "DeepLearnService ↔ state_machine",
+            "decide_on_user_message(state) → Decision(next_state, action)",
+            "state_machine.py:86"
+          ]
+        },
+        {
+          "id": "d4",
+          "d": "M 594 250 H 670",
+          "label": "_persist",
+          "lx": 632,
+          "ly": 236,
+          "dash": true,
+          "contract": [
+            "_persist_session → update_session",
+            "先执行 UPDATE deep_learn_sessions 并提交，再 setattr 更新内存对象",
+            "service.py:70"
+          ]
+        },
+        {
+          "id": "d5",
+          "d": "M 450 284 V 388",
+          "label": "assess",
+          "lx": 482,
+          "ly": 340,
+          "drill": "answer-flow",
+          "contract": [
+            "service → AssessmentFlow.run",
+            "is_test=False 时进入单概念判题",
+            "点击进入 L3 查看完整 7 步 ›"
+          ]
+        },
+        {
+          "id": "d6",
+          "d": "M 330 432 H 294",
+          "label": "重讲",
+          "lx": 312,
+          "ly": 418,
+          "contract": [
+            "AssessmentFlow → TeachingFlow",
+            "连错 2 次时以 teach_mode='probe_stuck' 自动重讲",
+            "assessment_flow.py:140"
+          ]
+        },
+        {
+          "id": "d7",
+          "d": "M 450 474 V 496",
+          "dash": true,
+          "contract": [
+            "AssessmentFlow → MemoryUpdateService.fire",
+            "concept_passed → mastered_concepts；concept_failed_twice → weak_concepts"
+          ]
+        },
+        {
+          "id": "d8",
+          "d": "M 172 476 V 534 H 606",
+          "flow": true,
+          "contract": [
+            "TeachingFlow / AssessmentFlow → SSE 输出",
+            "重讲 chunk 与 questions 逐帧流出"
+          ]
+        }
+      ],
+      "flow": [
+        {
+          "node": "ep-msg",
+          "edge": "d1",
+          "label": "接收作答"
+        },
+        {
+          "node": "owned",
+          "edge": "d2",
+          "label": "读会话节点"
+        },
+        {
+          "node": "svc",
+          "edge": "d3",
+          "label": "协调者派活"
+        },
+        {
+          "node": "sm",
+          "edge": "d5",
+          "label": "状态机决策"
+        },
+        {
+          "node": "f-assess",
+          "edge": "d4",
+          "label": "单题判题"
+        },
+        {
+          "node": "sess-db",
+          "edge": "d7",
+          "extra": [
+            "mem"
+          ],
+          "label": "写会话记忆"
+        },
+        {
+          "node": "f-teach",
+          "edge": "d8",
+          "extra": [
+            "sse-l2"
+          ],
+          "label": "重讲与返回"
+        }
+      ]
+    },
+    "answer-flow": {
+      "title": "L3 · 深学作答判题流程（7 步）",
+      "sub": "场景：学生在「链式法则」上第 2 次答错（prev_wrong_count = 1）",
+      "parent": "deeplearn",
+      "viewBox": "0 0 900 620",
+      "lanes": [],
+      "nodes": [
+        {
+          "id": "s1",
+          "step": 1,
+          "shape": "pill",
+          "x": 24,
+          "y": 62,
+          "w": 180,
+          "h": 48,
+          "title": "/message",
+          "sub": "{content, language}",
+          "tone": "route",
+          "code": [
+            "router_message"
+          ],
+          "hl": [
+            298,
+            299,
+            300
+          ],
+          "loc": "routers/deep_learn.py:291",
+          "recv": "POST /sessions/s_1/message，JWT → user_id=\"u_1\"，Body {content:\"把 f 和 g 的导数相乘\", language:\"zh-CN\"}。",
+          "act": "Pydantic 校验 MessageRequest，调用 _load_owned_session。",
+          "next": "步骤 ② 读取会话与节点。",
+          "term": "JWT：登录时签发的加密凭证，后端据此识别用户。",
+          "diffs": [
+            "请求进入 send_message()",
+            "解析出 user_id = \"u_1\""
+          ]
+        },
+        {
+          "id": "s2",
+          "step": 2,
+          "shape": "card",
+          "x": 268,
+          "y": 54,
+          "w": 184,
+          "h": 64,
+          "title": "读取会话与节点",
+          "sub": "_load_owned_session\nfetch_node_meta",
+          "monoTitle": true,
+          "tone": "route",
+          "code": [
+            "owned_session"
+          ],
+          "hl": [
+            128,
+            131,
+            140,
+            141
+          ],
+          "loc": "routers/deep_learn.py:128",
+          "recv": "session_id=\"s_1\", user_id=\"u_1\"。",
+          "act": "按 id+user_id 查出会话（state=QUESTIONING, wrong=1）；读取节点概念列表。",
+          "next": "DeepLearnService.stream_message(session, node_meta, content)。",
+          "term": "连接池：保存可复用的数据库连接，省得每次请求都重新建连。",
+          "diffs": [
+            "R deep_learn_sessions → state=QUESTIONING, wrong_count_current=1",
+            "R nodes → what=[\"链式法则\", \"反向传播\"]"
+          ]
+        },
+        {
+          "id": "db-r",
+          "shape": "cylinder",
+          "x": 492,
+          "y": 44,
+          "w": 184,
+          "h": 100,
+          "title": "PostgreSQL",
+          "rows": [
+            "R sessions (id+user_id)",
+            "R nodes (name,why,what)"
+          ],
+          "tone": "db",
+          "code": [
+            "db_session"
+          ],
+          "loc": "database.py:238",
+          "recv": "SELECT ... WHERE id=? AND user_id=?",
+          "act": "借连接执行只读查询，with 块结束归还连接。",
+          "next": "返回 RealDictCursor 行",
+          "term": "只读不提交：查询不修改表数据。",
+          "diffs": [
+            "2 次 SELECT，0 次 UPDATE"
+          ]
+        },
+        {
+          "id": "ext-llm",
+          "shape": "hex",
+          "x": 712,
+          "y": 54,
+          "w": 164,
+          "h": 82,
+          "title": "LLM API",
+          "sub": "chat_json / stream",
+          "tone": "ext",
+          "code": [
+            "llm_chat_json"
+          ],
+          "loc": "services/llm/client.py:429",
+          "recv": "步骤⑤判题 Prompt；步骤⑦重讲 Prompt。",
+          "act": "JSON 模式返回判题结构；流式模式逐 token 返回重讲内容。",
+          "next": "AssessmentPerQuestionOutput / 文本流",
+          "term": "惰性初始化：首次调模型时才创建 SDK 客户端。",
+          "diffs": [
+            "步骤⑤: 1 次 JSON 调用",
+            "步骤⑦: 1 次流式调用"
+          ]
+        },
+        {
+          "id": "s3",
+          "step": 3,
+          "shape": "diamond",
+          "x": 24,
+          "y": 182,
+          "w": 172,
+          "h": 96,
+          "title": "state ==\nQUESTIONING ?",
+          "tone": "decide",
+          "code": [
+            "stream_message",
+            "state_machine"
+          ],
+          "hl": [
+            320,
+            321
+          ],
+          "loc": "services/deep_learn/service.py:320",
+          "recv": "session.state = \"QUESTIONING\"。",
+          "act": "decide_on_user_message 返回 Decision(EVALUATING, assess_per_question)；否则发 INVALID_STATE。",
+          "next": "放行 → 追加对话到滑动窗口。",
+          "term": "纯函数状态机：只根据当前状态算下一步，不碰数据库。",
+          "diffs": [
+            "Decision(next_state=EVALUATING, action=assess_per_question)"
+          ]
+        },
+        {
+          "id": "s3q",
+          "shape": "queue",
+          "x": 236,
+          "y": 184,
+          "w": 270,
+          "h": 80,
+          "title": "recent_turns[-8:]",
+          "sub": "追加 user 回答，挤出最旧一条 → 写库",
+          "tone": "sse",
+          "code": [
+            "stream_message",
+            "persist_session"
+          ],
+          "hl": [
+            322,
+            326
+          ],
+          "loc": "services/deep_learn/service.py:322",
+          "recv": "已有 8 条对话 + 新 user 回答。",
+          "act": "拼接后切片 [-8:] 保持 8 条，_persist_session 先 UPDATE 写库再更新内存。",
+          "next": "AssessmentFlow.run(ctx, content)。",
+          "term": "滑动窗口：只留最近 8 条对话，新消息进、最旧消息出。",
+          "diffs": [
+            "W recent_turns: 8 条 → 9 条 → 截断为最新 8 条"
+          ]
+        },
+        {
+          "id": "s5",
+          "step": 5,
+          "shape": "card",
+          "x": 546,
+          "y": 184,
+          "w": 176,
+          "h": 84,
+          "title": "判题 Agent",
+          "sub": "本地启发式拦截\n→ chat_json 判题",
+          "tone": "svc",
+          "code": [
+            "agent_judge",
+            "assessment_run"
+          ],
+          "hl": [
+            116,
+            138,
+            145
+          ],
+          "loc": "agents/assessment_per_question.py:105",
+          "recv": "concept=\"链式法则\", answer, prev_wrong_count=1。",
+          "act": "先拦截过短/抄题；调 LLM（temp=0.3）；normalize 将 quality_score<0.65 判错，wrong_count=2。",
+          "next": "返回 AssessmentPerQuestionOutput。",
+          "term": "启发式拦截：先用字数与文本重合度挡掉敷衍作答，省一次模型调用。",
+          "diffs": [
+            "④ state → EVALUATING",
+            "⑤ LLM 返回 is_correct=false, delta=-1, weak=[\"误用乘法法则\"]",
+            "normalize → wrong_count=2"
+          ]
+        },
+        {
+          "id": "s7d",
+          "step": 7,
+          "shape": "diamond",
+          "x": 24,
+          "y": 326,
+          "w": 176,
+          "h": 96,
+          "title": "wrong_count\n>= 2 ?",
+          "tone": "decide",
+          "code": [
+            "state_machine",
+            "assessment_branch"
+          ],
+          "hl": [
+            107,
+            108,
+            112
+          ],
+          "loc": "services/deep_learn/state_machine.py:107",
+          "recv": "is_correct=false, new_wrong_count=2。",
+          "act": "达到 PROBE_STUCK_WRONG_COUNT(2)，返回 teach_mode=\"probe_stuck\"。",
+          "next": "是 → TeachingFlow 重讲；否 → show_commands。",
+          "term": "probe_stuck：连错 2 次自动触发的针对性重讲。",
+          "diffs": [
+            "Decision(action=teach, teach_mode=probe_stuck)"
+          ]
+        },
+        {
+          "id": "s6",
+          "step": 6,
+          "shape": "fork",
+          "x": 256,
+          "y": 336,
+          "w": 360,
+          "h": 68,
+          "title": "合并学习者状态（_AssessmentUpdate）",
+          "tone": "svc",
+          "chips": [
+            [
+              "difficulty",
+              "3 → 2"
+            ],
+            [
+              "weak_points",
+              "+1 去重"
+            ],
+            [
+              "wrong_count",
+              "1 → 2"
+            ],
+            [
+              "concept[0]",
+              "failed"
+            ]
+          ],
+          "code": [
+            "assessment_update",
+            "update_outcome"
+          ],
+          "hl": [
+            99,
+            102,
+            108,
+            130
+          ],
+          "loc": "services/deep_learn/lesson_context.py:88",
+          "recv": "session 当前状态 + 判题输出。",
+          "act": "dict.fromkeys 合并弱点去重；max(1,min(5,...)) 钳制难度；一次 UPDATE 写回 4 个字段。",
+          "next": "写入 deep_learn_sessions + user_learning_profile。",
+          "term": "钳制（Clamp）：把数值限制在合法区间，难度最低 1、最高 5。",
+          "diffs": [
+            "W difficulty_level: 3 → 2",
+            "W weak_points: [\"链式求导\"] → [\"链式求导\",\"误用乘法法则\"]",
+            "W wrong_count_current: 1 → 2",
+            "W concepts_status[\"0\"]: current → failed"
+          ]
+        },
+        {
+          "id": "db-w",
+          "shape": "cylinder",
+          "x": 664,
+          "y": 316,
+          "w": 212,
+          "h": 112,
+          "title": "PostgreSQL 写入",
+          "rows": [
+            "W sessions: 4 个状态字段",
+            "W profile: weak_concepts+1",
+            "W trace: event=message"
+          ],
+          "tone": "db",
+          "code": [
+            "persist_session",
+            "memory_fire"
+          ],
+          "loc": "session_repo.py:91 · update_service.py:64",
+          "recv": "update_session(...) 与 MemoryEvent。",
+          "act": "同步提交会话更新与长期弱点记录；结束时写入调用链。",
+          "next": "提交事务",
+          "term": "长期记忆：跨会话记录常错概念，下次讲课自动补强。",
+          "diffs": [
+            "3 张表被写入"
+          ]
+        },
+        {
+          "id": "s7cmd",
+          "shape": "card",
+          "x": 24,
+          "y": 492,
+          "w": 176,
+          "h": 66,
+          "title": "show_commands",
+          "sub": "否：AWAITING_COMMAND",
+          "tone": "svc",
+          "code": [
+            "assessment_branch"
+          ],
+          "hl": [
+            149
+          ],
+          "loc": "assessment_flow.py:149",
+          "recv": "wrong_count < 2 的分支。",
+          "act": "推送 continue / expand / skip / reteach 四个指令按钮。",
+          "next": "SSE show_commands → done",
+          "term": "学生自主：未连错时由学生决定下一步。",
+          "diffs": [
+            "state → AWAITING_COMMAND"
+          ]
+        },
+        {
+          "id": "s7teach",
+          "step": 7,
+          "shape": "card",
+          "x": 240,
+          "y": 492,
+          "w": 230,
+          "h": 66,
+          "title": "TeachingFlow",
+          "sub": "是：probe_stuck 重讲 + 切句",
+          "tone": "svc",
+          "code": [
+            "teaching_run"
+          ],
+          "hl": [
+            104,
+            112,
+            128
+          ],
+          "loc": "services/deep_learn/teaching_flow.py:100",
+          "recv": "teach_mode=\"probe_stuck\"。",
+          "act": "换角度流式重讲当前概念，切句推送 chunk，附检查问题，状态切回 QUESTIONING。",
+          "next": "SSE 帧流芯片链 → done。",
+          "term": "切句：按标点把长讲解分成小段，学生边读边收。",
+          "diffs": [
+            "W state: TEACHING → QUESTIONING",
+            "W recent_turns += assistant + questions"
+          ]
+        },
+        {
+          "id": "sse",
+          "shape": "stream",
+          "x": 506,
+          "y": 500,
+          "w": 370,
+          "h": 56,
+          "title": "SSE",
+          "chips": [
+            "assessment",
+            "concept_upd",
+            "chunk*",
+            "questions",
+            "done"
+          ],
+          "sub": "_traced_sse_stream 记录耗时 → 浏览器逐帧渲染",
+          "tone": "sse",
+          "code": [
+            "router_message",
+            "stream_message"
+          ],
+          "hl": [
+            304,
+            344,
+            345
+          ],
+          "loc": "routers/deep_learn.py:155 · service.py:344",
+          "recv": "各 Flow yield 出的事件字典。",
+          "act": "编码为 data: {...}\\n\\n，追踪耗时写 session_trace_events，外层 finally 统一发 done。",
+          "next": "浏览器 useDeepLearnSession。",
+          "term": "SSE：服务器单向持续推送文本帧，前端边收边更新界面。",
+          "diffs": [
+            "前端展示判题反馈 → 概念标红 → 逐句显示重讲 → 结束 loading"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "id": "a1",
+          "step": 1,
+          "d": "M 204 86 H 266",
+          "label": "POST",
+          "lx": 235,
+          "ly": 72,
+          "contract": [
+            "浏览器 → send_message",
+            "POST /api/deep-learn/sessions/s_1/message",
+            "Body: {content, language:'zh-CN'}"
+          ]
+        },
+        {
+          "id": "a2",
+          "step": 2,
+          "d": "M 452 86 H 490",
+          "dash": true,
+          "contract": [
+            "_load_owned_session → PostgreSQL",
+            "R: SELECT * FROM deep_learn_sessions WHERE id=? AND user_id=?"
+          ]
+        },
+        {
+          "id": "a3",
+          "step": 3,
+          "d": "M 354 118 V 156 H 110 V 180",
+          "label": "session",
+          "lx": 170,
+          "ly": 150,
+          "contract": [
+            "send_message → stream_message",
+            "传入 SessionState, node_meta, content"
+          ]
+        },
+        {
+          "id": "a3b",
+          "step": 3,
+          "d": "M 196 230 H 234",
+          "label": "是",
+          "lx": 215,
+          "ly": 216,
+          "flow": true,
+          "contract": [
+            "状态校验通过 → 追加 recent_turns",
+            "service.py:321 decision.action == 'assess_per_question'"
+          ]
+        },
+        {
+          "id": "a4",
+          "step": 5,
+          "d": "M 506 224 H 544",
+          "label": "评估",
+          "lx": 525,
+          "ly": 210,
+          "contract": [
+            "stream_message → AssessmentFlow.run → 判题 Agent",
+            "④ 先发 state_change(QUESTIONING→EVALUATING)",
+            "⑤ 调 AssessmentPerQuestionAgent.run"
+          ]
+        },
+        {
+          "id": "a5",
+          "step": 5,
+          "d": "M 722 206 H 794 V 138",
+          "label": "temp=0.3",
+          "lx": 804,
+          "ly": 182,
+          "dash": true,
+          "contract": [
+            "判题 Agent → UnifiedLLMClient.chat_json",
+            "response_format={'type':'json_object'}, max_tokens=800"
+          ]
+        },
+        {
+          "id": "a6",
+          "step": 6,
+          "d": "M 634 268 V 298 H 436 V 326",
+          "label": "Output",
+          "lx": 540,
+          "ly": 292,
+          "contract": [
+            "判题输出 → _AssessmentUpdate.from_result",
+            "{is_correct:false, difficulty_delta:-1, update_weak_points:['误用乘法法则'], wrong_count:2}"
+          ]
+        },
+        {
+          "id": "a6b",
+          "step": 6,
+          "d": "M 616 370 H 662",
+          "dash": true,
+          "contract": [
+            "_apply_concept_outcome → UPDATE deep_learn_sessions",
+            "同时 MemoryUpdateService.fire 写 user_learning_profile"
+          ]
+        },
+        {
+          "id": "a7",
+          "step": 7,
+          "d": "M 256 370 H 202",
+          "label": "判错",
+          "lx": 229,
+          "ly": 356,
+          "contract": [
+            "合并后 → decide_on_assessment_done",
+            "wrong_count >= 2 → probe_stuck"
+          ]
+        },
+        {
+          "id": "a7n",
+          "step": 7,
+          "d": "M 112 422 V 490",
+          "label": "否",
+          "lx": 124,
+          "ly": 460,
+          "contract": [
+            "wrong_count < 2 → show_commands"
+          ]
+        },
+        {
+          "id": "a7y",
+          "step": 7,
+          "d": "M 140 422 H 216 V 525 H 238",
+          "label": "是",
+          "lx": 204,
+          "ly": 462,
+          "flow": true,
+          "contract": [
+            "wrong_count >= 2 → TeachingFlow(probe_stuck)",
+            "assessment_flow.py:140"
+          ]
+        },
+        {
+          "id": "a8",
+          "step": 7,
+          "d": "M 470 525 H 504",
+          "flow": true,
+          "contract": [
+            "TeachingFlow → SSE 帧流",
+            "chunk* → questions → state_change → done"
+          ]
+        }
+      ],
+      "flow": [
+        {
+          "node": "s1",
+          "edge": "a1",
+          "label": "接收请求"
+        },
+        {
+          "node": "s2",
+          "edge": "a2",
+          "extra": [
+            "db-r"
+          ],
+          "label": "读会话节点"
+        },
+        {
+          "node": "s3q",
+          "edge": "a3b",
+          "extra": [
+            "s3"
+          ],
+          "label": "状态与窗口",
+          "hl": [
+            320,
+            322,
+            326
+          ]
+        },
+        {
+          "node": "s5",
+          "edge": "a4",
+          "label": "切入评估态",
+          "code": [
+            "assessment_run"
+          ],
+          "hl": [
+            156,
+            157,
+            169
+          ]
+        },
+        {
+          "node": "s5",
+          "edge": "a5",
+          "extra": [
+            "ext-llm"
+          ],
+          "label": "LLM 判题",
+          "hl": [
+            116,
+            138,
+            145
+          ]
+        },
+        {
+          "node": "s6",
+          "edge": "a6",
+          "extra": [
+            "db-w"
+          ],
+          "label": "合并状态写库"
+        },
+        {
+          "node": "s7teach",
+          "edge": "a7y",
+          "extra": [
+            "s7d",
+            "sse"
+          ],
+          "label": "重讲与 SSE"
+        }
+      ]
+    },
+    "ai": {
+      "title": "L2 · AI 生成与对话子链路",
+      "sub": "routers/ai.py → AIService 门面 → 图谱流水线 / 上下文聊天 → LLM",
+      "parent": "root",
+      "viewBox": "0 0 900 600",
+      "lanes": [],
+      "nodes": [
+        {
+          "id": "ai-ep1",
+          "shape": "pill",
+          "x": 40,
+          "y": 90,
+          "w": 250,
+          "h": 46,
+          "title": "/parse-goal · /clarify-goal",
+          "sub": "解析目标 · 澄清调整",
+          "tone": "route",
+          "code": [
+            "ai_facade"
+          ],
+          "loc": "routers/ai.py:145",
+          "recv": "学习目标与画像",
+          "act": "校验长度（5~2000 字），调 AIService。",
+          "next": "返回 JSON 解析结果",
+          "term": "GoalText：共享的长度校验类型。",
+          "diffs": [
+            "suggestedNodeCount / splitSuggestions"
+          ]
+        },
+        {
+          "id": "ai-ep2",
+          "shape": "pill",
+          "x": 330,
+          "y": 90,
+          "w": 250,
+          "h": 46,
+          "title": "/generate-graph(-v2)",
+          "sub": "SSE 逐节点生成图谱",
+          "tone": "route",
+          "code": [
+            "ai_facade"
+          ],
+          "loc": "routers/ai.py:208",
+          "recv": "目标、画像、learning_purpose",
+          "act": "StreamingResponse 推送 meta → node* → edges → done。",
+          "next": "浏览器确认后调 POST /plans 落库",
+          "term": "生成不落库：确认后才在 plans.py 一次事务写入。",
+          "diffs": [
+            "meta → node* → edges → done"
+          ]
+        },
+        {
+          "id": "ai-ep3",
+          "shape": "pill",
+          "x": 610,
+          "y": 90,
+          "w": 250,
+          "h": 46,
+          "title": "/explain-topic · /chat",
+          "sub": "主题讲解 · 联网对话",
+          "tone": "route",
+          "code": [
+            "ai_facade"
+          ],
+          "loc": "routers/ai.py:324",
+          "recv": "节点上下文与消息列表",
+          "act": "读 content_cache 或调搜索增强聊天。",
+          "next": "SSE chunk → sources → done",
+          "term": "content_cache：按 topicIndex:language 缓存讲解。",
+          "diffs": [
+            "W nodes.content_cache"
+          ]
+        },
+        {
+          "id": "ai-svc",
+          "shape": "card",
+          "x": 310,
+          "y": 220,
+          "w": 280,
+          "h": 76,
+          "title": "AIService（统一门面）",
+          "sub": "惰性加载 _graph 与 _chat 子服务",
+          "tone": "svc",
+          "code": [
+            "ai_facade"
+          ],
+          "loc": "services/ai_service.py:36",
+          "recv": "路由转发的方法调用",
+          "act": "统一包裹错误翻译与多语言参数，分发给子模块。",
+          "next": "GraphGenerationPipeline / ContextualChatService",
+          "term": "门面：调用方无需关心内部拆分。",
+          "diffs": [
+            "_translate_ai_errors → AI_SERVICE_ERROR"
+          ]
+        },
+        {
+          "id": "ai-pipe",
+          "shape": "card",
+          "x": 80,
+          "y": 390,
+          "w": 320,
+          "h": 84,
+          "title": "GraphGenerationPipeline",
+          "sub": "v1 单次生成 + 修复 / v2 骨架→内容→修订",
+          "tone": "svc",
+          "code": [
+            "ai_facade"
+          ],
+          "loc": "services/ai_graph_pipeline.py:45",
+          "recv": "GraphGenSpec",
+          "act": "读取 generate_graph.json，校验修复节点与边。",
+          "next": "UnifiedLLMClient",
+          "term": "兜底图谱：模型失败时由 fallback_graph.py 生成合法结构。",
+          "diffs": [
+            "GenerateGraphResponse"
+          ]
+        },
+        {
+          "id": "ai-chat",
+          "shape": "card",
+          "x": 500,
+          "y": 390,
+          "w": 320,
+          "h": 84,
+          "title": "ContextualChatService",
+          "sub": "组装节点上下文 + 可选联网搜索",
+          "tone": "svc",
+          "code": [
+            "llm_chat_json"
+          ],
+          "loc": "services/ai_chat.py:64",
+          "recv": "ChatSession",
+          "act": "读取 chat.json / explain_topic.json，流式输出。",
+          "next": "UnifiedLLMClient / SearchService",
+          "term": "无状态聊天：每次携带最近对话即时计算。",
+          "diffs": [
+            "sources / chunk*"
+          ]
+        },
+        {
+          "id": "ai-llm",
+          "shape": "hex",
+          "x": 370,
+          "y": 510,
+          "w": 160,
+          "h": 66,
+          "title": "LLM API",
+          "sub": "configs/*.json",
+          "tone": "ext",
+          "code": [
+            "llm_chat_json"
+          ],
+          "loc": "services/llm/client.py:429",
+          "recv": "Prompt + 参数",
+          "act": "统一重试与追踪",
+          "next": "JSON / Token 流",
+          "term": "Prompt 外置：调提示词只改 JSON。",
+          "diffs": [
+            "W session_trace_events"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "id": "ai-e1",
+          "d": "M 420 136 V 218",
+          "label": "门面调用",
+          "lx": 478,
+          "ly": 182,
+          "contract": [
+            "routers/ai.py → get_ai_service()",
+            "AIService 为惰性单例"
+          ]
+        },
+        {
+          "id": "ai-e2",
+          "d": "M 340 296 V 388",
+          "contract": [
+            "AIService._graph → GraphGenerationPipeline"
+          ]
+        },
+        {
+          "id": "ai-e3",
+          "d": "M 560 296 V 388",
+          "contract": [
+            "AIService._chat → ContextualChatService"
+          ]
+        },
+        {
+          "id": "ai-e4",
+          "d": "M 240 474 V 542 H 368",
+          "dash": true,
+          "contract": [
+            "Pipeline → UnifiedLLMClient"
+          ]
+        },
+        {
+          "id": "ai-e5",
+          "d": "M 660 474 V 542 H 532",
+          "dash": true,
+          "contract": [
+            "Chat → UnifiedLLMClient"
+          ]
+        }
+      ],
+      "flow": [
+        {
+          "node": "ai-ep2",
+          "edge": "ai-e1",
+          "label": "生成请求"
+        },
+        {
+          "node": "ai-svc",
+          "edge": "ai-e2",
+          "label": "AI 门面"
+        },
+        {
+          "node": "ai-pipe",
+          "edge": "ai-e4",
+          "label": "图谱流水线"
+        },
+        {
+          "node": "ai-llm",
+          "edge": "ai-e4",
+          "label": "调用大模型"
+        },
+        {
+          "node": "ai-ep2",
+          "edge": "ai-e1",
+          "label": "SSE 逐节点返回"
+        }
+      ]
+    },
+    "graph": {
+      "title": "L2 · 图谱节点状态更新子链路",
+      "sub": "归属校验 → 幂等快照 → 单事务并行写入",
+      "parent": "root",
+      "viewBox": "0 0 900 600",
+      "lanes": [],
+      "nodes": [
+        {
+          "id": "g-ep",
+          "shape": "pill",
+          "verb": "PUT",
+          "x": 40,
+          "y": 110,
+          "w": 230,
+          "h": 48,
+          "title": "/nodes/{id}/status",
+          "sub": "Header: Idempotency-Key",
+          "tone": "route",
+          "code": [
+            "graph_status"
+          ],
+          "loc": "routers/graph.py:150",
+          "recv": "{status:'learned'} + Idempotency-Key",
+          "act": "Pydantic NodeStatus 枚举校验。",
+          "next": "get_owned_plan",
+          "term": "枚举校验：非 unlearned/learned/skipped 直接 422。",
+          "diffs": [
+            "status=NodeStatus.learned"
+          ]
+        },
+        {
+          "id": "g-own",
+          "shape": "card",
+          "x": 340,
+          "y": 100,
+          "w": 220,
+          "h": 66,
+          "title": "get_owned_plan",
+          "sub": "404 不存在 / 403 越权",
+          "tone": "route",
+          "code": [
+            "graph_status"
+          ],
+          "loc": "services/graph_nodes.py:17",
+          "recv": "plan_id, current_user_id",
+          "act": "SELECT user_id FROM plans WHERE id=?",
+          "next": "幂等键查询",
+          "term": "共享归属校验：graph/plans/notes 共用。",
+          "diffs": [
+            "R plans"
+          ]
+        },
+        {
+          "id": "g-tx",
+          "shape": "fork",
+          "x": 240,
+          "y": 340,
+          "w": 420,
+          "h": 68,
+          "title": "transaction(db) 原子写入",
+          "tone": "svc",
+          "chips": [
+            [
+              "nodes",
+              "status=learned"
+            ],
+            [
+              "plans",
+              "progress+1"
+            ],
+            [
+              "history",
+              "+1 条记录"
+            ],
+            [
+              "profile",
+              "+已掌握"
+            ]
+          ],
+          "code": [
+            "graph_status"
+          ],
+          "loc": "routers/graph.py:177",
+          "recv": "校验通过的节点与状态",
+          "act": "同一事务更新节点、重算进度、记学习历史、同步已掌握知识并保存幂等快照。",
+          "next": "COMMIT → 返回最新进度 JSON",
+          "term": "原子性：任何一步失败整体回滚。",
+          "diffs": [
+            "W nodes, plans, learning_sessions, user_profiles, idempotency_keys"
+          ]
+        },
+        {
+          "id": "g-idem",
+          "shape": "diamond",
+          "x": 640,
+          "y": 96,
+          "w": 180,
+          "h": 96,
+          "title": "幂等键\n已存在 ?",
+          "tone": "decide",
+          "code": [
+            "graph_status"
+          ],
+          "loc": "routers/graph.py:160",
+          "recv": "Idempotency-Key",
+          "act": "命中则直接返回首次响应快照。",
+          "next": "未命中 → 进入事务",
+          "term": "幂等：网络重试不会重复记历史。",
+          "diffs": [
+            "R idempotency_keys"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "id": "g-e1",
+          "d": "M 270 134 H 338",
+          "contract": [
+            "update_node_status → get_owned_plan"
+          ]
+        },
+        {
+          "id": "g-e2",
+          "d": "M 560 134 H 638",
+          "contract": [
+            "归属通过 → get_idempotent_response"
+          ]
+        },
+        {
+          "id": "g-e3",
+          "d": "M 730 192 V 310 H 450 V 332",
+          "label": "未命中",
+          "lx": 610,
+          "ly": 304,
+          "contract": [
+            "进入 transaction(db)"
+          ]
+        }
+      ],
+      "flow": [
+        {
+          "node": "g-ep",
+          "edge": "g-e1",
+          "label": "提交状态"
+        },
+        {
+          "node": "g-own",
+          "edge": "g-e2",
+          "label": "归属校验"
+        },
+        {
+          "node": "g-idem",
+          "edge": "g-e3",
+          "label": "幂等检查"
+        },
+        {
+          "node": "g-tx",
+          "edge": "g-e3",
+          "label": "事务并行写入"
+        },
+        {
+          "node": "g-ep",
+          "edge": "g-e1",
+          "label": "返回进度 JSON"
+        }
+      ]
+    }
+  }
+}

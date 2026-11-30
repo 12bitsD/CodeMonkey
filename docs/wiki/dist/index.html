@@ -1,0 +1,1370 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ConceptTree 后端架构 · 逐层下钻拆解</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f7f5;
+        --panel: #ffffff;
+        --soft: #fafaf8;
+        --ink: #1b1e24;
+        --muted: #6b7280;
+        --line: #e5e4df;
+        --accent: #0d9488;
+        --accent-soft: #e6f5f3;
+        --c-route: #4f46e5;
+        --c-svc: #0d9488;
+        --c-decide: #d97706;
+        --c-db: #0284c7;
+        --c-ext: #7c3aed;
+        --c-sse: #e11d48;
+        --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+        --ease-io: cubic-bezier(0.77, 0, 0.175, 1);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #121417;
+          --panel: #1a1d22;
+          --soft: #16191e;
+          --ink: #e7e9ee;
+          --muted: #939ba8;
+          --line: #2b3038;
+          --accent: #2dd4bf;
+          --accent-soft: #102f2c;
+          --c-route: #818cf8;
+          --c-svc: #2dd4bf;
+          --c-decide: #fbbf24;
+          --c-db: #38bdf8;
+          --c-ext: #a78bfa;
+          --c-sse: #fb7185;
+        }
+      }
+      * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font: 13.5px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+      }
+      code, .mono {
+        font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+        font-size: 0.88em;
+      }
+      .wrap { max-width: 1320px; margin: 0 auto; padding: 22px 22px 48px; }
+
+      /* Header */
+      .top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      h1 { margin: 0 0 3px; font-size: 21px; letter-spacing: -0.02em; }
+      .top p { margin: 0; color: var(--muted); font-size: 12.8px; }
+
+      /* Breadcrumb */
+      .crumbs {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 12px;
+        font-size: 12.5px;
+      }
+      .crumb {
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--muted);
+        border-radius: 7px;
+        padding: 4px 10px;
+        cursor: pointer;
+        font: inherit;
+        font-size: 12.5px;
+        transition: transform 140ms var(--ease-out), border-color 140ms ease, color 140ms ease;
+      }
+      .crumb:active { transform: scale(0.97); }
+      .crumb[aria-current="page"] {
+        color: var(--ink);
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        font-weight: 600;
+        cursor: default;
+      }
+      .crumb-sep { color: var(--muted); opacity: 0.6; }
+      .wiki-badge {
+        display: inline-block;
+        vertical-align: middle;
+        margin-left: 6px;
+        padding: 2px 8px;
+        border-radius: 99px;
+        border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0;
+      }
+      .nav-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .search-box { position: relative; margin-bottom: 12px; }
+      #module-search {
+        width: 250px;
+        padding: 6px 11px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--panel);
+        color: var(--ink);
+        font: inherit;
+        font-size: 12.5px;
+      }
+      #module-search:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+      .search-results {
+        position: absolute;
+        right: 0;
+        top: calc(100% + 6px);
+        width: 340px;
+        max-height: 320px;
+        overflow-y: auto;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+        z-index: 30;
+        padding: 5px;
+      }
+      .sr-item {
+        display: block;
+        width: 100%;
+        text-align: left;
+        border: 0;
+        background: transparent;
+        color: var(--ink);
+        font: inherit;
+        font-size: 12.5px;
+        padding: 8px 10px;
+        border-radius: 7px;
+        cursor: pointer;
+      }
+      .sr-item:hover, .sr-item:focus-visible { background: var(--accent-soft); outline: none; }
+      .sr-item .sr-lv { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
+      .kbd-hint { margin-left: auto; font-size: 11.5px; color: var(--muted); }
+      kbd {
+        font: 11px "SF Mono", Menlo, monospace;
+        border: 1px solid var(--line);
+        border-bottom-width: 2px;
+        border-radius: 4px;
+        padding: 0 5px;
+        background: var(--panel);
+      }
+
+      /* Workspace */
+      .workspace {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 368px;
+        gap: 16px;
+        align-items: start;
+      }
+      @media (max-width: 1080px) { .workspace { grid-template-columns: 1fr; } }
+
+      .canvas-card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        overflow: hidden;
+      }
+      .canvas-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 11px 16px;
+        border-bottom: 1px solid var(--line);
+        background: var(--soft);
+      }
+      .flow-stepper {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 10px 14px;
+        overflow-x: auto;
+        border-bottom: 1px solid var(--line);
+        background: var(--panel);
+        scrollbar-width: none;
+      }
+      .flow-stepper::-webkit-scrollbar { display: none; }
+      .f-step {
+        flex: 1 0 auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border: 1px solid var(--line);
+        background: var(--soft);
+        color: var(--muted);
+        border-radius: 8px;
+        padding: 5px 10px 5px 6px;
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: transform 160ms var(--ease-out), border-color 160ms ease,
+          background-color 160ms ease, color 160ms ease;
+      }
+      .f-step:active { transform: scale(0.97); }
+      .f-step .f-num {
+        display: inline-grid;
+        place-items: center;
+        width: 19px;
+        height: 19px;
+        border-radius: 50%;
+        background: var(--line);
+        color: var(--ink);
+        font-size: 10.5px;
+        font-weight: 700;
+        font-family: "SF Mono", Menlo, monospace;
+      }
+      .f-step.done .f-num { background: color-mix(in srgb, var(--accent) 35%, var(--line)); }
+      .f-step[aria-current="step"] {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        color: var(--ink);
+        font-weight: 650;
+      }
+      .f-step[aria-current="step"] .f-num { background: var(--accent); color: #fff; }
+      .f-sep { color: var(--line); font-size: 12px; flex: 0 0 auto; }
+
+      .drill-hit { cursor: pointer; }
+      .drill-hit rect {
+        fill: var(--accent-soft);
+        stroke: var(--accent);
+        stroke-width: 1;
+        transition: transform 140ms var(--ease-out);
+      }
+      .drill-hit:hover rect { stroke-width: 1.8; }
+      .drill-hit text { fill: var(--accent) !important; font-size: 10px !important; font-weight: 700 !important; }
+
+      .mini-code-wrap { margin-top: 12px; }
+      .mini-code-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 11px;
+        color: var(--muted);
+        margin-bottom: 4px;
+      }
+      .link-btn {
+        border: 0; background: transparent; color: var(--accent);
+        font: inherit; font-size: 11.5px; cursor: pointer; padding: 0;
+      }
+      .diff-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+      .diff-chip {
+        font-family: "SF Mono", Menlo, monospace;
+        font-size: 10.8px;
+        padding: 2px 7px;
+        border-radius: 5px;
+        background: var(--soft);
+        border: 1px solid var(--line);
+      }
+      .diff-chip.w { border-color: color-mix(in srgb, var(--c-decide) 45%, var(--line)); color: var(--c-decide); }
+      .diff-chip.r { border-color: color-mix(in srgb, var(--c-db) 45%, var(--line)); color: var(--c-db); }
+      .canvas-title { font-weight: 650; font-size: 14px; }
+      .canvas-sub { font-size: 12px; color: var(--muted); margin-left: 8px; font-weight: 400; }
+      .controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+      .stage {
+        position: relative;
+        background-image: radial-gradient(var(--line) 0.8px, transparent 0.8px);
+        background-size: 18px 18px;
+        background-position: 9px 9px;
+      }
+      #svg-root { width: 100%; height: auto; display: block; transform-origin: 50% 40%; }
+
+      /* Legend */
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        padding: 10px 16px;
+        border-top: 1px solid var(--line);
+        background: var(--soft);
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+      .lg { display: inline-flex; align-items: center; gap: 6px; }
+      .lg-shape { display: inline-block; width: 14px; height: 10px; border: 1.6px solid currentColor; }
+      .lg-pill { border-radius: 99px; color: var(--c-route); }
+      .lg-mod { border-radius: 3px; color: var(--c-svc); }
+      .lg-dia { width: 10px; height: 10px; transform: rotate(45deg); color: var(--c-decide); }
+      .lg-db { border-radius: 50% / 25%; color: var(--c-db); }
+      .lg-hex { clip-path: polygon(20% 0, 80% 0, 100% 50%, 80% 100%, 20% 100%, 0 50%); background: var(--c-ext); border: 0; }
+      .lg-sse { border-style: dashed; color: var(--c-sse); }
+
+      /* SVG semantics */
+      #svg-root text {
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+        fill: var(--ink);
+        user-select: none;
+      }
+      #svg-root .mono { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+      #svg-root .lane { fill: var(--soft); stroke: var(--line); stroke-dasharray: 4 4; }
+      #svg-root .lane-tag { fill: var(--panel); stroke: var(--line); }
+      #svg-root .lane-t { font-size: 11.5px; font-weight: 650; fill: var(--muted); letter-spacing: 0.04em; }
+      #svg-root .shape { fill: var(--panel); stroke-width: 1.5; transition: filter 160ms ease; }
+      #svg-root .n-title { font-size: 12.5px; font-weight: 650; }
+      #svg-root .n-sub { font-size: 11px; fill: var(--muted); }
+      #svg-root .n-tiny { font-size: 10px; fill: var(--muted); }
+      #svg-root .node { cursor: pointer; outline: none; }
+      @media (hover: hover) and (pointer: fine) {
+        #svg-root .node:hover .shape { filter: brightness(0.985); stroke-width: 2.2; }
+      }
+      #svg-root .node:focus-visible .shape { stroke: var(--accent); stroke-width: 2.6; }
+      #svg-root .node.selected .shape { stroke: var(--accent); stroke-width: 2.6; fill: var(--accent-soft); }
+      #svg-root .node.dimmed { opacity: 0.38; }
+      #svg-root .chevron { font-size: 14px; font-weight: 700; fill: var(--accent); }
+      #svg-root .step-dot { fill: var(--accent); }
+      #svg-root .step-num { fill: #fff; font-size: 10.5px; font-weight: 700; }
+      #svg-root .edge { fill: none; stroke: #a3acb9; stroke-width: 1.5; transition: opacity 160ms ease; }
+      #svg-root .edge-hit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; }
+      #svg-root .edge-g { cursor: pointer; outline: none; }
+      #svg-root .edge-g:hover .edge, #svg-root .edge-g:focus-visible .edge { stroke: var(--accent); stroke-width: 2.4; }
+      #svg-root .edge-g.selected .edge, #svg-root .edge-g.active .edge { stroke: var(--accent); stroke-width: 2.4; }
+      #svg-root .edge-g.dimmed { opacity: 0.2; }
+      #svg-root .e-lbl-bg { fill: var(--panel); stroke: var(--line); }
+      #svg-root .e-lbl { font-size: 10px; fill: var(--muted); }
+      #svg-root .edge-g.selected .e-lbl, #svg-root .edge-g.active .e-lbl { fill: var(--accent); font-weight: 650; }
+      #svg-root .flow-dash {
+        stroke-dasharray: 5 5;
+        animation: march 0.9s linear infinite;
+      }
+      @keyframes march { to { stroke-dashoffset: -10; } }
+      #svg-root .packet { fill: var(--accent); stroke: var(--panel); stroke-width: 1.5; }
+
+      /* Right inspector */
+      .side {
+        position: sticky;
+        top: 14px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        overflow: hidden;
+      }
+      .side-tabs {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        border-bottom: 1px solid var(--line);
+        background: var(--soft);
+      }
+      .side-tab {
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        font: inherit;
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 10px 6px;
+        cursor: pointer;
+        position: relative;
+        transition: color 140ms ease;
+      }
+      .side-tab[aria-selected="true"] { color: var(--ink); }
+      .side-tab[aria-selected="true"]::after {
+        content: "";
+        position: absolute;
+        inset: auto 14px 0;
+        border-bottom: 2px solid var(--accent);
+      }
+      .side-body { padding: 16px; max-height: 720px; overflow-y: auto; }
+      .kind-chip {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 650;
+        padding: 1px 8px;
+        border-radius: 99px;
+        margin-bottom: 8px;
+        border: 1px solid currentColor;
+      }
+      .side h2 { margin: 0 0 4px; font-size: 16px; line-height: 1.4; }
+      .side-path { font-size: 11.5px; color: var(--accent); word-break: break-all; margin-bottom: 12px; }
+      .kv { display: grid; gap: 10px; margin-bottom: 14px; }
+      .kv dt { font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: 0.04em; }
+      .kv dd { margin: 2px 0 0; font-size: 12.8px; }
+      .note {
+        font-size: 12px;
+        color: var(--muted);
+        border-left: 2px solid var(--accent);
+        padding: 4px 0 4px 10px;
+        margin: 12px 0;
+      }
+      .diff-list {
+        background: var(--soft);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-size: 12px;
+        display: grid;
+        gap: 5px;
+      }
+      .diff-list .w { color: var(--c-decide); font-weight: 600; }
+      .diff-list .r { color: var(--c-db); font-weight: 600; }
+      .drill-cta {
+        width: 100%;
+        margin-top: 12px;
+        padding: 9px 12px;
+        border-radius: 8px;
+        border: 1px solid var(--accent);
+        background: var(--accent-soft);
+        color: var(--ink);
+        font: inherit;
+        font-size: 12.8px;
+        font-weight: 650;
+        cursor: pointer;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        transition: transform 140ms var(--ease-out);
+      }
+      .drill-cta:active { transform: scale(0.98); }
+
+      /* Code viewer (L4) */
+      .code-head {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        margin-bottom: 10px;
+      }
+      .code-pill {
+        border: 1px solid var(--line);
+        background: var(--soft);
+        color: var(--muted);
+        border-radius: 6px;
+        padding: 3px 8px;
+        font-size: 11px;
+        cursor: pointer;
+        font-family: "SF Mono", Menlo, monospace;
+      }
+      .code-pill.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 650; }
+      .code-file {
+        font-size: 11.5px;
+        color: var(--muted);
+        margin-bottom: 8px;
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      pre.code-view {
+        margin: 0;
+        background: #10141b;
+        color: #d5deeb;
+        border-radius: 10px;
+        padding: 10px 0;
+        overflow-x: auto;
+        font: 11.3px/1.65 "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+      }
+      .cl { display: block; padding: 0 12px; white-space: pre; }
+      .cl .ln {
+        display: inline-block;
+        width: 34px;
+        color: #566378;
+        user-select: none;
+        text-align: right;
+        margin-right: 12px;
+      }
+      .cl.hl { background: rgba(45, 212, 191, 0.14); box-shadow: inset 2px 0 0 #2dd4bf; }
+      .cl.hl .ln { color: #2dd4bf; }
+      .tok-k { color: #c792ea; }
+      .tok-s { color: #a5d6a7; }
+      .tok-c { color: #69778c; font-style: italic; }
+      .tok-n { color: #f78c6c; }
+
+      .side-panel[hidden] { display: none !important; }
+      .action-btn {
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--ink);
+        border-radius: 7px;
+        padding: 4px 11px;
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+        transition: transform 130ms var(--ease-out), border-color 130ms ease;
+      }
+      .action-btn:active { transform: scale(0.96); }
+      .action-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+
+      .code-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .seg-toggle {
+        display: inline-flex;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        padding: 2px;
+        background: var(--soft);
+      }
+      .seg-btn {
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        font: inherit;
+        font-size: 11.5px;
+        padding: 3px 9px;
+        border-radius: 5px;
+        cursor: pointer;
+      }
+      .seg-btn[aria-pressed="true"] { background: var(--panel); color: var(--ink); font-weight: 650; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+      .code-actions { display: flex; gap: 6px; margin: 10px 0; }
+      .ann-summary {
+        font-size: 12px;
+        color: var(--ink);
+        background: var(--accent-soft);
+        border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+        border-radius: 8px;
+        padding: 8px 10px;
+        margin-bottom: 8px;
+      }
+      .cl.ann {
+        white-space: pre-wrap;
+        word-break: break-word;
+        color: #7dd3a8;
+        background: rgba(125, 211, 168, 0.06);
+        padding: 2px 12px 4px 58px;
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #svg-root .flow-dash { animation: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="top">
+        <div>
+          <h1>ConceptTree 后端架构拆解 <span class="wiki-badge" id="wiki-badge" title="Human-in-Code Wiki：由 AST 符号锚点与 SHA-256 绑定当前源码，CI 自动校验新鲜度"></span></h1>
+          <p>从全局分层逐层点击进入子系统、运行流程与真实代码；点击连线查看模块间传递的数据契约。</p>
+        </div>
+        <div class="controls">
+          <button type="button" class="action-btn primary" id="btn-play-all">▶ 演示主链路：深学作答</button>
+          <button type="button" class="action-btn" id="btn-dl-md">下载拆解文档 .md</button>
+          <button type="button" class="action-btn" id="btn-dl-html">下载离线网页 .html</button>
+        </div>
+      </div>
+
+      <div class="nav-row">
+        <nav class="crumbs" id="crumbs" aria-label="层级导航"></nav>
+        <div class="search-box">
+          <input type="search" id="module-search" placeholder="跨层搜索模块 / 文件名 / 概念…" aria-label="跨层搜索模块" autocomplete="off" />
+          <div class="search-results" id="search-results" hidden></div>
+        </div>
+      </div>
+
+      <div class="workspace">
+        <div class="canvas-card">
+          <div class="canvas-bar">
+            <div>
+              <span class="canvas-title" id="level-title"></span>
+              <span class="canvas-sub" id="level-sub"></span>
+            </div>
+            <div class="controls" id="step-controls">
+              <button type="button" class="action-btn" id="st-prev">上一步</button>
+              <button type="button" class="action-btn primary" id="st-play">单步播放</button>
+              <button type="button" class="action-btn" id="st-next">下一步</button>
+              <span class="mono" id="st-count" style="font-size:11.5px;color:var(--muted)">1 / 6</span>
+            </div>
+          </div>
+          <div class="flow-stepper" id="flow-stepper" aria-label="当前层级流程步骤"></div>
+          <div class="stage">
+            <svg id="svg-root" viewBox="0 0 900 600" role="img" aria-label="后端架构图"></svg>
+          </div>
+          <div class="legend">
+            <span class="lg"><i class="lg-shape lg-pill"></i>HTTP 接口</span>
+            <span class="lg"><i class="lg-shape lg-mod"></i>服务 / 模块（带 › 可下钻）</span>
+            <span class="lg"><i class="lg-shape lg-dia"></i>分支 / 状态机</span>
+            <span class="lg"><i class="lg-shape lg-db"></i>数据库表（R/W）</span>
+            <span class="lg"><i class="lg-shape lg-hex"></i>外部服务</span>
+            <span class="lg"><i class="lg-shape lg-sse"></i>SSE 帧流 / 队列</span>
+          </div>
+        </div>
+
+        <aside class="side">
+          <div class="side-tabs" role="tablist" aria-label="详情面板">
+            <button type="button" class="side-tab" id="tab-info" role="tab" aria-selected="true" aria-controls="panel-info" tabindex="0">职责与契约</button>
+            <button type="button" class="side-tab" id="tab-code" role="tab" aria-selected="false" aria-controls="panel-code" tabindex="-1">代码 L4</button>
+            <button type="button" class="side-tab" id="tab-state" role="tab" aria-selected="false" aria-controls="panel-state" tabindex="-1">数据变化</button>
+          </div>
+          <div class="side-body">
+            <div class="side-panel" id="panel-info" role="tabpanel" aria-labelledby="tab-info"></div>
+            <div class="side-panel" id="panel-code" role="tabpanel" aria-labelledby="tab-code" hidden></div>
+            <div class="side-panel" id="panel-state" role="tabpanel" aria-labelledby="tab-state" hidden></div>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <script>window.WIKI_DATA = {"protocol_version": 1, "generated_at": "2026-11-30", "snippets": {"router_message": {"path": "ConceptTree/backend/routers/deep_learn.py", "start": 290, "end": 321, "def_start": 291, "hl": [296, 298, 299, 300, 304, 307, 308], "code": " 290  @router.post(\"/sessions/{session_id}/message\")\n 291  async def send_message(\n 292      session_id: str,\n 293      req: MessageRequest,\n 294      http_request: Request,\n 295      background_tasks: BackgroundTasks,\n 296      user_id: str = Depends(get_current_user_id),\n 297  ):\n 298      session = _load_owned_session(session_id, user_id)\n 299      node_meta = await _load_localized_meta(session, req.language)\n 300      stream = get_deep_learn_service().stream_message(\n 301          session,\n 302          node_meta,\n 303          req.content,\n 304          background_tasks=background_tasks,\n 305          language=req.language,\n 306      )\n 307      return StreamingResponse(\n 308          _traced_sse_stream(\n 309              session=session,\n 310              user_id=user_id,\n 311              http_request=http_request,\n 312              event_name=\"message\",\n 313              attributes={\n 314                  \"language\": req.language,\n 315                  \"contentLength\": len(req.content),\n 316              },\n 317              stream=stream,\n 318          ),\n 319          media_type=SSE_MEDIA_TYPE,\n 320          headers=SSE_HEADERS,\n 321      )"}, "owned_session": {"path": "ConceptTree/backend/routers/deep_learn.py", "start": 128, "end": 144, "def_start": 128, "hl": [128, 131, 132, 140, 141, 144], "code": " 128  def _load_owned_session(session_id: str, user_id: str) -\u003e SessionState:\n 129      with get_db_context() as db:\n 130          _schema_guard.ensure(db)\n 131          session = get_session_by_id(db, session_id=session_id, user_id=user_id)\n 132      if not session:\n 133          raise HTTPException(\n 134              status_code=404,\n 135              detail={\"code\": NOT_FOUND, \"message\": \"会话不存在\"},\n 136          )\n 137      return session\n 138  \n 139  \n 140  async def _load_localized_meta(session: SessionState, language: str) -\u003e dict:\n 141      with get_db_context() as db:\n 142          node_meta = fetch_node_meta(db, session.node_id)\n 143      service = get_deep_learn_service()\n 144      return await service.localize_node_meta(node_meta, language)"}, "stream_message": {"path": "ConceptTree/backend/services/deep_learn/service.py", "start": 311, "end": 345, "def_start": 311, "hl": [320, 321, 322, 326, 327, 331, 337, 344], "code": " 311      async def stream_message(\n 312          self,\n 313          session: SessionState,\n 314          node_meta: dict,\n 315          content: str,\n 316          background_tasks: Optional[BackgroundTasks] = None,\n 317          language: str = ZH_CN,\n 318      ) -\u003e AsyncGenerator[str, None]:\n 319          try:\n 320              decision = decide_on_user_message(session.state)\n 321              if decision.action == \"assess_per_question\":\n 322                  new_turns = (\n 323                      session.recent_turns\n 324                      + [{\"role\": \"user\", \"content\": content}]\n 325                  )[-RECENT_TURNS_WINDOW:]\n 326                  _persist_session(session, recent_turns=new_turns)\n 327                  async for event in self._run_assessment(\n 328                      session,\n 329                      node_meta,\n 330                      content,\n 331                      is_test=session.state == TESTING,\n 332                      background_tasks=background_tasks,\n 333                      language=language,\n 334                  ):\n 335                      yield event\n 336              else:\n 337                  yield _error_sse(\n 338                      \"INVALID_STATE\",\n 339                      f\"cannot handle message in state {session.state}\",\n 340                  )\n 341          except Exception as error:\n 342              logger.exception(\"stream_message error\")\n 343              yield _error_sse(INTERNAL_ERROR, error)\n 344          finally:\n 345              yield _sse(\"done\")"}, "persist_session": {"path": "ConceptTree/backend/services/deep_learn/service.py", "start": 70, "end": 75, "def_start": 70, "hl": [72, 73, 74], "code": "  70  def _persist_session(session: SessionState, **fields: Any) -\u003e None:\n  71      \"\"\"Write session fields atomically to DB, then mirror onto memory.\"\"\"\n  72      with get_db_context() as db:\n  73          update_session(db, session.id, **fields)\n  74      for key, value in fields.items():\n  75          setattr(session, key, value)"}, "state_machine": {"path": "ConceptTree/backend/services/deep_learn/state_machine.py", "start": 86, "end": 124, "def_start": 86, "hl": [87, 88, 89, 96, 107, 108, 112, 114], "code": "  86  def decide_on_user_message(state: DeepLearnState) -\u003e Decision:\n  87      if state == QUESTIONING:\n  88          return Decision(next_state=EVALUATING, action=\"assess_per_question\")\n  89      if state == TESTING:\n  90          return Decision(\n  91              next_state=EVALUATING_TEST, action=\"assess_per_question\"\n  92          )\n  93      logger.warning(\n  94          \"decide_on_user_message called in unexpected state: %s\", state\n  95      )\n  96      return Decision(next_state=state, action=_WAIT_USER)\n  97  \n  98  \n  99  def decide_on_assessment_done(\n 100      state: DeepLearnState,\n 101      *,\n 102      is_correct: bool,\n 103      new_wrong_count: int,\n 104      test_current_index: int = 0,\n 105      test_total: int = DEFAULT_TEST_TOTAL,\n 106  ) -\u003e Decision:\n 107      if state == EVALUATING:\n 108          if not is_correct and new_wrong_count \u003e= PROBE_STUCK_WRONG_COUNT:\n 109              return Decision(\n 110                  next_state=TEACHING,\n 111                  action=\"teach\",\n 112                  teach_mode=\"probe_stuck\",\n 113              )\n 114          return Decision(next_state=AWAITING_COMMAND, action=\"show_commands\")\n 115  \n 116      if state == EVALUATING_TEST:\n 117          if test_current_index \u003c test_total - 1:\n 118              return Decision(next_state=TESTING, action=\"emit_next_test_q\")\n 119          return Decision(next_state=TESTING, action=\"final_judge\")\n 120  \n 121      logger.warning(\n 122          \"decide_on_assessment_done called in unexpected state: %s\", state\n 123      )\n 124      return Decision(next_state=state, action=_WAIT_USER)"}, "assessment_run": {"path": "ConceptTree/backend/services/deep_learn/assessment_flow.py", "start": 152, "end": 201, "def_start": 152, "hl": [156, 159, 169, 182, 188, 198, 199], "code": " 152      async def run(\n 153          self, ctx: _LessonContext, user_answer: str, *, is_test: bool\n 154      ) -\u003e AsyncGenerator[str, None]:\n 155          session = ctx.session\n 156          yield self._enter_state(\n 157              session, EVALUATING_TEST if is_test else EVALUATING\n 158          )\n 159          current_concept = ctx.current_concept()\n 160          q_idx = session.test_current_index\n 161          has_test_question = is_test and q_idx \u003c len(session.test_questions)\n 162          question = (\n 163              session.test_questions[q_idx]\n 164              if has_test_question\n 165              else current_concept\n 166          )\n 167  \n 168          try:\n 169              result = await self._service.assessment_per_q.run(\n 170                  concept=current_concept,\n 171                  question=question,\n 172                  user_answer=user_answer,\n 173                  prev_wrong_count=session.wrong_count_current,\n 174                  weak_points=session.weak_points,\n 175                  language=ctx.language,\n 176              )\n 177          except _AGENT_ERRORS as error:\n 178              logger.error(\"AssessmentPerQuestionAgent raised: %s\", error)\n 179              yield _error_sse(AI_ERROR, error)\n 180              return\n 181  \n 182          yield _sse(\n 183              \"assessment\",\n 184              is_correct=result.is_correct,\n 185              explanation=result.explanation,\n 186              feedback=result.feedback,\n 187          )\n 188          update = _AssessmentUpdate.from_result(session, result)\n 189          if is_test:\n 190              step = self._test_flow.advance_test(\n 191                  ctx,\n 192                  result=result,\n 193                  question=question,\n 194                  user_answer=user_answer,\n 195                  update=update,\n 196              )\n 197          else:\n 198              session.wrong_count_current = result.wrong_count\n 199              step = self._advance_concept_step(ctx, result=result, update=update)\n 200          async for event in step:\n 201              yield event"}, "assessment_branch": {"path": "ConceptTree/backend/services/deep_learn/assessment_flow.py", "start": 105, "end": 150, "def_start": 105, "hl": [112, 119, 124, 125, 127, 131, 138, 139, 140, 149], "code": " 105      async def _advance_concept_step(\n 106          self,\n 107          ctx: _LessonContext,\n 108          *,\n 109          result: AssessmentPerQuestionOutput,\n 110          update: _AssessmentUpdate,\n 111      ) -\u003e AsyncGenerator[str, None]:\n 112          if result.is_correct:\n 113              async for event in self._handle_correct_concept(ctx, update):\n 114                  yield event\n 115              return\n 116  \n 117          session = ctx.session\n 118          idx = session.current_concept_index\n 119          decision = decide_on_assessment_done(\n 120              EVALUATING,\n 121              is_correct=False,\n 122              new_wrong_count=result.wrong_count,\n 123          )\n 124          if decision.teach_mode == \"probe_stuck\":\n 125              self._fire_concept_memory(ctx, \"concept_failed_twice\")\n 126          next_state = None if decision.action == \"teach\" else AWAITING_COMMAND\n 127          _apply_concept_outcome(\n 128              session,\n 129              _ConceptOutcome(\n 130                  idx=idx,\n 131                  status=CONCEPT_FAILED,\n 132                  wrong_count=result.wrong_count,\n 133                  update=update,\n 134                  next_state=next_state,\n 135              ),\n 136              self._persist,\n 137          )\n 138          yield _sse(\"concept_update\", index=idx, status=CONCEPT_FAILED)\n 139          if decision.action == \"teach\":\n 140              async for event in self._teach(\n 141                  session,\n 142                  ctx.node_meta,\n 143                  mode=\"probe_stuck\",\n 144                  background_tasks=ctx.background_tasks,\n 145                  language=ctx.language,\n 146              ):\n 147                  yield event\n 148          else:\n 149              async for event in _emit_concept_commands():\n 150                  yield event"}, "assessment_update": {"path": "ConceptTree/backend/services/deep_learn/lesson_context.py", "start": 88, "end": 109, "def_start": 89, "hl": [99, 102, 108], "code": "  88  @dataclass(frozen=True)\n  89  class _AssessmentUpdate:\n  90      \"\"\"Merged learner-model changes produced by one assessment.\"\"\"\n  91  \n  92      weak_points: list[str]\n  93      difficulty_level: int\n  94  \n  95      @classmethod\n  96      def from_result(\n  97          cls, session: SessionState, result: AssessmentPerQuestionOutput\n  98      ) -\u003e _AssessmentUpdate:\n  99          merged_weak = list(\n 100              dict.fromkeys([*session.weak_points, *result.update_weak_points])\n 101          )\n 102          difficulty = max(\n 103              _MIN_DIFFICULTY,\n 104              min(\n 105                  _MAX_DIFFICULTY,\n 106                  session.difficulty_level + result.difficulty_delta,\n 107              ),\n 108          )\n 109          return cls(weak_points=merged_weak, difficulty_level=difficulty)"}, "update_outcome": {"path": "ConceptTree/backend/services/deep_learn/lesson_context.py", "start": 112, "end": 138, "def_start": 113, "hl": [126, 130, 138], "code": " 112  @dataclass(frozen=True)\n 113  class _ConceptOutcome:\n 114      \"\"\"Complete state transition for the active concept after assessment.\"\"\"\n 115  \n 116      idx: int\n 117      status: str\n 118      wrong_count: int\n 119      update: _AssessmentUpdate\n 120      next_state: Optional[DeepLearnState] = None\n 121  \n 122  \n 123  def _apply_concept_outcome(\n 124      session: SessionState, outcome: _ConceptOutcome, persist: PersistFn\n 125  ) -\u003e None:\n 126      concepts_status = {\n 127          **session.concepts_status,\n 128          str(outcome.idx): outcome.status,\n 129      }\n 130      fields: dict[str, Any] = {\n 131          \"wrong_count_current\": outcome.wrong_count,\n 132          \"concepts_status\": concepts_status,\n 133          \"weak_points\": outcome.update.weak_points,\n 134          \"difficulty_level\": outcome.update.difficulty_level,\n 135      }\n 136      if outcome.next_state:\n 137          fields[\"state\"] = outcome.next_state\n 138      persist(session, **fields)"}, "agent_judge": {"path": "ConceptTree/backend/services/deep_learn/agents/assessment_per_question.py", "start": 105, "end": 159, "def_start": 105, "hl": [116, 119, 125, 138, 144, 145, 153], "code": " 105      async def run(\n 106          self,\n 107          *,\n 108          concept: str,\n 109          question: str,\n 110          user_answer: str,\n 111          prev_wrong_count: int,\n 112          weak_points: list[str],\n 113          language: str = ZH_CN,\n 114      ) -\u003e AssessmentPerQuestionOutput:\n 115          is_chinese = language == ZH_CN\n 116          if _looks_too_thin(user_answer) or _looks_like_question_copy(\n 117              question, user_answer\n 118          ):\n 119              return _heuristic_rejection(\n 120                  is_chinese=is_chinese,\n 121                  is_copy=not _looks_too_thin(user_answer),\n 122                  prev_wrong_count=prev_wrong_count,\n 123              )\n 124  \n 125          system_prompt = apply_response_language(\n 126              self._get_system_prompt(),\n 127              language,\n 128              json_mode=True,\n 129          )\n 130          user_prompt = (\n 131              f\"[概念] {concept}\\n\"\n 132              f\"[题目] {question}\\n\"\n 133              f\"[用户回答] {user_answer}\\n\"\n 134              f\"[当前累计错误次数] {prev_wrong_count}\\n\"\n 135              f\"[已记录弱点] {weak_points}\"\n 136          )\n 137          try:\n 138              raw = await get_llm_client().chat_json(\n 139                  system_prompt=system_prompt,\n 140                  user_prompt=user_prompt,\n 141                  temperature=0.3,\n 142                  max_tokens=800,\n 143              )\n 144              output = AssessmentPerQuestionOutput(**raw)\n 145              return output.normalize(prev_wrong_count=prev_wrong_count)\n 146          except (LLMServiceError, ValueError, TypeError) as e:\n 147              logger.error(\"AssessmentPerQuestionAgent failed: %s\", e)\n 148              explanation = (\n 149                  \"评估暂不可用\"\n 150                  if is_chinese\n 151                  else \"Assessment is temporarily unavailable.\"\n 152              )\n 153              return AssessmentPerQuestionOutput(\n 154                  is_correct=False,\n 155                  quality_score=0.0,\n 156                  explanation=explanation,\n 157                  feedback=\"\",\n 158                  wrong_count=prev_wrong_count + 1,\n 159              )"}, "llm_chat_json": {"path": "ConceptTree/backend/services/llm/client.py", "start": 429, "end": 457, "def_start": 429, "hl": [444, 447, 453, 454], "code": " 429      async def chat_json(\n 430          self,\n 431          *,\n 432          system_prompt: str,\n 433          user_prompt: str,\n 434          temperature: Optional[float] = None,\n 435          max_tokens: int = _DEFAULT_CHAT_MAX_TOKENS,\n 436          model: Optional[str] = None,\n 437          max_retries: Optional[int] = None,\n 438      ) -\u003e Dict[str, Any]:\n 439          \"\"\"Send a JSON-mode chat request and parse the JSON object response.\"\"\"\n 440          messages = [\n 441              LLMMessage(role=\"system\", content=system_prompt),\n 442              LLMMessage(role=\"user\", content=user_prompt),\n 443          ]\n 444          response = await self.chat(\n 445              messages=messages,\n 446              temperature=temperature,\n 447              response_format=_JSON_OBJECT_FORMAT,\n 448              max_tokens=max_tokens,\n 449              model=model,\n 450              max_retries=max_retries,\n 451          )\n 452          try:\n 453              return json.loads(response.content, strict=False)\n 454          except json.JSONDecodeError as error:\n 455              raise LLMServiceError(\n 456                  f\"Failed to parse JSON response: {error}\"\n 457              ) from error"}, "teaching_run": {"path": "ConceptTree/backend/services/deep_learn/teaching_flow.py", "start": 100, "end": 145, "def_start": 100, "hl": [104, 108, 112, 118, 122, 125, 128, 138], "code": " 100      async def run(\n 101          self, ctx: _LessonContext, mode: TeachingMode\n 102      ) -\u003e AsyncGenerator[str, None]:\n 103          session = ctx.session\n 104          yield self._enter_state(session, TEACHING)\n 105          idx = session.current_concept_index\n 106          current_concept = ctx.current_concept()\n 107  \n 108          yield _sse(\"assistant_start\")\n 109          streamed_content = \"\"\n 110          try:\n 111              output = None\n 112              async for item in self._service.teaching_agent.stream_run(\n 113                  node_name=ctx.node_meta[\"node_name\"],\n 114                  node_why=ctx.node_meta[\"node_why\"],\n 115                  current_concept=current_concept,\n 116                  concept_index=idx,\n 117                  total_concepts=len(ctx.display_concepts()),\n 118                  difficulty_level=session.difficulty_level,\n 119                  weak_points=session.weak_points,\n 120                  recent_turns=session.recent_turns[-RECENT_TURNS_WINDOW:],\n 121                  mode=mode,\n 122                  memory_context=self._build_memory(session),\n 123                  language=ctx.language,\n 124              ):\n 125                  if item.get(\"type\") == \"content\":\n 126                      text = item.get(\"text\", \"\")\n 127                      streamed_content += text\n 128                      yield _sse(\"chunk\", text=text)\n 129                  elif item.get(\"type\") == \"done\":\n 130                      output = item.get(\"output\")\n 131              if output is None:\n 132                  raise ValueError(\"teaching stream ended without output\")\n 133          except _TEACHING_ERRORS as error:\n 134              logger.error(\"TeachingAgent.run raised: %s\", error)\n 135              yield _error_sse(AI_ERROR, error)\n 136              return\n 137  \n 138          async for event in self._emit_post_teaching(\n 139              ctx,\n 140              idx=idx,\n 141              current_concept=current_concept,\n 142              output=output,\n 143              streamed_content=streamed_content,\n 144          ):\n 145              yield event"}, "memory_fire": {"path": "ConceptTree/backend/services/deep_learn/memory/update_service.py", "start": 64, "end": 75, "def_start": 64, "hl": [68, 72, 73], "code": "  64  def _mark_concept_event(db: DbSession, event: MemoryEvent) -\u003e None:\n  65      concept = event.payload.get(\"concept\", \"\")\n  66      if not concept:\n  67          return\n  68      if event.event_type == \"concept_passed\":\n  69          repo.add_mastered_concept(\n  70              db, user_id=event.user_id, concept=concept, node_id=event.node_id\n  71          )\n  72      elif event.event_type == \"concept_failed_twice\":\n  73          repo.upsert_weak_concept(\n  74              db, user_id=event.user_id, concept=concept, node_id=event.node_id\n  75          )"}, "db_session": {"path": "ConceptTree/backend/database.py", "start": 229, "end": 243, "def_start": 229, "hl": [230, 234, 239], "code": " 229  def get_db() -\u003e Generator[DbSession, None, None]:\n 230      session = DbSession(_acquire_connection(), _release_connection)\n 231      try:\n 232          yield session\n 233      finally:\n 234          session.close()\n 235  \n 236  \n 237  @contextmanager\n 238  def get_db_context() -\u003e Generator[DbSession, None, None]:\n 239      session = DbSession(_acquire_connection(), _release_connection)\n 240      try:\n 241          yield session\n 242      finally:\n 243          session.close()"}, "main_app": {"path": "ConceptTree/backend/main.py", "start": 90, "end": 119, "def_start": 90, "hl": [94, 96, 97, 99, 119], "code": "  90  async def request_observability_and_security_headers(\n  91      request: Request, call_next\n  92  ):\n  93      request_id = request.headers.get(\"X-Request-ID\") or uuid.uuid4().hex\n  94      request.state.request_id = request_id\n  95      started = time.perf_counter()\n  96      response = await call_next(request)\n  97      duration_ms = (time.perf_counter() - started) * 1000\n  98      route = getattr(request.scope.get(\"route\"), \"path\", request.url.path)\n  99      record_request(\n 100          method=request.method,\n 101          route=route,\n 102          status_code=response.status_code,\n 103          duration_ms=duration_ms,\n 104      )\n 105      logger.info(\n 106          json.dumps(\n 107              {\n 108                  \"event\": \"http_request\",\n 109                  \"requestId\": request_id,\n 110                  \"method\": request.method,\n 111                  \"path\": request.url.path,\n 112                  \"route\": route,\n 113                  \"statusCode\": response.status_code,\n 114                  \"durationMs\": round(duration_ms, 2),\n 115              },\n 116              ensure_ascii=False,\n 117          )\n 118      )\n 119      response.headers.setdefault(\"X-Request-ID\", request_id)"}, "graph_status": {"path": "ConceptTree/backend/routers/graph.py", "start": 152, "end": 185, "def_start": 136, "hl": [152, 155, 160, 163, 168, 169, 182], "code": " 152      if cached_response:\n 153          return cached_response\n 154  \n 155      node = db.execute(\n 156          \"SELECT name FROM nodes WHERE id = ? AND plan_id = ?\",\n 157          (node_id, plan_id),\n 158      ).fetchone()\n 159      if not node:\n 160          raise _http_error(404, NODE_NOT_FOUND, \"Node not found\")\n 161  \n 162      status_value = req.status.value\n 163      with transaction(db):\n 164          db.execute(\n 165              \"UPDATE nodes SET status = ? WHERE id = ? AND plan_id = ?\",\n 166              (status_value, node_id, plan_id),\n 167          )\n 168          progress, total = _refresh_plan_progress(db, plan_id)\n 169          db.execute(\n 170              \"INSERT INTO learning_sessions \"\n 171              \"(id, user_id, plan_id, node_id, node_name, action) \"\n 172              \"VALUES (?, ?, ?, ?, ?, ?)\",\n 173              (\n 174                  str(uuid.uuid4()),\n 175                  current_user_id,\n 176                  plan_id,\n 177                  node_id,\n 178                  node[\"name\"],\n 179                  status_value,\n 180              ),\n 181          )\n 182          if status_value == \"learned\":\n 183              _record_mastered_knowledge(\n 184                  db, user_id=current_user_id, node_name=node[\"name\"]\n 185              )"}, "ai_facade": {"path": "ConceptTree/backend/services/ai_service.py", "start": 38, "end": 59, "def_start": 38, "hl": [42, 43, 46, 54], "code": "  38  class AIService:\n  39      \"\"\"AI service for learning goal parsing and graph generation\"\"\"\n  40  \n  41      def __init__(self):\n  42          self.llm_client = get_llm_client()\n  43          self.search_service = get_search_service()\n  44  \n  45      @property\n  46      def _graph(self) -\u003e GraphGenerationPipeline:\n  47          cached = self.__dict__.get(\"_graph_pipeline\")\n  48          if cached is None:\n  49              cached = GraphGenerationPipeline(self)\n  50              self._graph_pipeline = cached\n  51          return cached\n  52  \n  53      @property\n  54      def _chat(self) -\u003e ContextualChatService:\n  55          cached = self.__dict__.get(\"_chat_service\")\n  56          if cached is None:\n  57              cached = ContextualChatService(self)\n  58              self._chat_service = cached\n  59          return cached"}}, "annotations": {"router_message": {"summary": "深学作答路由：鉴权 → 读会话与节点 → 启动判题异步流 → 包装成带调用链记录的 SSE 响应。", "lines": {"296": "Depends 在进函数前先校验 JWT 并解析出 user_id；未带有效 Token 直接返回 401。", "298": "按 session_id + user_id 查 deep_learn_sessions，查不到返回 404，防止越权访问他人会话。", "299": "读取 nodes 的 name/why/what；若界面为英文则调 NodeLocalizer 翻译概念列表，中文直接用原值。", "300": "获取惰性单例 DeepLearnService，创建 stream_message 异步生成器（调用时暂未执行，迭代时才运行）。", "304": "透传 FastAPI BackgroundTasks，供测试通过后的情景/程序记忆后台聚合使用。", "307": "StreamingResponse 以 text/event-stream 持续把生成器 yield 的字符串推给浏览器。", "308": "_traced_sse_stream 包裹原始流：每帧检查客户端是否断连，结束时把耗时与状态写入 session_trace_events。"}}, "owned_session": {"summary": "会话归属校验与节点元数据加载：在 SQL 层限定 user_id，一次查询同时完成存在性与越权检查。", "lines": {"128": "接收路径里的 session_id 与 JWT 解析出的 user_id。", "131": "执行 SELECT * FROM deep_learn_sessions WHERE id=? AND user_id=?，非本人会话同样返回空。", "132": "未查到记录时抛出 404 NOT_FOUND，不暴露会话是否属于别人。", "140": "根据会话语言准备节点名称、学习原因和 what_list 概念列表。", "141": "另起一个短连接读取 nodes 表的 name, why, what 三列。", "144": "交给 NodeLocalizer：zh-CN 直接返回原文，en-US 调 LLM 翻译并做进程内缓存。"}}, "stream_message": {"summary": "深学协调者入口：先问状态机是否允许作答 → 持久化滑动窗口 → 转发给评估流 → finally 统一发 done。", "lines": {"320": "纯函数 decide_on_user_message(session.state) 只根据当前状态算出 Decision，不碰数据库。", "321": "只有 QUESTIONING（或 TESTING）状态才返回 assess_per_question；其余状态走 else 拒绝。", "322": "把用户回答追加到 recent_turns 末尾，再用 [-8:] 截断，保持最多 8 条对话窗口。", "326": "_persist_session 先执行 UPDATE deep_learn_sessions 提交，再把 new_turns 同步到内存 session 对象。", "327": "把上下文与学生回答交给 AssessmentFlow.run，逐事件向外 yield。", "331": "通过 session.state == TESTING 区分是单概念问答还是综合测试作答。", "337": "状态非法（如正在讲课中）时返回 INVALID_STATE 错误帧，且不会写入对话记录。", "344": "无论成功、业务拒绝还是异常，finally 都保证最后发送一帧 done，让前端结束 loading。"}}, "persist_session": {"summary": "统一落库顺序：数据库提交成功后，才修改内存中的 SessionState，避免库与内存状态不一致。", "lines": {"72": "通过 get_db_context 从连接池借出一个连接。", "73": "update_session 按字段白名单拼 UPDATE 并 commit；若抛错，下面的内存修改不会执行。", "74": "数据库已提交，将相同字段逐个 setattr 到当前请求的内存 session 上，供后续 Flow 直接读取。"}}, "state_machine": {"summary": "纯函数状态机：输入当前状态与判题结果，输出冻结的 Decision（下一状态、动作、讲课模式）。", "lines": {"87": "单概念讲完课等待回答时，状态为 QUESTIONING。", "88": "收到回答后进入 EVALUATING，动作设为 assess_per_question。", "89": "若当前处于综合测试 TESTING，则进入 EVALUATING_TEST，但同样走判题动作。", "96": "其他状态不允许发普通消息，返回 wait_user，由上层转为 INVALID_STATE。", "107": "判题完成后，区分单概念评估（EVALUATING）与综合测试评估。", "108": "答错且累计错误次数达到阈值 PROBE_STUCK_WRONG_COUNT(2) 时，触发自动重讲。", "112": "teach_mode 设为 probe_stuck，TeachingFlow 会据此让模型换角度针对性讲解卡点。", "114": "答对或仅错 1 次时进入 AWAITING_COMMAND，由学生选择继续、展开、重讲或跳过。"}}, "assessment_run": {"summary": "单题评估主流程：切评估态 → 调判题 Agent → 推判题反馈帧 → 计算学习者状态增量 → 进入分支推进。", "lines": {"156": "先把状态从 QUESTIONING 切到 EVALUATING（写库并推送 state_change 帧）。", "159": "取出当前正在学习的概念名称作为本题考查点。", "169": "调用 AssessmentPerQuestionAgent，传入概念、学生回答、历史连错数与已知弱点。", "182": "第一时间把判题结果（对错、讲解、反馈）作为 assessment 帧推给前端。", "188": "_AssessmentUpdate.from_result 计算合并去重后的弱点列表与钳制后的难度等级。", "198": "同步更新内存中的 wrong_count_current，供下一步分支判断使用。", "199": "进入 _advance_concept_step，处理答对推进或答错分支。"}}, "assessment_branch": {"summary": "判题后的分支执行：答对标记完成；答错更新为 failed，连错 2 次自动调 TeachingFlow 重讲，否则展示指令。", "lines": {"112": "is_correct=True 时走 _handle_correct_concept：标记 done，若全部概念完成则进入就绪评估。", "119": "答错时询问状态机：根据 result.wrong_count 决定是重讲还是给指令。", "124": "若决策为 probe_stuck（连错 2 次），触发长期记忆事件。", "125": "向 MemoryUpdateService 发送 concept_failed_twice，将该概念写入长期薄弱列表。", "127": "_apply_concept_outcome 将概念状态、连错数、弱点、难度打包成一次 UPDATE 写库。", "131": "当前概念状态设为 CONCEPT_FAILED（前端概念列表对应项变红）。", "138": "向前端推送 concept_update 帧，实时更新概念进度 UI。", "139": "decision.action == 'teach' 时，立即进入自动重讲分支。", "140": "通过协调者持有的 _teach 调用 TeachingFlow，以 probe_stuck 模式流式重讲。", "149": "未达到重讲阈值时，只推送 continue / expand / skip / reteach 四个指令按钮。"}}, "assessment_update": {"summary": "学习者状态增量计算（纯函数）：弱点保序去重合并，难度按 delta 调整后钳制在 [1, 5]。", "lines": {"99": "dict.fromkeys([*旧弱点, *新弱点]) 保留原顺序并自动去除重复弱点。", "102": "用 max(1, min(5, 当前难度 + delta)) 把难度钳制在 1 到 5 之间，防止越界。", "108": "返回冻结的 _AssessmentUpdate（仅包含弱点列表与难度两个派生值）。"}}, "update_outcome": {"summary": "把一次判题产生的概念状态、连错数、弱点、难度打包成一个 fields 字典，合并为单次 UPDATE 写库。", "lines": {"126": "浅拷贝 concepts_status 字典，只覆盖当前概念下标对应的状态。", "130": "将连错数、概念状态、弱点、难度装进同一个 fields 字典，合并为一条 UPDATE。", "138": "通过 persist（即 _persist_session）一次提交数据库并同步内存。"}}, "agent_judge": {"summary": "单题判题 Agent：先本地启发式拦截敷衍回答，再调 LLM JSON 模式判题，最后校准分数与连错计数。", "lines": {"116": "不调模型先做两道检查：回答过短（_looks_too_thin）或直接照抄题目（_looks_like_question_copy）。", "119": "命中拦截时直接返回本地生成的拒绝反馈，省去一次 LLM 调用，wrong_count 照常 +1。", "125": "加载 deep_learn_assessment_per_question.json，并追加中英文输出与保持 JSON 键名不变的指令。", "138": "调用 UnifiedLLMClient.chat_json，temperature=0.3 降低判题随机性，max_tokens=800。", "144": "用 Pydantic 把模型返回的 dict 校验为 AssessmentPerQuestionOutput。", "145": "normalize 校准：quality_score \u003c 0.65 强制判错，wrong_count = prev_wrong_count + 1，delta 限制在 -1/0/1。", "153": "模型超时或返回非法 JSON 时兜底判为未通过，wrong_count + 1，保证流程不卡死。"}}, "llm_chat_json": {"summary": "JSON 模式模型调用：强制模型返回 JSON Object，并统一把解析失败转成 LLMServiceError。", "lines": {"444": "底层调用 self.chat，进入统一的 Provider 选择、超时与重试逻辑。", "447": "传入 response_format={'type': 'json_object'}，要求兼容模型只输出合法 JSON。", "453": "json.loads(..., strict=False) 兼容模型输出中的换行符，返回 Python dict。", "454": "若模型仍输出了非 JSON 文本，包装成 LLMServiceError 交给上层 Agent 兜底。"}}, "teaching_run": {"summary": "讲课执行流：切 TEACHING → 流式调用 TeachingAgent → 边收边推 chunk → 结束后出题、落库与视觉决策。", "lines": {"104": "将状态切到 TEACHING 并推送 state_change 帧。", "108": "推送 assistant_start，前端据此新建一条空白的 AI 消息气泡。", "112": "调用 TeachingAgent.stream_run，传入当前概念、难度、弱点、最近 8 条对话与三类记忆上下文。", "118": "使用刚刚更新后的 difficulty_level（答错降难度后，重讲会自动用更浅的粒度）。", "122": "实时构建长期/情景/程序记忆摘要，让重讲针对该学生的历史薄弱点。", "125": "模型每产出一段 content 事件，立即累加到 streamed_content。", "128": "同时把该段文本编码为 SSE chunk 帧推给前端，实现逐句显示。", "138": "流结束后进入 _emit_post_teaching：检查问题、_enter_questioning 落库、视觉决策与笔记建议。"}}, "memory_fire": {"summary": "概念级长期记忆写入：答对记入已掌握列表，连错 2 次记入或累加薄弱概念次数。", "lines": {"68": "单概念通过时调用 repo.add_mastered_concept。", "72": "连错 2 次（concept_failed_twice）时调用 repo.upsert_weak_concept。", "73": "若该概念已在 weak_concepts 中则 occurrences + 1，否则追加新记录，写入 user_learning_profile。"}}, "db_session": {"summary": "两种连接获取方式：get_db 供 FastAPI Depends 按请求注入；get_db_context 供服务层 with 块独立使用。", "lines": {"230": "从 _ConnectionPoolRegistry 管理的连接池借出一个连接，包成 DbSession。", "234": "请求结束（或抛异常）时 close() 将连接归还连接池，而不是真正断开 TCP。", "239": "get_db_context 与 get_db 使用同一个池，服务层可脱离请求生命周期独立开事务。"}}, "main_app": {"summary": "全局 HTTP 中间件：为每个请求生成/透传 request_id，记录路由耗时并输出结构化访问日志。", "lines": {"94": "优先复用前端传入的 X-Request-ID，否则生成 uuid，挂在 request.state 上供路由和追踪读取。", "96": "call_next(request) 把请求交给后续中间件与命中的 APIRouter。", "97": "计算整个请求在应用内的耗时（毫秒）。", "99": "record_request 记录方法、路由模板、状态码与耗时，供管理后台系统健康页统计。", "119": "把同一个 request_id 写进响应头 X-Request-ID，前端报错时可凭它直接检索后端日志。"}}, "graph_status": {"summary": "图谱节点状态更新：幂等快照拦截 → 确认节点归属 → 单事务更新状态、进度、历史与已掌握知识。", "lines": {"152": "若 Idempotency-Key 已有缓存响应，直接返回首次快照，防止网络重试重复记历史。", "155": "确认该节点确实属于当前计划，避免跨计划篡改节点。", "160": "节点不存在时返回 404 NODE_NOT_FOUND。", "163": "开启 transaction(db)：接下来的多条 UPDATE/INSERT 要么全部提交，要么整体回滚。", "168": "_refresh_plan_progress 重新统计未跳过节点中的 learned 数量，写回 plans.progress/total。", "169": "向 learning_sessions 插入一条学习行为记录，供 AI 推荐下一节点使用。", "182": "若标记为 learned，把节点名称追加到 user_profiles.mastered_knowledge。"}}, "ai_facade": {"summary": "AI 统一门面：对外提供解析/生成/聊天入口，内部按首次访问惰性创建图谱流水线与聊天子服务。", "lines": {"42": "获取统一的 UnifiedLLMClient 单例（内部 Provider 采用惰性 SDK 初始化）。", "43": "获取 SearchService 单例，用于资源推荐与联网聊天。", "46": "_graph 属性首次访问时才构造 GraphGenerationPipeline 并缓存。", "54": "_chat 属性首次访问时才构造 ContextualChatService 并缓存。"}}}, "levels": {"root": {"title": "L1 · 全局后端架构", "sub": "按调用方、应用内部、存储与外部服务分区", "parent": null, "viewBox": "0 0 900 600", "lanes": [{"x": 16, "y": 62, "w": 128, "h": 500, "title": "调用方"}, {"x": 160, "y": 62, "w": 516, "h": 500, "title": "应用内部（FastAPI）"}, {"x": 716, "y": 62, "w": 168, "h": 500, "title": "存储与外部"}], "nodes": [{"id": "client", "shape": "client", "x": 26, "y": 262, "w": 108, "h": 88, "tone": "neutral", "title": "浏览器 SPA", "sub": "React · fetch\nSSE 流式渲染", "recv": "用户点击或作答；后端返回的 JSON / SSE 帧。", "act": "统一经 services/api.js 发请求；流式接口按行解析 data: {...} 更新界面。", "next": "FastAPI 应用入口 main.py。", "term": "SSE：服务器单向持续推送文本帧，前端边收边渲染，不用等全部生成完。", "diffs": ["发出 Authorization: Bearer \u003cJWT\u003e", "接收 chunk / state_change / done"], "step": 1}, {"id": "main", "shape": "pill", "verb": "APP", "x": 180, "y": 84, "w": 476, "h": 46, "tone": "route", "title": "main.py · 应用装配", "sub": "中间件（request_id / 限流） · 挂载 9 个路由 · 统一错误封装", "code": ["main_app"], "loc": "ConceptTree/backend/main.py:90", "recv": "所有 /api/* HTTP 请求。", "act": "生成 request_id、写入安全响应头；把数据库/校验异常统一转为 {success:false, error:{code,message}}。", "next": "按 URL 前缀分发给 routers/ 下 9 个路由文件。", "term": "中间件：所有请求进出都要经过的公共层，集中处理限流、请求 ID 和安全头。", "diffs": ["request.state.request_id = uuid", "X-Frame-Options: DENY"], "step": 2}, {"id": "r-crud", "shape": "card", "x": 180, "y": 168, "w": 228, "h": 84, "tone": "route", "title": "账户 · 计划 · 笔记", "sub": "auth · user · plans · notes · stats\nREST JSON · 幂等创建笔记", "code": ["db_session"], "loc": "ConceptTree/backend/routers/", "recv": "登录注册、画像读写、计划 CRUD、笔记与统计请求。", "act": "Pydantic 校验请求体 → 校验归属 → 直接经 DbSession 读写对应表。", "next": "PostgreSQL（users / plans / notes）。", "term": "幂等：重复提交相同 Idempotency-Key 时直接返回首次结果，避免重复建笔记。", "diffs": ["R/W users, user_profiles, plans, notes"]}, {"id": "r-graph", "shape": "card", "x": 428, "y": 168, "w": 228, "h": 84, "tone": "route", "drill": "graph", "title": "图谱节点操作", "sub": "routers/graph.py\n状态 · 坐标 · 截止日 · 资源搜索", "code": ["graph_status"], "loc": "ConceptTree/backend/routers/graph.py:150", "recv": "节点状态切换、坐标拖动、截止日修改、资源搜索请求。", "act": "校验计划归属与幂等键 → 在事务中更新节点、重算进度并记录学习历史。", "next": "点击进入图谱事务子链路 ›", "term": "事务：多条 SQL 要么全部成功提交，要么整体回滚。", "diffs": ["W nodes.status", "W plans.progress / total"]}, {"id": "r-ai", "shape": "card", "x": 180, "y": 284, "w": 228, "h": 96, "tone": "route", "drill": "ai", "title": "AI 生成与对话", "sub": "routers/ai.py → AIService\n解析目标 · 图谱 v1/v2 · 聊天 · 推荐", "code": ["ai_facade"], "loc": "ConceptTree/backend/services/ai_service.py:36", "recv": "学习目标、用户画像、聊天消息。", "act": "经 AIService 门面调用图谱流水线或上下文聊天服务，读取 JSON Prompt 并请求大模型。", "next": "点击进入 AI 生成子链路 ›", "term": "门面（Facade）：对外只暴露 AIService 一个入口，隐藏内部多个子模块。", "diffs": ["→ LLM API（JSON / SSE）", "→ Search API（可选联网）"]}, {"id": "r-dl", "shape": "card", "x": 428, "y": 284, "w": 228, "h": 192, "tone": "svc", "drill": "deeplearn", "title": "深入学习子系统", "sub": "routers/deep_learn.py\n\n端点：/sessions · /initialize\n　　　/message ★ · /command\n\n协调者 + 纯函数状态机\n+ 教学 / 评估 / 测试三条执行流", "code": ["router_message"], "loc": "ConceptTree/backend/routers/deep_learn.py:291", "recv": "深学会话创建、初始化讲课、学生作答、控制指令、生成插图。", "act": "DeepLearnService 协调状态机与三条 Flow，逐概念讲课、判题并更新学习者五维状态。", "next": "点击进入深学子系统（主业务） ›", "term": "协调者（Mediator）：各子流程通过 DeepLearnService 共享 Agent 与落库能力，不互相调用。", "diffs": ["R deep_learn_sessions, nodes", "W deep_learn_sessions, user_learning_profile", "W session_trace_events"], "step": 3}, {"id": "shared", "shape": "card", "x": 180, "y": 412, "w": 228, "h": 62, "tone": "svc", "title": "共享领域规则", "sub": "graph_nodes.py · recommender.py", "code": ["graph_status"], "loc": "ConceptTree/backend/services/graph_nodes.py:17", "recv": "计划 ID、节点字段、推荐上下文。", "act": "统一提供 get_owned_plan 归属校验、截止日解析、进度重算与推荐规则兜底。", "next": "供 plans / graph / notes / ai 路由复用。", "term": "领域服务：把多个接口共用的业务规则收在一处，避免路由重复校验。", "diffs": ["get_owned_plan → 404 / 403 / plan 行"]}, {"id": "pg", "shape": "cylinder", "x": 728, "y": 140, "w": 144, "h": 138, "tone": "db", "title": "PostgreSQL", "rows": ["R 会话 / 图谱 / 画像", "W 进度 / 掌握度 / 追踪", "· 连接池复用连接", "· ? → %s 占位符"], "code": ["db_session"], "loc": "ConceptTree/backend/database.py:229", "recv": "DbSession.execute(sql, params)。", "act": "从连接池借出连接，自动把 ? 占位符安全转成 %s，请求结束归还连接。", "next": "Supabase PostgreSQL。", "term": "连接池：保存可复用的数据库连接，省得每次请求都重新建连。", "diffs": ["get_db：随请求借还", "get_db_context：独立事务块"], "step": 4}, {"id": "llm", "shape": "hex", "x": 728, "y": 340, "w": 144, "h": 86, "tone": "ext", "title": "LLM API", "sub": "OpenAI 兼容协议", "code": ["llm_chat_json"], "loc": "ConceptTree/backend/services/llm/client.py:429", "recv": "system_prompt + user_prompt（JSON 模式或流式）。", "act": "UnifiedLLMClient 负责超时、重试、错误分类、JSON 解析与调用链追踪。", "next": "返回结构化 JSON 或 token 流。", "term": "惰性初始化：第一次调模型时才创建 SDK 客户端，启动与单测无需 API Key。", "diffs": ["chat_json → Dict", "chat_stream → AsyncGenerator[str]"], "step": 5}, {"id": "search", "shape": "hex", "x": 728, "y": 462, "w": 144, "h": 72, "tone": "ext", "title": "Search API", "sub": "资源与聊天检索", "recv": "搜索关键词（节点名 / 用户问题）。", "act": "SearchService 抓取网页标题、链接与摘要。", "next": "返回给资源搜索与联网聊天。", "term": "外部适配器：把第三方搜索包装成统一的列表结果。", "diffs": ["[{title, url, snippet}]"]}], "edges": [{"id": "e1", "d": "M 134 306 H 152 Q 164 306 164 292 V 107 H 178", "label": "HTTP /api/*", "lx": 144, "ly": 210, "contract": ["浏览器 → main.py", "Header: Authorization Bearer \u003cJWT\u003e", "Body: JSON {content, language}", "main.py:151 include_router"]}, {"id": "e2", "d": "M 294 130 V 166", "contract": ["main.py → auth/user/plans/notes/stats", "按 /api/auth、/api/plans 等前缀匹配 APIRouter"]}, {"id": "e3", "d": "M 542 130 V 166", "contract": ["main.py → routers/graph.py", "挂载 /plans/{plan_id}/graph 与节点子路径"]}, {"id": "e4", "d": "M 180 107 H 170 V 332 H 178", "contract": ["main.py → routers/ai.py", "挂载 /api/ai/*，支持 SSE StreamingResponse"]}, {"id": "e5", "d": "M 656 107 H 668 V 340 H 658", "flow": true, "drill": "deeplearn", "contract": ["主业务链路：深学作答", "POST /api/deep-learn/sessions/{id}/message", "再次点击连线进入深学子系统 ›"]}, {"id": "e6", "d": "M 656 420 H 692 Q 700 420 700 400 V 228 H 726", "label": "SQL R/W", "lx": 692, "ly": 318, "dash": true, "contract": ["DeepLearnService ↔ PostgreSQL", "R: deep_learn_sessions, nodes", "W: recent_turns, state, concepts_status, weak_points, difficulty_level"]}, {"id": "e7", "d": "M 656 452 H 686 V 383 H 726", "label": "LLM", "lx": 692, "ly": 442, "dash": true, "contract": ["Agents → UnifiedLLMClient → LLM API", "chat_json（判题/翻译）与 chat_stream（讲课）", "每次调用记录 session_trace_events"]}, {"id": "e8", "d": "M 294 380 V 538 H 800 V 428", "label": "图谱 / 对话", "lx": 520, "ly": 530, "dash": true, "contract": ["AIService → UnifiedLLMClient", "读取 services/llm/configs/*.json 组装 Prompt"]}, {"id": "e9", "d": "M 542 476 V 556 H 80 V 352", "label": "SSE 流式返回", "lx": 300, "ly": 550, "flow": true, "contract": ["后端 → 浏览器", "StreamingResponse 逐帧推送 data: {...}", "state_change → assessment → chunk* → questions → done"]}], "flow": [{"node": "client", "edge": "e1", "label": "发起请求"}, {"node": "main", "edge": "e5", "label": "入口与分发", "extra": ["r-crud", "r-graph", "r-ai"]}, {"node": "r-dl", "edge": "e6", "label": "深学协调"}, {"node": "pg", "edge": "e6", "label": "读写数据库"}, {"node": "llm", "edge": "e7", "label": "调用大模型"}, {"node": "r-dl", "edge": "e9", "label": "SSE 返回", "hl": [304, 307]}]}, "deeplearn": {"title": "L2 · 深入学习子系统", "sub": "接口层 → 协调者与纯函数状态机 → 三条执行流与记忆", "parent": "root", "viewBox": "0 0 900 600", "lanes": [{"x": 24, "y": 54, "w": 852, "h": 116, "title": "接口层 routers/deep_learn.py"}, {"x": 24, "y": 186, "w": 852, "h": 152, "title": "协调与决策（services/deep_learn）"}, {"x": 24, "y": 354, "w": 852, "h": 210, "title": "执行流与记忆"}], "nodes": [{"id": "ep-sess", "shape": "pill", "x": 44, "y": 80, "w": 170, "h": 42, "title": "/sessions", "sub": "创建或恢复会话", "tone": "route", "code": ["owned_session"], "loc": "routers/deep_learn.py:194", "recv": "{plan_id, node_id, language}", "act": "校验计划归属，查活跃会话或创建新会话。", "next": "返回 {session_id, state, concepts_status}", "term": "会话：学生针对某个节点的一次完整深学过程。", "diffs": ["R/W deep_learn_sessions"]}, {"id": "ep-init", "shape": "pill", "x": 230, "y": 80, "w": 182, "h": 42, "title": "/initialize", "sub": "开始第一堂课", "tone": "route", "code": ["teaching_run"], "loc": "routers/deep_learn.py:261", "recv": "session_id + language", "act": "确认 INITIALIZING 状态，启动 TeachingFlow。", "next": "SSE 流式输出第一堂课", "term": "StreamingResponse：FastAPI 的流式响应包装。", "diffs": ["state: INITIALIZING → TEACHING → QUESTIONING"]}, {"id": "ep-msg", "shape": "pill", "x": 428, "y": 80, "w": 190, "h": 42, "title": "/message ★", "sub": "提交作答（点击下钻）", "tone": "route", "drill": "answer-flow", "code": ["router_message"], "loc": "routers/deep_learn.py:291", "recv": "session_id + {content, language}", "act": "读会话、验归属、准备多语言节点元数据。", "next": "点击进入作答判题流程 ›", "term": "主链路：串起状态机、判题、掌握度更新与重讲。", "diffs": ["触发 7 步作答判题流"], "step": 1}, {"id": "ep-cmd", "shape": "pill", "x": 634, "y": 80, "w": 190, "h": 42, "title": "/command", "sub": "继续/展开/重讲/跳过", "tone": "route", "code": ["state_machine"], "loc": "routers/deep_learn.py:325", "recv": "{command, language}", "act": "把指令交给状态机决定下一步。", "next": "TeachingFlow / TestFlow / restart", "term": "显式指令：学生控制学习节奏的入口。", "diffs": ["advance_concept / mark_skipped / restart"]}, {"id": "owned", "shape": "card", "x": 300, "y": 128, "w": 300, "h": 34, "title": "_load_owned_session + 本地化节点", "monoTitle": true, "tone": "route", "code": ["owned_session"], "loc": "routers/deep_learn.py:128", "recv": "session_id + user_id", "act": "SQL 按 id+user_id 查会话，不存在返回 404；读取节点 name/why/what。", "next": "SessionState + node_meta", "term": "归属校验：SQL 层直接限定 user_id，防止越权读别人会话。", "diffs": ["R deep_learn_sessions · R nodes"], "step": 2}, {"id": "svc", "shape": "card", "x": 306, "y": 208, "w": 288, "h": 76, "title": "DeepLearnService", "sub": "协调者：持有 5 个 Agent · 统一发 done", "tone": "svc", "code": ["stream_message", "persist_session"], "loc": "services/deep_learn/service.py:311", "recv": "SessionState, node_meta, content / command", "act": "问状态机拿 Decision → 持久化对话 → 派发给对应 Flow → finally 发 done。", "next": "TeachingFlow / AssessmentFlow / TestFlow", "term": "Mediator：Flow 之间不互相 import，都经 service 协作。", "diffs": ["_persist_session：先写库再同步内存"], "step": 3}, {"id": "sm", "shape": "diamond", "x": 52, "y": 194, "w": 180, "h": 106, "title": "state_machine.py\n纯函数 → Decision", "tone": "decide", "code": ["state_machine"], "loc": "services/deep_learn/state_machine.py:86", "recv": "(state, command / wrong_count)", "act": "根据当前状态与动作计算 next_state、action、teach_mode。", "next": "返回冻结的 Decision 数据类", "term": "纯函数状态机：不碰 IO，相同输入永远得到相同输出。", "diffs": ["QUESTIONING → EVALUATING", "wrong≥2 → teach(probe_stuck)"], "step": 4}, {"id": "sess-db", "shape": "cylinder", "x": 672, "y": 194, "w": 176, "h": 120, "tone": "db", "title": "deep_learn_sessions", "rows": ["R WHERE id+user_id", "W recent_turns", "W state / concepts", "W weak / difficulty"], "code": ["persist_session"], "loc": "services/deep_learn/session_repo.py:91", "recv": "update_session(db, id, **fields)", "act": "白名单过滤允许更新的 13 个字段，执行 UPDATE 并 commit。", "next": "PostgreSQL", "term": "字段白名单：防止把任意键拼进 UPDATE 语句。", "diffs": ["updated_at = NOW()"], "step": 6}, {"id": "f-teach", "shape": "card", "x": 52, "y": 390, "w": 240, "h": 86, "title": "TeachingFlow", "sub": "讲课 · 切句 · 视觉建议\nteaching_flow.py", "tone": "svc", "code": ["teaching_run"], "loc": "services/deep_learn/teaching_flow.py:100", "recv": "_LessonContext + TeachingMode", "act": "调 TeachingAgent 流式生成 → 推 chunk → 落库对话 → 视觉决策 → 笔记建议。", "next": "SSE chunk / questions / diagram", "term": "TeachingMode：normal / expand / reteach / review_weak / probe_stuck。", "diffs": ["recent_turns += assistant + questions"], "step": 7}, {"id": "f-assess", "shape": "card", "x": 330, "y": 390, "w": 240, "h": 86, "title": "AssessmentFlow", "sub": "单题判题 · 更新五维状态\n点击进入作答流程 ›", "tone": "svc", "drill": "answer-flow", "code": ["assessment_run", "assessment_branch"], "loc": "services/deep_learn/assessment_flow.py:152", "recv": "_LessonContext + user_answer", "act": "切 EVALUATING → 判题 Agent → 合并弱点/难度/连错数 → 分支指令或重讲。", "next": "点击进入 L3 作答流程 ›", "term": "五维状态：state、concepts_status、wrong_count、weak_points、difficulty。", "diffs": ["触发 MemoryUpdateService.fire"], "step": 5}, {"id": "f-test", "shape": "card", "x": 608, "y": 390, "w": 240, "h": 86, "title": "TestFlow", "sub": "3 道综合题 · 结课笔记\ntest_flow.py", "tone": "svc", "recv": "全部概念学完后的测试作答", "act": "就绪评估 → 综合测试 → 终判 → 生成结课笔记并标记节点 learned。", "next": "note_ready / node_completed", "term": "结课：通过综合测试后自动把图谱节点标为已学完。", "diffs": ["W nodes.status='learned'", "W completion_notes"]}, {"id": "mem", "shape": "card", "x": 330, "y": 498, "w": 240, "h": 50, "title": "memory/ 三类记忆", "sub": "长期画像 · 情景记录 · 程序偏好", "tone": "svc", "code": ["memory_fire"], "loc": "services/deep_learn/memory/update_service.py:94", "recv": "MemoryEvent(concept_passed / failed_twice)", "act": "答对写 mastered_concepts；连错 2 次写 weak_concepts。", "next": "user_learning_profile", "term": "长期记忆：跨会话记录常错概念，下次讲课自动补强。", "diffs": ["W user_learning_profile.weak_concepts"]}, {"id": "sse-l2", "shape": "stream", "x": 608, "y": 502, "w": 240, "h": 52, "chips": ["state_chg", "assess", "chunk*", "done"], "sub": "逐帧推回浏览器", "tone": "sse", "code": ["stream_message"], "hl": [344, 345], "loc": "services/deep_learn/service.py:344", "recv": "各 Flow yield 出的事件字典。", "act": "编码为 data: {...}\\n\\n，由外层 finally 统一发送 done。", "next": "浏览器 useDeepLearnSession。", "term": "单一收尾：内层 Flow 不发 done，全部由 service 外层 finally 发送一次。", "diffs": ["→ SSE: state_change → assessment → chunk* → done"]}], "edges": [{"id": "d1", "d": "M 523 122 V 126", "contract": ["POST /message → _load_owned_session", "参数：session_id, user_id（来自 JWT）", "返回：SessionState"]}, {"id": "d2", "d": "M 450 162 V 206", "label": "session, meta", "lx": 516, "ly": 186, "flow": true, "drill": "answer-flow", "contract": ["路由 → DeepLearnService.stream_message", "传入：session, node_meta, req.content, background_tasks, language", "deep_learn.py:299"]}, {"id": "d3", "d": "M 306 246 H 236", "label": "Decision", "lx": 270, "ly": 224, "contract": ["DeepLearnService ↔ state_machine", "decide_on_user_message(state) → Decision(next_state, action)", "state_machine.py:86"]}, {"id": "d4", "d": "M 594 250 H 670", "label": "_persist", "lx": 632, "ly": 236, "dash": true, "contract": ["_persist_session → update_session", "先执行 UPDATE deep_learn_sessions 并提交，再 setattr 更新内存对象", "service.py:70"]}, {"id": "d5", "d": "M 450 284 V 388", "label": "assess", "lx": 482, "ly": 340, "drill": "answer-flow", "contract": ["service → AssessmentFlow.run", "is_test=False 时进入单概念判题", "点击进入 L3 查看完整 7 步 ›"]}, {"id": "d6", "d": "M 330 432 H 294", "label": "重讲", "lx": 312, "ly": 418, "contract": ["AssessmentFlow → TeachingFlow", "连错 2 次时以 teach_mode='probe_stuck' 自动重讲", "assessment_flow.py:140"]}, {"id": "d7", "d": "M 450 474 V 496", "dash": true, "contract": ["AssessmentFlow → MemoryUpdateService.fire", "concept_passed → mastered_concepts；concept_failed_twice → weak_concepts"]}, {"id": "d8", "d": "M 172 476 V 534 H 606", "flow": true, "contract": ["TeachingFlow / AssessmentFlow → SSE 输出", "重讲 chunk 与 questions 逐帧流出"]}], "flow": [{"node": "ep-msg", "edge": "d1", "label": "接收作答"}, {"node": "owned", "edge": "d2", "label": "读会话节点"}, {"node": "svc", "edge": "d3", "label": "协调者派活"}, {"node": "sm", "edge": "d5", "label": "状态机决策"}, {"node": "f-assess", "edge": "d4", "label": "单题判题"}, {"node": "sess-db", "edge": "d7", "extra": ["mem"], "label": "写会话记忆"}, {"node": "f-teach", "edge": "d8", "extra": ["sse-l2"], "label": "重讲与返回"}]}, "answer-flow": {"title": "L3 · 深学作答判题流程（7 步）", "sub": "场景：学生在「链式法则」上第 2 次答错（prev_wrong_count = 1）", "parent": "deeplearn", "viewBox": "0 0 900 620", "lanes": [], "nodes": [{"id": "s1", "step": 1, "shape": "pill", "x": 24, "y": 62, "w": 180, "h": 48, "title": "/message", "sub": "{content, language}", "tone": "route", "code": ["router_message"], "hl": [298, 299, 300], "loc": "routers/deep_learn.py:291", "recv": "POST /sessions/s_1/message，JWT → user_id=\"u_1\"，Body {content:\"把 f 和 g 的导数相乘\", language:\"zh-CN\"}。", "act": "Pydantic 校验 MessageRequest，调用 _load_owned_session。", "next": "步骤 ② 读取会话与节点。", "term": "JWT：登录时签发的加密凭证，后端据此识别用户。", "diffs": ["请求进入 send_message()", "解析出 user_id = \"u_1\""]}, {"id": "s2", "step": 2, "shape": "card", "x": 268, "y": 54, "w": 184, "h": 64, "title": "读取会话与节点", "sub": "_load_owned_session\nfetch_node_meta", "monoTitle": true, "tone": "route", "code": ["owned_session"], "hl": [128, 131, 140, 141], "loc": "routers/deep_learn.py:128", "recv": "session_id=\"s_1\", user_id=\"u_1\"。", "act": "按 id+user_id 查出会话（state=QUESTIONING, wrong=1）；读取节点概念列表。", "next": "DeepLearnService.stream_message(session, node_meta, content)。", "term": "连接池：保存可复用的数据库连接，省得每次请求都重新建连。", "diffs": ["R deep_learn_sessions → state=QUESTIONING, wrong_count_current=1", "R nodes → what=[\"链式法则\", \"反向传播\"]"]}, {"id": "db-r", "shape": "cylinder", "x": 492, "y": 44, "w": 184, "h": 100, "title": "PostgreSQL", "rows": ["R sessions (id+user_id)", "R nodes (name,why,what)"], "tone": "db", "code": ["db_session"], "loc": "database.py:238", "recv": "SELECT ... WHERE id=? AND user_id=?", "act": "借连接执行只读查询，with 块结束归还连接。", "next": "返回 RealDictCursor 行", "term": "只读不提交：查询不修改表数据。", "diffs": ["2 次 SELECT，0 次 UPDATE"]}, {"id": "ext-llm", "shape": "hex", "x": 712, "y": 54, "w": 164, "h": 82, "title": "LLM API", "sub": "chat_json / stream", "tone": "ext", "code": ["llm_chat_json"], "loc": "services/llm/client.py:429", "recv": "步骤⑤判题 Prompt；步骤⑦重讲 Prompt。", "act": "JSON 模式返回判题结构；流式模式逐 token 返回重讲内容。", "next": "AssessmentPerQuestionOutput / 文本流", "term": "惰性初始化：首次调模型时才创建 SDK 客户端。", "diffs": ["步骤⑤: 1 次 JSON 调用", "步骤⑦: 1 次流式调用"]}, {"id": "s3", "step": 3, "shape": "diamond", "x": 24, "y": 182, "w": 172, "h": 96, "title": "state ==\nQUESTIONING ?", "tone": "decide", "code": ["stream_message", "state_machine"], "hl": [320, 321], "loc": "services/deep_learn/service.py:320", "recv": "session.state = \"QUESTIONING\"。", "act": "decide_on_user_message 返回 Decision(EVALUATING, assess_per_question)；否则发 INVALID_STATE。", "next": "放行 → 追加对话到滑动窗口。", "term": "纯函数状态机：只根据当前状态算下一步，不碰数据库。", "diffs": ["Decision(next_state=EVALUATING, action=assess_per_question)"]}, {"id": "s3q", "shape": "queue", "x": 236, "y": 184, "w": 270, "h": 80, "title": "recent_turns[-8:]", "sub": "追加 user 回答，挤出最旧一条 → 写库", "tone": "sse", "code": ["stream_message", "persist_session"], "hl": [322, 326], "loc": "services/deep_learn/service.py:322", "recv": "已有 8 条对话 + 新 user 回答。", "act": "拼接后切片 [-8:] 保持 8 条，_persist_session 先 UPDATE 写库再更新内存。", "next": "AssessmentFlow.run(ctx, content)。", "term": "滑动窗口：只留最近 8 条对话，新消息进、最旧消息出。", "diffs": ["W recent_turns: 8 条 → 9 条 → 截断为最新 8 条"]}, {"id": "s5", "step": 5, "shape": "card", "x": 546, "y": 184, "w": 176, "h": 84, "title": "判题 Agent", "sub": "本地启发式拦截\n→ chat_json 判题", "tone": "svc", "code": ["agent_judge", "assessment_run"], "hl": [116, 138, 145], "loc": "agents/assessment_per_question.py:105", "recv": "concept=\"链式法则\", answer, prev_wrong_count=1。", "act": "先拦截过短/抄题；调 LLM（temp=0.3）；normalize 将 quality_score\u003c0.65 判错，wrong_count=2。", "next": "返回 AssessmentPerQuestionOutput。", "term": "启发式拦截：先用字数与文本重合度挡掉敷衍作答，省一次模型调用。", "diffs": ["④ state → EVALUATING", "⑤ LLM 返回 is_correct=false, delta=-1, weak=[\"误用乘法法则\"]", "normalize → wrong_count=2"]}, {"id": "s7d", "step": 7, "shape": "diamond", "x": 24, "y": 326, "w": 176, "h": 96, "title": "wrong_count\n\u003e= 2 ?", "tone": "decide", "code": ["state_machine", "assessment_branch"], "hl": [107, 108, 112], "loc": "services/deep_learn/state_machine.py:107", "recv": "is_correct=false, new_wrong_count=2。", "act": "达到 PROBE_STUCK_WRONG_COUNT(2)，返回 teach_mode=\"probe_stuck\"。", "next": "是 → TeachingFlow 重讲；否 → show_commands。", "term": "probe_stuck：连错 2 次自动触发的针对性重讲。", "diffs": ["Decision(action=teach, teach_mode=probe_stuck)"]}, {"id": "s6", "step": 6, "shape": "fork", "x": 256, "y": 336, "w": 360, "h": 68, "title": "合并学习者状态（_AssessmentUpdate）", "tone": "svc", "chips": [["difficulty", "3 → 2"], ["weak_points", "+1 去重"], ["wrong_count", "1 → 2"], ["concept[0]", "failed"]], "code": ["assessment_update", "update_outcome"], "hl": [99, 102, 108, 130], "loc": "services/deep_learn/lesson_context.py:88", "recv": "session 当前状态 + 判题输出。", "act": "dict.fromkeys 合并弱点去重；max(1,min(5,...)) 钳制难度；一次 UPDATE 写回 4 个字段。", "next": "写入 deep_learn_sessions + user_learning_profile。", "term": "钳制（Clamp）：把数值限制在合法区间，难度最低 1、最高 5。", "diffs": ["W difficulty_level: 3 → 2", "W weak_points: [\"链式求导\"] → [\"链式求导\",\"误用乘法法则\"]", "W wrong_count_current: 1 → 2", "W concepts_status[\"0\"]: current → failed"]}, {"id": "db-w", "shape": "cylinder", "x": 664, "y": 316, "w": 212, "h": 112, "title": "PostgreSQL 写入", "rows": ["W sessions: 4 个状态字段", "W profile: weak_concepts+1", "W trace: event=message"], "tone": "db", "code": ["persist_session", "memory_fire"], "loc": "session_repo.py:91 · update_service.py:64", "recv": "update_session(...) 与 MemoryEvent。", "act": "同步提交会话更新与长期弱点记录；结束时写入调用链。", "next": "提交事务", "term": "长期记忆：跨会话记录常错概念，下次讲课自动补强。", "diffs": ["3 张表被写入"]}, {"id": "s7cmd", "shape": "card", "x": 24, "y": 492, "w": 176, "h": 66, "title": "show_commands", "sub": "否：AWAITING_COMMAND", "tone": "svc", "code": ["assessment_branch"], "hl": [149], "loc": "assessment_flow.py:149", "recv": "wrong_count \u003c 2 的分支。", "act": "推送 continue / expand / skip / reteach 四个指令按钮。", "next": "SSE show_commands → done", "term": "学生自主：未连错时由学生决定下一步。", "diffs": ["state → AWAITING_COMMAND"]}, {"id": "s7teach", "step": 7, "shape": "card", "x": 240, "y": 492, "w": 230, "h": 66, "title": "TeachingFlow", "sub": "是：probe_stuck 重讲 + 切句", "tone": "svc", "code": ["teaching_run"], "hl": [104, 112, 128], "loc": "services/deep_learn/teaching_flow.py:100", "recv": "teach_mode=\"probe_stuck\"。", "act": "换角度流式重讲当前概念，切句推送 chunk，附检查问题，状态切回 QUESTIONING。", "next": "SSE 帧流芯片链 → done。", "term": "切句：按标点把长讲解分成小段，学生边读边收。", "diffs": ["W state: TEACHING → QUESTIONING", "W recent_turns += assistant + questions"]}, {"id": "sse", "shape": "stream", "x": 506, "y": 500, "w": 370, "h": 56, "title": "SSE", "chips": ["assessment", "concept_upd", "chunk*", "questions", "done"], "sub": "_traced_sse_stream 记录耗时 → 浏览器逐帧渲染", "tone": "sse", "code": ["router_message", "stream_message"], "hl": [304, 344, 345], "loc": "routers/deep_learn.py:155 · service.py:344", "recv": "各 Flow yield 出的事件字典。", "act": "编码为 data: {...}\\n\\n，追踪耗时写 session_trace_events，外层 finally 统一发 done。", "next": "浏览器 useDeepLearnSession。", "term": "SSE：服务器单向持续推送文本帧，前端边收边更新界面。", "diffs": ["前端展示判题反馈 → 概念标红 → 逐句显示重讲 → 结束 loading"]}], "edges": [{"id": "a1", "step": 1, "d": "M 204 86 H 266", "label": "POST", "lx": 235, "ly": 72, "contract": ["浏览器 → send_message", "POST /api/deep-learn/sessions/s_1/message", "Body: {content, language:'zh-CN'}"]}, {"id": "a2", "step": 2, "d": "M 452 86 H 490", "dash": true, "contract": ["_load_owned_session → PostgreSQL", "R: SELECT * FROM deep_learn_sessions WHERE id=? AND user_id=?"]}, {"id": "a3", "step": 3, "d": "M 354 118 V 156 H 110 V 180", "label": "session", "lx": 170, "ly": 150, "contract": ["send_message → stream_message", "传入 SessionState, node_meta, content"]}, {"id": "a3b", "step": 3, "d": "M 196 230 H 234", "label": "是", "lx": 215, "ly": 216, "flow": true, "contract": ["状态校验通过 → 追加 recent_turns", "service.py:321 decision.action == 'assess_per_question'"]}, {"id": "a4", "step": 5, "d": "M 506 224 H 544", "label": "评估", "lx": 525, "ly": 210, "contract": ["stream_message → AssessmentFlow.run → 判题 Agent", "④ 先发 state_change(QUESTIONING→EVALUATING)", "⑤ 调 AssessmentPerQuestionAgent.run"]}, {"id": "a5", "step": 5, "d": "M 722 206 H 794 V 138", "label": "temp=0.3", "lx": 804, "ly": 182, "dash": true, "contract": ["判题 Agent → UnifiedLLMClient.chat_json", "response_format={'type':'json_object'}, max_tokens=800"]}, {"id": "a6", "step": 6, "d": "M 634 268 V 298 H 436 V 326", "label": "Output", "lx": 540, "ly": 292, "contract": ["判题输出 → _AssessmentUpdate.from_result", "{is_correct:false, difficulty_delta:-1, update_weak_points:['误用乘法法则'], wrong_count:2}"]}, {"id": "a6b", "step": 6, "d": "M 616 370 H 662", "dash": true, "contract": ["_apply_concept_outcome → UPDATE deep_learn_sessions", "同时 MemoryUpdateService.fire 写 user_learning_profile"]}, {"id": "a7", "step": 7, "d": "M 256 370 H 202", "label": "判错", "lx": 229, "ly": 356, "contract": ["合并后 → decide_on_assessment_done", "wrong_count \u003e= 2 → probe_stuck"]}, {"id": "a7n", "step": 7, "d": "M 112 422 V 490", "label": "否", "lx": 124, "ly": 460, "contract": ["wrong_count \u003c 2 → show_commands"]}, {"id": "a7y", "step": 7, "d": "M 140 422 H 216 V 525 H 238", "label": "是", "lx": 204, "ly": 462, "flow": true, "contract": ["wrong_count \u003e= 2 → TeachingFlow(probe_stuck)", "assessment_flow.py:140"]}, {"id": "a8", "step": 7, "d": "M 470 525 H 504", "flow": true, "contract": ["TeachingFlow → SSE 帧流", "chunk* → questions → state_change → done"]}], "flow": [{"node": "s1", "edge": "a1", "label": "接收请求"}, {"node": "s2", "edge": "a2", "extra": ["db-r"], "label": "读会话节点"}, {"node": "s3q", "edge": "a3b", "extra": ["s3"], "label": "状态与窗口", "hl": [320, 322, 326]}, {"node": "s5", "edge": "a4", "label": "切入评估态", "code": ["assessment_run"], "hl": [156, 157, 169]}, {"node": "s5", "edge": "a5", "extra": ["ext-llm"], "label": "LLM 判题", "hl": [116, 138, 145]}, {"node": "s6", "edge": "a6", "extra": ["db-w"], "label": "合并状态写库"}, {"node": "s7teach", "edge": "a7y", "extra": ["s7d", "sse"], "label": "重讲与 SSE"}]}, "ai": {"title": "L2 · AI 生成与对话子链路", "sub": "routers/ai.py → AIService 门面 → 图谱流水线 / 上下文聊天 → LLM", "parent": "root", "viewBox": "0 0 900 600", "lanes": [], "nodes": [{"id": "ai-ep1", "shape": "pill", "x": 40, "y": 90, "w": 250, "h": 46, "title": "/parse-goal · /clarify-goal", "sub": "解析目标 · 澄清调整", "tone": "route", "code": ["ai_facade"], "loc": "routers/ai.py:145", "recv": "学习目标与画像", "act": "校验长度（5~2000 字），调 AIService。", "next": "返回 JSON 解析结果", "term": "GoalText：共享的长度校验类型。", "diffs": ["suggestedNodeCount / splitSuggestions"]}, {"id": "ai-ep2", "shape": "pill", "x": 330, "y": 90, "w": 250, "h": 46, "title": "/generate-graph(-v2)", "sub": "SSE 逐节点生成图谱", "tone": "route", "code": ["ai_facade"], "loc": "routers/ai.py:208", "recv": "目标、画像、learning_purpose", "act": "StreamingResponse 推送 meta → node* → edges → done。", "next": "浏览器确认后调 POST /plans 落库", "term": "生成不落库：确认后才在 plans.py 一次事务写入。", "diffs": ["meta → node* → edges → done"]}, {"id": "ai-ep3", "shape": "pill", "x": 610, "y": 90, "w": 250, "h": 46, "title": "/explain-topic · /chat", "sub": "主题讲解 · 联网对话", "tone": "route", "code": ["ai_facade"], "loc": "routers/ai.py:324", "recv": "节点上下文与消息列表", "act": "读 content_cache 或调搜索增强聊天。", "next": "SSE chunk → sources → done", "term": "content_cache：按 topicIndex:language 缓存讲解。", "diffs": ["W nodes.content_cache"]}, {"id": "ai-svc", "shape": "card", "x": 310, "y": 220, "w": 280, "h": 76, "title": "AIService（统一门面）", "sub": "惰性加载 _graph 与 _chat 子服务", "tone": "svc", "code": ["ai_facade"], "loc": "services/ai_service.py:36", "recv": "路由转发的方法调用", "act": "统一包裹错误翻译与多语言参数，分发给子模块。", "next": "GraphGenerationPipeline / ContextualChatService", "term": "门面：调用方无需关心内部拆分。", "diffs": ["_translate_ai_errors → AI_SERVICE_ERROR"]}, {"id": "ai-pipe", "shape": "card", "x": 80, "y": 390, "w": 320, "h": 84, "title": "GraphGenerationPipeline", "sub": "v1 单次生成 + 修复 / v2 骨架→内容→修订", "tone": "svc", "code": ["ai_facade"], "loc": "services/ai_graph_pipeline.py:45", "recv": "GraphGenSpec", "act": "读取 generate_graph.json，校验修复节点与边。", "next": "UnifiedLLMClient", "term": "兜底图谱：模型失败时由 fallback_graph.py 生成合法结构。", "diffs": ["GenerateGraphResponse"]}, {"id": "ai-chat", "shape": "card", "x": 500, "y": 390, "w": 320, "h": 84, "title": "ContextualChatService", "sub": "组装节点上下文 + 可选联网搜索", "tone": "svc", "code": ["llm_chat_json"], "loc": "services/ai_chat.py:64", "recv": "ChatSession", "act": "读取 chat.json / explain_topic.json，流式输出。", "next": "UnifiedLLMClient / SearchService", "term": "无状态聊天：每次携带最近对话即时计算。", "diffs": ["sources / chunk*"]}, {"id": "ai-llm", "shape": "hex", "x": 370, "y": 510, "w": 160, "h": 66, "title": "LLM API", "sub": "configs/*.json", "tone": "ext", "code": ["llm_chat_json"], "loc": "services/llm/client.py:429", "recv": "Prompt + 参数", "act": "统一重试与追踪", "next": "JSON / Token 流", "term": "Prompt 外置：调提示词只改 JSON。", "diffs": ["W session_trace_events"]}], "edges": [{"id": "ai-e1", "d": "M 420 136 V 218", "label": "门面调用", "lx": 478, "ly": 182, "contract": ["routers/ai.py → get_ai_service()", "AIService 为惰性单例"]}, {"id": "ai-e2", "d": "M 340 296 V 388", "contract": ["AIService._graph → GraphGenerationPipeline"]}, {"id": "ai-e3", "d": "M 560 296 V 388", "contract": ["AIService._chat → ContextualChatService"]}, {"id": "ai-e4", "d": "M 240 474 V 542 H 368", "dash": true, "contract": ["Pipeline → UnifiedLLMClient"]}, {"id": "ai-e5", "d": "M 660 474 V 542 H 532", "dash": true, "contract": ["Chat → UnifiedLLMClient"]}], "flow": [{"node": "ai-ep2", "edge": "ai-e1", "label": "生成请求"}, {"node": "ai-svc", "edge": "ai-e2", "label": "AI 门面"}, {"node": "ai-pipe", "edge": "ai-e4", "label": "图谱流水线"}, {"node": "ai-llm", "edge": "ai-e4", "label": "调用大模型"}, {"node": "ai-ep2", "edge": "ai-e1", "label": "SSE 逐节点返回"}]}, "graph": {"title": "L2 · 图谱节点状态更新子链路", "sub": "归属校验 → 幂等快照 → 单事务并行写入", "parent": "root", "viewBox": "0 0 900 600", "lanes": [], "nodes": [{"id": "g-ep", "shape": "pill", "verb": "PUT", "x": 40, "y": 110, "w": 230, "h": 48, "title": "/nodes/{id}/status", "sub": "Header: Idempotency-Key", "tone": "route", "code": ["graph_status"], "loc": "routers/graph.py:150", "recv": "{status:'learned'} + Idempotency-Key", "act": "Pydantic NodeStatus 枚举校验。", "next": "get_owned_plan", "term": "枚举校验：非 unlearned/learned/skipped 直接 422。", "diffs": ["status=NodeStatus.learned"]}, {"id": "g-own", "shape": "card", "x": 340, "y": 100, "w": 220, "h": 66, "title": "get_owned_plan", "sub": "404 不存在 / 403 越权", "tone": "route", "code": ["graph_status"], "loc": "services/graph_nodes.py:17", "recv": "plan_id, current_user_id", "act": "SELECT user_id FROM plans WHERE id=?", "next": "幂等键查询", "term": "共享归属校验：graph/plans/notes 共用。", "diffs": ["R plans"]}, {"id": "g-tx", "shape": "fork", "x": 240, "y": 340, "w": 420, "h": 68, "title": "transaction(db) 原子写入", "tone": "svc", "chips": [["nodes", "status=learned"], ["plans", "progress+1"], ["history", "+1 条记录"], ["profile", "+已掌握"]], "code": ["graph_status"], "loc": "routers/graph.py:177", "recv": "校验通过的节点与状态", "act": "同一事务更新节点、重算进度、记学习历史、同步已掌握知识并保存幂等快照。", "next": "COMMIT → 返回最新进度 JSON", "term": "原子性：任何一步失败整体回滚。", "diffs": ["W nodes, plans, learning_sessions, user_profiles, idempotency_keys"]}, {"id": "g-idem", "shape": "diamond", "x": 640, "y": 96, "w": 180, "h": 96, "title": "幂等键\n已存在 ?", "tone": "decide", "code": ["graph_status"], "loc": "routers/graph.py:160", "recv": "Idempotency-Key", "act": "命中则直接返回首次响应快照。", "next": "未命中 → 进入事务", "term": "幂等：网络重试不会重复记历史。", "diffs": ["R idempotency_keys"]}], "edges": [{"id": "g-e1", "d": "M 270 134 H 338", "contract": ["update_node_status → get_owned_plan"]}, {"id": "g-e2", "d": "M 560 134 H 638", "contract": ["归属通过 → get_idempotent_response"]}, {"id": "g-e3", "d": "M 730 192 V 310 H 450 V 332", "label": "未命中", "lx": 610, "ly": 304, "contract": ["进入 transaction(db)"]}], "flow": [{"node": "g-ep", "edge": "g-e1", "label": "提交状态"}, {"node": "g-own", "edge": "g-e2", "label": "归属校验"}, {"node": "g-idem", "edge": "g-e3", "label": "幂等检查"}, {"node": "g-tx", "edge": "g-e3", "label": "事务并行写入"}, {"node": "g-ep", "edge": "g-e1", "label": "返回进度 JSON"}]}}};</script>
+    <script>
+      const NS = "http://www.w3.org/2000/svg";
+      const COLORS = {
+        route: "var(--c-route)", svc: "var(--c-svc)", decide: "var(--c-decide)",
+        db: "var(--c-db)", ext: "var(--c-ext)", sse: "var(--c-sse)", neutral: "#64748b",
+      };
+      const KIND_NAMES = {
+        pill: "HTTP 接口", card: "服务 / 模块", diamond: "分支决策",
+        cylinder: "数据库表", hex: "外部服务", queue: "滑动窗口队列",
+        fork: "并行状态写入", stream: "SSE 帧流", client: "调用方",
+      };
+
+      const mk = (tag, attrs = {}, text = "") => {
+        const e = document.createElementNS(NS, tag);
+        for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+        if (text !== "") e.textContent = text;
+        return e;
+      };
+      const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+      // ── Semantic SVG shape library ─────────────────────────────────────
+      function drawLane(svg, n) {
+        const g = mk("g");
+        g.appendChild(mk("rect", { class: "lane", x: n.x, y: n.y, width: n.w, height: n.h, rx: 12 }));
+        const tw = n.title.length * 13 + 20;
+        g.appendChild(mk("rect", { class: "lane-tag", x: n.x + 12, y: n.y - 9, width: tw, height: 18, rx: 5 }));
+        g.appendChild(mk("text", { class: "lane-t", x: n.x + 22, y: n.y + 4 }, n.title));
+        svg.appendChild(g);
+      }
+
+      function drawNode(svg, n) {
+        const g = mk("g", {
+          class: "node", "data-id": n.id, tabindex: "0", role: "button",
+          "aria-label": `${KIND_NAMES[n.shape] || "模块"} ${n.title}${n.drill ? "，点击进入下一层" : ""}`,
+        });
+        const color = COLORS[n.tone || "svc"];
+        const cx = n.x + n.w / 2;
+        const cy = n.y + n.h / 2;
+
+        if (n.shape === "pill") {
+          g.appendChild(mk("rect", { class: "shape", x: n.x, y: n.y, width: n.w, height: n.h, rx: n.h / 2, stroke: color }));
+          g.appendChild(mk("rect", { x: n.x + 8, y: n.y + n.h / 2 - 9, width: 36, height: 18, rx: 9, fill: color, opacity: 0.14 }));
+          g.appendChild(mk("text", { x: n.x + 26, y: n.y + n.h / 2 + 4, "text-anchor": "middle", style: `font-size:9.5px;font-weight:700;fill:${color}` }, n.verb || "POST"));
+          g.appendChild(mk("text", { class: "n-title mono", x: n.x + 52, y: n.y + (n.sub ? n.h / 2 - 2 : n.h / 2 + 4), style: "font-size:11.8px" }, n.title));
+          if (n.sub) g.appendChild(mk("text", { class: "n-sub", x: n.x + 52, y: n.y + n.h / 2 + 14 }, n.sub));
+        } else if (n.shape === "diamond") {
+          const pts = `${cx},${n.y} ${n.x + n.w},${cy} ${cx},${n.y + n.h} ${n.x},${cy}`;
+          g.appendChild(mk("polygon", { class: "shape", points: pts, stroke: color, fill: "var(--panel)" }));
+          const lines = n.title.split("\n");
+          lines.forEach((ln, i) => {
+            g.appendChild(mk("text", { class: i === 0 ? "n-title mono" : "n-sub", x: cx, y: cy - (lines.length - 1) * 8 + i * 17 + 4, "text-anchor": "middle", style: "font-size:11px" }, ln));
+          });
+        } else if (n.shape === "cylinder") {
+          const ry = 9;
+          const bodyD = `M ${n.x} ${n.y + ry} V ${n.y + n.h - ry} A ${n.w / 2} ${ry} 0 0 0 ${n.x + n.w} ${n.y + n.h - ry} V ${n.y + ry}`;
+          g.appendChild(mk("path", { class: "shape", d: bodyD, stroke: color }));
+          g.appendChild(mk("ellipse", { class: "shape", cx, cy: n.y + ry, rx: n.w / 2, ry, stroke: color }));
+          g.appendChild(mk("text", { class: "n-title mono", x: cx, y: n.y + 30, "text-anchor": "middle", style: "font-size:11.5px" }, n.title));
+          (n.rows || []).forEach((r, i) => {
+            const yy = n.y + 48 + i * 17;
+            const tagColor = r.startsWith("R") ? COLORS.db : COLORS.decide;
+            g.appendChild(mk("text", { x: n.x + 10, y: yy, style: `font-size:9.8px;font-weight:700;fill:${tagColor}`, class: "mono" }, r.slice(0, 1)));
+            g.appendChild(mk("text", { class: "n-tiny mono", x: n.x + 24, y: yy }, r.slice(2)));
+          });
+          if (!n.rows) g.appendChild(mk("text", { class: "n-sub", x: cx, y: n.y + 50, "text-anchor": "middle" }, n.sub || ""));
+        } else if (n.shape === "hex") {
+          const cut = n.w * 0.18;
+          const pts = `${n.x + cut},${n.y} ${n.x + n.w - cut},${n.y} ${n.x + n.w},${cy} ${n.x + n.w - cut},${n.y + n.h} ${n.x + cut},${n.y + n.h} ${n.x},${cy}`;
+          g.appendChild(mk("polygon", { class: "shape", points: pts, stroke: color }));
+          g.appendChild(mk("text", { class: "n-title", x: cx, y: cy - 2, "text-anchor": "middle" }, n.title));
+          if (n.sub) g.appendChild(mk("text", { class: "n-sub", x: cx, y: cy + 15, "text-anchor": "middle" }, n.sub));
+        } else if (n.shape === "queue") {
+          g.appendChild(mk("rect", { class: "shape", x: n.x, y: n.y, width: n.w, height: n.h, rx: 10, stroke: color, "stroke-dasharray": "4 3" }));
+          g.appendChild(mk("text", { class: "n-title mono", x: n.x + 12, y: n.y + 18, style: "font-size:11.5px" }, n.title));
+          const slotW = (n.w - 28) / 8;
+          for (let i = 0; i < 8; i += 1) {
+            const sx = n.x + 14 + i * slotW;
+            const fill = i % 2 === 0 ? COLORS.ext : COLORS.db;
+            g.appendChild(mk("rect", { class: "q-slot", "data-slot": i, x: sx, y: n.y + 28, width: slotW - 5, height: 24, rx: 4, fill, opacity: 0.22, stroke: fill, "stroke-width": 1 }));
+            g.appendChild(mk("text", { x: sx + (slotW - 5) / 2, y: n.y + 44, "text-anchor": "middle", style: "font-size:8.5px;fill:var(--muted)" }, i % 2 === 0 ? "AI" : "用户"));
+          }
+          g.appendChild(mk("text", { class: "n-tiny", x: n.x + 12, y: n.y + n.h - 7 }, n.sub || ""));
+        } else if (n.shape === "fork") {
+          g.appendChild(mk("text", { class: "n-title mono", x: n.x, y: n.y - 8, style: "font-size:11.8px" }, n.title));
+          g.appendChild(mk("rect", { x: n.x, y: n.y, width: n.w, height: 6, rx: 3, fill: color }));
+          (n.chips || []).forEach((c, i) => {
+            const cw = (n.w - 24) / n.chips.length;
+            const cx0 = n.x + i * (cw + 8);
+            const mid = cx0 + cw / 2;
+            g.appendChild(mk("path", { d: `M ${mid} ${n.y + 6} V ${n.y + 20}`, stroke: color, "stroke-width": 1.4 }));
+            g.appendChild(mk("rect", { class: "shape", x: cx0, y: n.y + 20, width: cw, height: 48, rx: 7, stroke: color }));
+            g.appendChild(mk("text", { class: "n-tiny mono", x: mid, y: n.y + 37, "text-anchor": "middle", style: "font-weight:650" }, c[0]));
+            g.appendChild(mk("text", { class: "n-sub mono", "data-chip-val": c[0], x: mid, y: n.y + 55, "text-anchor": "middle", style: "font-size:10.5px" }, c[1]));
+          });
+        } else if (n.shape === "stream") {
+          const chips = n.chips || [];
+          const cw = (n.w - (chips.length - 1) * 12) / chips.length;
+          g.appendChild(mk("path", { class: "edge flow-dash", d: `M ${n.x} ${n.y + 18} H ${n.x + n.w}`, stroke: color, "stroke-width": 1.6 }));
+          chips.forEach((c, i) => {
+            const x0 = n.x + i * (cw + 12);
+            g.appendChild(mk("rect", { class: "shape", x: x0, y: n.y + 4, width: cw, height: 28, rx: 6, stroke: color, fill: "var(--panel)" }));
+            g.appendChild(mk("text", { class: "mono", x: x0 + cw / 2, y: n.y + 22, "text-anchor": "middle", style: `font-size:9.5px;fill:${color};font-weight:650` }, c));
+          });
+          g.appendChild(mk("text", { class: "n-tiny", x: n.x, y: n.y + 50 }, n.sub || ""));
+        } else {
+          // module / client card
+          const rx = n.shape === "client" ? 16 : 10;
+          g.appendChild(mk("rect", { class: "shape", x: n.x, y: n.y, width: n.w, height: n.h, rx, stroke: color }));
+          g.appendChild(mk("rect", { x: n.x, y: n.y + 12, width: 3.5, height: n.h - 24, rx: 1.75, fill: color }));
+          const tx = n.x + 14;
+          g.appendChild(mk("text", { class: "n-title", x: tx, y: n.y + 23, style: n.monoTitle ? "font-family:SF Mono,Menlo,monospace;font-size:12px" : "" }, n.title));
+          (n.sub || "").split("\n").forEach((ln, i) => {
+            g.appendChild(mk("text", { class: "n-sub", x: tx, y: n.y + 42 + i * 16 }, ln));
+          });
+        }
+
+        if (n.step) {
+          g.appendChild(mk("circle", { class: "step-dot", cx: n.x + 2, cy: n.y + 2, r: 10 }));
+          g.appendChild(mk("text", { class: "step-num", x: n.x + 2, y: n.y + 5.5, "text-anchor": "middle" }, n.step));
+        }
+        if (n.drill) {
+          const db = mk("g", { class: "drill-hit", "data-drill-node": n.drill, "aria-label": `下钻到 ${n.title}` });
+          db.appendChild(mk("rect", { x: n.x + n.w - 50, y: n.y + 8, width: 42, height: 19, rx: 9.5 }));
+          db.appendChild(mk("text", { x: n.x + n.w - 29, y: n.y + 21, "text-anchor": "middle" }, "下钻 ›"));
+          db.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            navigateTo(n.drill, "in");
+          });
+          g.appendChild(db);
+        }
+        svg.appendChild(g);
+      }
+
+      function drawEdge(svg, e, nodeMap) {
+        const g = mk("g", { class: "edge-g", "data-eid": e.id, tabindex: "0", role: "button", "aria-label": `连线契约 ${e.label || e.id}` });
+        const isActive = e.flow;
+        g.appendChild(mk("path", { class: "edge-hit", d: e.d }));
+        g.appendChild(mk("path", {
+          class: "edge" + (isActive ? " flow-dash" : ""), d: e.d,
+          "stroke-dasharray": e.dash && !isActive ? "4 4" : isActive ? "5 5" : "none",
+          "marker-end": "url(#arrow-end)",
+        }));
+        if (e.label) {
+          const w = e.label.length * 10.5 + 12;
+          g.appendChild(mk("rect", { class: "e-lbl-bg", x: e.lx - w / 2, y: e.ly - 10, width: w, height: 18, rx: 5 }));
+          g.appendChild(mk("text", { class: "e-lbl mono", x: e.lx, y: e.ly + 3, "text-anchor": "middle" }, e.label));
+        }
+        svg.appendChild(g);
+      }
+    </script>
+    <script>
+      const WIKI = window.WIKI_DATA || { snippets: {}, annotations: {}, levels: {}, protocol_version: 1, generated_at: "" };
+      const SNIPPETS = WIKI.snippets;
+      const LEVELS = WIKI.levels;
+      // ── Navigation, Inspector, Code Viewer, Step Player ─────────────────
+      const svg = document.getElementById("svg-root");
+      let currentLevel = "root";
+      let selectedNodeId = null;
+      let selectedEdgeId = null;
+      let activeStep = 1;
+      let playTimer = null;
+      let activeCodeKey = null;
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      const TAB_NAMES = ["info", "code", "state"];
+      function setTab(name) {
+        TAB_NAMES.forEach((t) => {
+          const on = t === name;
+          const tab = document.getElementById("tab-" + t);
+          tab.setAttribute("aria-selected", String(on));
+          tab.tabIndex = on ? 0 : -1;
+          document.getElementById("panel-" + t).hidden = !on;
+        });
+      }
+      TAB_NAMES.forEach((t, i) => {
+        const tab = document.getElementById("tab-" + t);
+        tab.addEventListener("click", () => setTab(t));
+        tab.addEventListener("keydown", (ev) => {
+          let next = null;
+          if (ev.key === "ArrowRight") next = TAB_NAMES[(i + 1) % TAB_NAMES.length];
+          else if (ev.key === "ArrowLeft") next = TAB_NAMES[(i + TAB_NAMES.length - 1) % TAB_NAMES.length];
+          else if (ev.key === "Home") next = TAB_NAMES[0];
+          else if (ev.key === "End") next = TAB_NAMES[TAB_NAMES.length - 1];
+          if (next) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            setTab(next);
+            document.getElementById("tab-" + next).focus();
+          }
+        });
+      });
+
+      function renderCrumbs() {
+        const chain = [];
+        let cur = currentLevel;
+        while (cur) {
+          chain.unshift(cur);
+          cur = LEVELS[cur].parent;
+        }
+        const nav = document.getElementById("crumbs");
+        nav.innerHTML = chain
+          .map((k, i) => {
+            const last = i === chain.length - 1;
+            return `<button type="button" class="crumb" data-level="${k}" ${last ? 'aria-current="page"' : ""}>${esc(LEVELS[k].title)}</button>${last ? "" : '<span class="crumb-sep">›</span>'}`;
+          })
+          .join("") + '<span class="kbd-hint"><kbd>←</kbd><kbd>→</kbd> 滑步 · <kbd>Enter</kbd> 下钻 · <kbd>Esc</kbd> 返回 · <kbd>/</kbd> 搜索</span>';
+        nav.querySelectorAll(".crumb").forEach((b) => {
+          b.addEventListener("click", () => { if (b.dataset.level !== currentLevel) navigateTo(b.dataset.level); });
+        });
+      }
+
+      function animateSvgTransition(direction) {
+        if (reduceMotion || !svg.animate) return;
+        const fromScale = direction === "in" ? 0.975 : 1.02;
+        svg.animate(
+          [{ opacity: 0, transform: `scale(${fromScale})` }, { opacity: 1, transform: "scale(1)" }],
+          { duration: 260, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+        );
+      }
+
+      const stepMemory = { root: 1, deeplearn: 1, "answer-flow": 1, ai: 1, graph: 1 };
+
+      function renderStepper() {
+        const flow = LEVELS[currentLevel].flow || [];
+        const bar = document.getElementById("flow-stepper");
+        bar.innerHTML = flow
+          .map((s, i) => {
+            const cur = i + 1 === activeStep;
+            const cls = "f-step" + (i + 1 < activeStep ? " done" : "");
+            return `<button type="button" class="${cls}" data-step="${i + 1}" ${cur ? 'aria-current="step"' : ""}><span class="f-num">${i + 1}</span><span>${esc(s.label)}</span></button>${i < flow.length - 1 ? '<span class="f-sep">→</span>' : ""}`;
+          })
+          .join("");
+        bar.querySelectorAll(".f-step").forEach((b) => {
+          b.addEventListener("click", () => goStep(Number(b.dataset.step)));
+        });
+        const activePill = bar.querySelector('[aria-current="step"]');
+        if (activePill) activePill.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+
+      function renderLevel(direction = "in") {
+        const lv = LEVELS[currentLevel];
+        document.getElementById("level-title").textContent = lv.title;
+        document.getElementById("level-sub").textContent = lv.sub || "";
+        svg.setAttribute("viewBox", lv.viewBox);
+        svg.innerHTML = `
+          <defs>
+            <marker id="arrow-end" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M0,1 L7,4 L0,7 Z" fill="#a3acb9"></path>
+            </marker>
+          </defs>`;
+        (lv.lanes || []).forEach((ln) => drawLane(svg, ln));
+        (lv.edges || []).forEach((e) => drawEdge(svg, e));
+        (lv.nodes || []).forEach((n) => drawNode(svg, n));
+
+        svg.querySelectorAll(".node").forEach((g) => {
+          const n = lv.nodes.find((x) => x.id === g.dataset.id);
+          g.addEventListener("click", () => selectNode(n, true));
+          g.addEventListener("dblclick", () => { if (n.drill) navigateTo(n.drill, "in"); });
+          g.addEventListener("keydown", (ev) => {
+            if (ev.key === "Enter" || ev.key === " ") {
+              ev.preventDefault();
+              if (n.drill) navigateTo(n.drill, "in");
+              else selectNode(n, true);
+            }
+          });
+        });
+        svg.querySelectorAll(".edge-g").forEach((g) => {
+          const e = lv.edges.find((x) => x.id === g.dataset.eid);
+          g.addEventListener("click", () => selectEdge(e));
+          g.addEventListener("keydown", (ev) => {
+            if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); selectEdge(e); }
+          });
+        });
+
+        renderCrumbs();
+        animateSvgTransition(direction);
+        goStep(stepMemory[currentLevel] || 1, false);
+      }
+
+      function navigateTo(levelKey, direction = "in") {
+        stopPlay();
+        stepMemory[currentLevel] = activeStep;
+        currentLevel = levelKey;
+        selectedEdgeId = null;
+        activeStep = stepMemory[levelKey] || 1;
+        setTab("info");
+        renderLevel(direction);
+      }
+
+      function highlightSelection() {
+        const lv = LEVELS[currentLevel];
+        const step = (lv.flow || [])[activeStep - 1] || {};
+        const onNodes = new Set([step.node, ...(step.extra || [])]);
+        svg.querySelectorAll(".node").forEach((g) => {
+          const sel = g.dataset.id === selectedNodeId;
+          const on = onNodes.has(g.dataset.id);
+          g.classList.toggle("selected", on || sel);
+          g.classList.toggle("dimmed", !on && !sel);
+        });
+        svg.querySelectorAll(".edge-g").forEach((g) => {
+          const sel = g.dataset.eid === selectedEdgeId;
+          const on = g.dataset.eid === step.edge;
+          g.classList.toggle("selected", sel);
+          g.classList.toggle("active", on);
+          g.classList.toggle("dimmed", !on && !sel);
+        });
+      }
+
+      function selectNode(n, userAction) {
+        const flow = LEVELS[currentLevel].flow || [];
+        if (userAction) {
+          const idx = flow.findIndex((s) => s.node === n.id);
+          if (idx >= 0) {
+            goStep(idx + 1, true);
+            return;
+          }
+        }
+        selectedNodeId = n.id;
+        selectedEdgeId = null;
+        highlightSelection();
+        renderInfoPanel(n);
+        renderCodePanel(n.code || [], n.hl || []);
+        renderStatePanel(n.diffs || []);
+      }
+
+      function edgeCodeRef(e) {
+        const lv = LEVELS[currentLevel];
+        if (e.step && (lv.flow || [])[e.step - 1]) {
+          const fs = lv.flow[e.step - 1];
+          const node = lv.nodes.find((n) => n.id === fs.node) || {};
+          return { keys: fs.code || node.code || [], hl: fs.hl || node.hl || [] };
+        }
+        const text = (e.contract || []).join(" ");
+        const keys = Object.keys(SNIPPETS).filter((k) => {
+          const fname = SNIPPETS[k].path.split("/").pop();
+          return text.includes(fname);
+        });
+        const hl = [...text.matchAll(/[\w.-]+\.py:(\d+)/g)].map((m) => Number(m[1]));
+        return { keys, hl };
+      }
+
+      function selectEdge(e) {
+        if (e.drill) {
+          // First click shows contract + packet animation; second click or CTA drills in
+          if (selectedEdgeId === e.id) { navigateTo(e.drill, "in"); return; }
+        }
+        selectedEdgeId = e.id;
+        selectedNodeId = null;
+        highlightSelection();
+        animatePacket(e.id);
+        const ref = edgeCodeRef(e);
+        renderCodePanel(ref.keys, ref.hl);
+        const lines = e.contract || [];
+        document.getElementById("panel-info").innerHTML = `
+          <span class="kind-chip" style="color:var(--accent)">连接契约 · 数据流向</span>
+          <h2>${esc(e.label || "模块调用")}</h2>
+          <div class="side-path mono">${esc(e.id)}</div>
+          <div class="kv">
+            <div><dt>传递内容与代码位置</dt><dd>${lines.map((l) => `<div class="mono" style="margin-bottom:5px">${esc(l)}</div>`).join("")}</dd></div>
+          </div>
+          <div class="note">连线上的光点演示一次数据传递方向。${e.drill ? "再次点击连线或下方按钮进入下一层。" : ""}</div>
+          ${e.drill ? `<button type="button" class="drill-cta" data-drill="${e.drill}"><span>沿此链路下钻</span><span>›</span></button>` : ""}
+        `;
+        bindDrillButtons();
+        setTab("info");
+      }
+
+      function animatePacket(eid) {
+        if (reduceMotion) return;
+        const g = svg.querySelector(`.edge-g[data-eid="${eid}"] .edge`);
+        if (!g) return;
+        const len = g.getTotalLength();
+        const dot = mk("circle", { class: "packet", r: 4.5 });
+        svg.appendChild(dot);
+        const start = performance.now();
+        const dur = 850;
+        const tick = (now) => {
+          const t = Math.min(1, (now - start) / dur);
+          const eased = 1 - Math.pow(1 - t, 3);
+          const p = g.getPointAtLength(len * eased);
+          dot.setAttribute("cx", p.x);
+          dot.setAttribute("cy", p.y);
+          if (t < 1) requestAnimationFrame(tick);
+          else dot.remove();
+        };
+        requestAnimationFrame(tick);
+      }
+
+      function buildMiniCode(keys, hl) {
+        const key = (keys || []).find((k) => SNIPPETS[k]);
+        if (!key) return "";
+        const snip = SNIPPETS[key];
+        const targetLines = (hl && hl.length ? hl : snip.hl).filter((ln) => ln >= snip.start && ln <= snip.end);
+        const showSet = new Set();
+        targetLines.forEach((ln) => { showSet.add(ln - 1); showSet.add(ln); showSet.add(ln + 1); });
+        const rows = snip.code.split("\n").map((raw) => {
+          const m = raw.match(/^\s*(\d+)\s{2}(.*)$/);
+          return m ? { num: Number(m[1]), txt: m[2] } : null;
+        }).filter((r) => r && showSet.has(r.num)).slice(0, 9);
+        if (!rows.length) return "";
+        const annLines = (ANNOTATIONS[key] || {}).lines || {};
+        return `
+          <div class="mini-code-wrap">
+            <div class="mini-code-head mono">
+              <span>${esc(snip.path.split("/").pop())} 关键行</span>
+              <button type="button" class="link-btn" id="goto-full-code">注释讲解 / 完整代码 →</button>
+            </div>
+            <pre class="code-view">${rows.map((r) => {
+              let h = `<span class="cl ${targetLines.includes(r.num) ? "hl" : ""}"><span class="ln">${r.num}</span>${highlightPython(r.txt)}</span>`;
+              if (annLines[r.num]) h += `<span class="cl ann"># ▶ ${esc(annLines[r.num])}</span>`;
+              return h;
+            }).join("")}</pre>
+          </div>`;
+      }
+
+      function renderInfoPanel(n, override = {}) {
+        const kind = KIND_NAMES[n.shape] || "模块";
+        const color = COLORS[n.tone || "svc"];
+        const flow = LEVELS[currentLevel].flow || [];
+        const fs = flow[activeStep - 1];
+        const stepBadge = fs && (fs.node === n.id || (fs.extra || []).includes(n.id))
+          ? `<span class="kind-chip" style="color:var(--accent);margin-left:4px">第 ${activeStep} / ${flow.length} 步 · ${esc(fs.label)}</span>` : "";
+        const codeKeys = override.code || n.code || [];
+        const hl = override.hl || n.hl || [];
+        const diffs = n.diffs || [];
+        document.getElementById("panel-info").innerHTML = `
+          <div><span class="kind-chip" style="color:${color}">${esc(kind)}</span>${stepBadge}</div>
+          <h2>${esc(n.title.replace("\n", " "))}</h2>
+          <div class="side-path mono">${esc(n.loc || "")}</div>
+          <dl class="kv">
+            <div><dt>收到什么</dt><dd>${esc(n.recv || "—")}</dd></div>
+            <div><dt>做什么</dt><dd>${esc(n.act || "—")}</dd></div>
+            <div><dt>交给谁</dt><dd>${esc(n.next || "—")}</dd></div>
+          </dl>
+          ${n.term ? `<div class="note">${esc(n.term)}</div>` : ""}
+          ${buildMiniCode(codeKeys, hl)}
+          ${diffs.length ? `<div class="diff-chips">${diffs.map((d) => `<span class="diff-chip ${d.startsWith("W") ? "w" : d.startsWith("R") ? "r" : ""}">${esc(d)}</span>`).join("")}</div>` : ""}
+          ${n.drill ? `<button type="button" class="drill-cta" data-drill="${n.drill}"><span>下钻查看内部 Flow：${esc(LEVELS[n.drill].title)}</span><span>›</span></button>` : ""}
+        `;
+        const gotoBtn = document.getElementById("goto-full-code");
+        if (gotoBtn) gotoBtn.addEventListener("click", () => setTab("code"));
+        bindDrillButtons();
+      }
+
+      function renderStatePanel(diffs) {
+        document.getElementById("panel-state").innerHTML = `
+          <span class="kind-chip" style="color:var(--c-decide)">数据读取与修改</span>
+          <h2>本环节数据变化</h2>
+          <div class="diff-list">
+            ${(diffs.length ? diffs : ["无直接数据写入"]).map((d) => {
+              const cls = d.startsWith("W") ? "w" : d.startsWith("R") ? "r" : "";
+              return `<div class="mono ${cls}">${esc(d)}</div>`;
+            }).join("")}
+          </div>
+          <div class="note">R = 读取数据库或请求上下文；W = 写入数据库表；→ = 推送给外部服务或前端。</div>
+        `;
+      }
+
+      function highlightPython(line) {
+        const re = /(#.*$)|("[^"]*"|'[^']*')|\b(async|def|await|return|if|else|elif|for|in|with|as|from|import|class|try|except|finally|raise|yield|not|and|or|None|True|False)\b/g;
+        let out = "";
+        let last = 0;
+        for (const m of line.matchAll(re)) {
+          out += esc(line.slice(last, m.index));
+          const cls = m[1] ? "tok-c" : m[2] ? "tok-s" : "tok-k";
+          out += `<span class="${cls}">${esc(m[0])}</span>`;
+          last = m.index + m[0].length;
+        }
+        return out + esc(line.slice(last));
+      }
+
+      const ANNOTATIONS = WIKI.annotations || {};
+      let codeViewMode = "annotated";
+      let lastCodeState = { keys: [], hl: [] };
+
+      function buildAnnotatedPython(key) {
+        const snip = SNIPPETS[key];
+        const ann = ANNOTATIONS[key] || { lines: {}, summary: "" };
+        const head = `# 源码位置: ${snip.path} (L${snip.start}-L${snip.end})\n# 模块导读: ${ann.summary || "—"}\n\n`;
+        const body = snip.code.split("\n").map((raw) => {
+          const m = raw.match(/^\s*(\d+)\s{2}(.*)$/);
+          if (!m) return raw;
+          const num = Number(m[1]);
+          const txt = m[2];
+          const note = ann.lines[num];
+          if (!note) return txt;
+          const indent = (txt.match(/^\s*/) || [""])[0];
+          return `${txt}\n${indent}# ▶ ${note}`;
+        }).join("\n");
+        return head + body + "\n";
+      }
+
+      function renderCodePanel(keys, hl = []) {
+        lastCodeState = { keys, hl };
+        const valid = keys.filter((k) => SNIPPETS[k]);
+        const panel = document.getElementById("panel-code");
+        if (!valid.length) {
+          panel.innerHTML = '<div class="note">该元素为外部服务或前端边界，无后端 Python 片段。</div>';
+          return;
+        }
+        if (!valid.includes(activeCodeKey) || hl.length) activeCodeKey = valid[0];
+        const snip = SNIPPETS[activeCodeKey];
+        const ann = ANNOTATIONS[activeCodeKey] || { lines: {}, summary: "" };
+        const isAnn = codeViewMode === "annotated";
+        const lines = snip.code.split("\n");
+        panel.innerHTML = `
+          <div class="code-toolbar">
+            <div class="seg-toggle" role="group" aria-label="代码显示模式">
+              <button type="button" class="seg-btn" data-mode="annotated" aria-pressed="${isAnn}">注释讲解版</button>
+              <button type="button" class="seg-btn" data-mode="raw" aria-pressed="${!isAnn}">原始代码</button>
+            </div>
+            <button type="button" class="action-btn" id="btn-dl-py">下载注释版 .py</button>
+          </div>
+          <div class="code-head">
+            ${valid.map((k) => `<button type="button" class="code-pill ${k === activeCodeKey ? "active" : ""}" data-code="${k}">${esc(SNIPPETS[k].path.split("/").pop())}</button>`).join("")}
+          </div>
+          <div class="code-file mono"><span>${esc(snip.path)}</span><span>L${snip.start}–${snip.end}</span></div>
+          ${isAnn && ann.summary ? `<div class="ann-summary">${esc(ann.summary)}</div>` : ""}
+          <pre class="code-view">${lines.map((raw) => {
+            const m = raw.match(/^\s*(\d+)\s{2}(.*)$/);
+            const num = m ? Number(m[1]) : 0;
+            const txt = m ? m[2] : raw;
+            const on = hl.includes(num);
+            let html = `<span class="cl ${on ? "hl" : ""}"><span class="ln">${num}</span>${highlightPython(txt)}</span>`;
+            if (isAnn && ann.lines[num]) {
+              html += `<span class="cl ann"># ▶ ${esc(ann.lines[num])}</span>`;
+            }
+            return html;
+          }).join("")}</pre>
+          <div class="note">青绿底色 = 当前步骤对应行；绿色 <code># ▶</code> = 逐行讲解（下载的 .py 均为语法完整的源码片段，可直接在 IDE 打开对照）。</div>
+        `;
+        panel.querySelectorAll(".code-pill").forEach((b) => {
+          b.addEventListener("click", () => {
+            activeCodeKey = b.dataset.code;
+            renderCodePanel(valid, []);
+          });
+        });
+        panel.querySelectorAll(".seg-btn").forEach((b) => {
+          b.addEventListener("click", () => {
+            codeViewMode = b.dataset.mode;
+            renderCodePanel(valid, hl);
+          });
+        });
+        document.getElementById("btn-dl-py").addEventListener("click", () => {
+          const base = snip.path.split("/").pop().replace(/\.py$/, "");
+          downloadBlob(`${base}.annotated.py`, buildAnnotatedPython(activeCodeKey), "text/x-python;charset=utf-8");
+        });
+      }
+
+      function downloadBlob(filename, content, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function buildFullMarkdown() {
+        const out = [
+          "# ConceptTree 后端架构拆解（四级下钻 + 注释源码）",
+          "",
+          "> 主业务链路：`POST /api/deep-learn/sessions/{session_id}/message`（深学提交作答 → 判题 → 更新五维状态 → 连错 2 次自动重讲 → SSE 返回）。",
+          "",
+        ];
+        const order = ["root", "deeplearn", "answer-flow", "ai", "graph"];
+        const seenCode = new Set();
+        order.forEach((lk) => {
+          const lv = LEVELS[lk];
+          out.push(`\n## ${lv.title}`, "", lv.sub || "", "");
+          (lv.flow || []).forEach((fs, i) => {
+            const n = lv.nodes.find((x) => x.id === fs.node);
+            if (!n) return;
+            const codeKeys = fs.code || n.code || [];
+            out.push(`### 第 ${i + 1} 步 · ${fs.label} — ${n.title.replace("\n", " ")}`, "");
+            out.push(`- **收到什么**：${n.recv || "—"}`);
+            out.push(`- **做什么**：${n.act || "—"}`);
+            out.push(`- **交给谁**：${n.next || "—"}`);
+            out.push(`- **代码位置**：\`${n.loc || "—"}\``);
+            if (n.term) out.push(`- **术语白话**：${n.term}`);
+            if (n.diffs && n.diffs.length) out.push(`- **数据变化**：${n.diffs.map((d) => `\`${d}\``).join("；")}`);
+            codeKeys.filter((k) => SNIPPETS[k]).forEach((ck) => {
+              if (seenCode.has(ck)) return;
+              seenCode.add(ck);
+              out.push("", `\`\`\`python`, buildAnnotatedPython(ck).trimEnd(), `\`\`\``);
+            });
+            out.push("");
+          });
+          if ((lv.edges || []).length) {
+            out.push("#### 连线数据契约", "", "| 连线 | 传递内容与代码位置 |", "| --- | --- |");
+            lv.edges.forEach((e) => {
+              out.push(`| ${esc(e.label || e.id)} | ${(e.contract || []).join("<br>")} |`);
+            });
+            out.push("");
+          }
+        });
+        return out.join("\n");
+      }
+
+      function downloadOfflineHtml() {
+        let html = "<!doctype html>\n" + document.documentElement.outerHTML;
+        html = html.replace('renderLevel("in");', 'currentLevel = "root"; activeStep = 1; renderLevel("in");');
+        downloadBlob("concepttree-backend-architecture.html", html, "text/html;charset=utf-8");
+      }
+
+      function bindDrillButtons() {
+        document.querySelectorAll("[data-drill]").forEach((b) => {
+          b.addEventListener("click", () => navigateTo(b.dataset.drill, "in"));
+        });
+      }
+
+      // Unified step player across ALL levels
+      function goStep(step, animate = true) {
+        const lv = LEVELS[currentLevel];
+        const flow = lv.flow || [];
+        if (!flow.length) return;
+        activeStep = Math.max(1, Math.min(flow.length, step));
+        stepMemory[currentLevel] = activeStep;
+        document.getElementById("st-count").textContent = `${activeStep} / ${flow.length}`;
+        const fs = flow[activeStep - 1];
+        const target = lv.nodes.find((n) => n.id === fs.node) || lv.nodes[0];
+
+        selectedNodeId = target.id;
+        selectedEdgeId = null;
+        highlightSelection();
+        renderInfoPanel(target, fs);
+        renderCodePanel(fs.code || target.code || [], fs.hl || target.hl || []);
+        renderStatePanel(target.diffs || []);
+        renderStepper();
+
+        if (animate && fs.edge) animatePacket(fs.edge);
+
+        if (currentLevel === "answer-flow" && animate && !reduceMotion) {
+          if (activeStep === 3) {
+            svg.querySelectorAll(".q-slot").forEach((s, i) => {
+              s.animate(
+                [{ transform: "translateX(8px)", opacity: 0.4 }, { transform: "translateX(0)", opacity: 0.95 }],
+                { duration: 340, delay: i * 22, fill: "forwards", easing: "cubic-bezier(0.23,1,0.32,1)" },
+              );
+            });
+          }
+          if (activeStep === 6) {
+            svg.querySelectorAll("[data-chip-val]").forEach((el, i) => {
+              el.animate(
+                [{ opacity: 0.2, transform: "translateY(3px)" }, { opacity: 1, transform: "translateY(0)" }],
+                { duration: 280, delay: i * 60, fill: "forwards", easing: "ease-out" },
+              );
+            });
+          }
+        }
+      }
+
+      function stopPlay() {
+        clearInterval(playTimer);
+        playTimer = null;
+        const b = document.getElementById("st-play");
+        if (b) b.textContent = "单步播放";
+      }
+
+      document.getElementById("st-prev").addEventListener("click", () => goStep(activeStep - 1));
+      document.getElementById("st-next").addEventListener("click", () => goStep(activeStep + 1));
+      document.getElementById("st-play").addEventListener("click", () => {
+        if (playTimer) return stopPlay();
+        const total = (LEVELS[currentLevel].flow || []).length;
+        document.getElementById("st-play").textContent = "暂停";
+        if (activeStep >= total) goStep(1);
+        playTimer = setInterval(() => {
+          if (activeStep >= total) return stopPlay();
+          goStep(activeStep + 1);
+        }, 3200);
+      });
+
+      document.getElementById("btn-play-all").addEventListener("click", () => {
+        if (currentLevel !== "root") navigateTo("root", "out");
+        stepMemory.root = 1;
+        goStep(1, false);
+        setTab("info");
+        document.getElementById("st-play").click();
+      });
+
+      document.getElementById("btn-dl-md").addEventListener("click", () => {
+        downloadBlob("concepttree-backend-walkthrough.md", buildFullMarkdown(), "text/markdown;charset=utf-8");
+      });
+      document.getElementById("btn-dl-html").addEventListener("click", downloadOfflineHtml);
+
+      document.addEventListener("keydown", (e) => {
+        const tag = (e.target.tagName || "").toLowerCase();
+        if (tag === "input" || tag === "textarea") return;
+        if (e.key === "/" || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k")) {
+          e.preventDefault();
+          document.getElementById("module-search").focus();
+        } else if (e.key === "Escape" && LEVELS[currentLevel].parent) {
+          navigateTo(LEVELS[currentLevel].parent, "out");
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          goStep(activeStep + 1);
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          goStep(activeStep - 1);
+        }
+      });
+
+      // Cross-level module search
+      const searchInput = document.getElementById("module-search");
+      const searchResults = document.getElementById("search-results");
+      document.getElementById("wiki-badge").textContent =
+        `Wiki v${WIKI.protocol_version} · ${Object.keys(SNIPPETS).length} 个源码锚点已对齐 · ${WIKI.generated_at}`;
+
+      function closeSearch() {
+        searchResults.hidden = true;
+        searchResults.innerHTML = "";
+      }
+
+      searchInput.addEventListener("input", () => {
+        const q = searchInput.value.trim().toLowerCase();
+        if (!q) return closeSearch();
+        const hits = [];
+        Object.entries(LEVELS).forEach(([lk, lv]) => {
+          (lv.nodes || []).forEach((n) => {
+            const hay = `${n.title} ${n.sub || ""} ${n.loc || ""} ${n.recv || ""} ${n.act || ""}`.toLowerCase();
+            if (hay.includes(q)) hits.push({ lk, lvTitle: lv.title, node: n });
+          });
+        });
+        searchResults.innerHTML = hits.length
+          ? hits.slice(0, 10).map((h, i) => `<button type="button" class="sr-item" data-idx="${i}"><strong>${esc(h.node.title.replace("\n", " "))}</strong><span class="sr-lv mono">${esc(h.lvTitle)} · ${esc(h.node.loc || "")}</span></button>`).join("")
+          : '<div style="padding:10px;font-size:12px;color:var(--muted)">没有匹配的模块</div>';
+        searchResults.hidden = false;
+        searchResults.querySelectorAll(".sr-item").forEach((b) => {
+          b.addEventListener("click", () => {
+            const hit = hits[Number(b.dataset.idx)];
+            closeSearch();
+            searchInput.value = "";
+            if (hit.lk !== currentLevel) navigateTo(hit.lk, "in");
+            selectNode(hit.node, true);
+          });
+        });
+      });
+      document.addEventListener("click", (e) => {
+        if (!e.target.closest(".search-box")) closeSearch();
+      });
+
+      renderLevel("in");
+    </script>
+  </body>
+</html>
