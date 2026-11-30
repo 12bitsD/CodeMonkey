@@ -77,6 +77,7 @@ ConceptTree 是一个**学习路径生成器**，能将任何学习目标转化�
 
 | 文档 | 说明 |
 |------|------|
+| **[后端架构交互拆解 Wiki](https://12bitsd.github.io/CodeMonkey/)** | **在线 2D 逐层下钻架构图、主链路滑步演示与逐行代码讲解** |
 | **[CLAUDE.md](./docs/spec/CLAUDE.md)** | **AI session 入口 — 每次先读这个** |
 | [进度总览.md](./docs/spec/进度总览.md) | MVP 完成状态一览 |
 | [后端-通用规范.md](./docs/spec/后端-通用规范.md) | 后端契约与通用约定 |
@@ -111,6 +112,11 @@ ConceptTree 是一个**学习路径生成器**，能将任何学习目标转化�
 │   ├── AI服务Mermaid图解.md
 │   ├── 变更日志.md
 │   └── 学习路径规划器 - MVP PRD（最终版）.md
+├── 📁 wiki/                   ← Human-in-Code Wiki（与源码哈希绑定）
+│   ├── manifest.json          ← 17 个后端符号锚点
+│   ├── flows.json             ← L1–L3 架构图与主链路步骤
+│   ├── annotations.json       ← 模块导读与逐行代码讲解
+│   └── dist/index.html        ← 离线交互页（自动发布至 GitHub Pages）
 └── 📁 devlog/                 ← Session 日志（时效性内容）
     ├── DEVLOG.md              ← 滚动日志（最新在最上）
     └── archive/               ← 历史 session 详细报告
