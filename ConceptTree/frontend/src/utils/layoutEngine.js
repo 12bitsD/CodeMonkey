@@ -9,7 +9,8 @@
  * alternating direction (β1).
  *
  * @param {Array<{id: string, name: string, domain?: string}>} nodes
- * @param {Array<{from_node?: string, to_node?: string, from?: string, to?: string}>} edges
+ * @param {Array<{from_node?: string, to_node?: string,
+ *   from?: string, to?: string}>} edges
  * @param {string} targetNodeId
  * @returns {{ [nodeId: string]: { x: number, y: number } }}
  */
@@ -20,7 +21,9 @@ const ROW_HEIGHT = 220;      // vertical spacing between snake-wrap rows
 const MAX_NODES_PER_ROW = 5; // snake-wrap threshold
 
 export function calculateLayout(nodes, edges, targetNodeId) {
-  if (!Array.isArray(nodes) || nodes.length === 0) return {};
+  if (!Array.isArray(nodes) || nodes.length === 0) {
+    return {};
+  }
 
   const nodeIds = new Set(nodes.map((node) => node.id));
   const nodeById = new Map(nodes.map((node) => [node.id, node]));
@@ -66,12 +69,16 @@ export function calculateLayout(nodes, edges, targetNodeId) {
     children.get(current).sort(byName).forEach((childId) => {
       depth.set(childId, Math.max(depth.get(childId), depth.get(current) + 1));
       indegreeWork.set(childId, indegreeWork.get(childId) - 1);
-      if (indegreeWork.get(childId) === 0) queue.push(childId);
+      if (indegreeWork.get(childId) === 0) {
+        queue.push(childId);
+      }
     });
     queue.sort(byName);
   }
   nodes.forEach((node) => {
-    if (visited.has(node.id)) return;
+    if (visited.has(node.id)) {
+      return;
+    }
     const parentDepths = parents.get(node.id).map((id) => depth.get(id) ?? 0);
     depth.set(node.id, parentDepths.length ? Math.max(...parentDepths) + 1 : 0);
   });
@@ -80,7 +87,9 @@ export function calculateLayout(nodes, edges, targetNodeId) {
   const levels = new Map();
   nodes.forEach((node) => {
     const d = depth.get(node.id) ?? 0;
-    if (!levels.has(d)) levels.set(d, []);
+    if (!levels.has(d)) {
+      levels.set(d, []);
+    }
     levels.get(d).push(node.id);
   });
   const orderedLevels = [...levels.keys()].sort((a, b) => a - b);
@@ -119,7 +128,9 @@ export function calculateLayout(nodes, edges, targetNodeId) {
     const known = ids
       .map((id) => indexById.get(id))
       .filter((v) => Number.isFinite(v));
-    if (known.length === 0) return Number.POSITIVE_INFINITY;
+    if (known.length === 0) {
+      return Number.POSITIVE_INFINITY;
+    }
     return known.reduce((sum, v) => sum + v, 0) / known.length;
   };
   orderedLevels.forEach((d) => {

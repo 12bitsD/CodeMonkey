@@ -2,7 +2,6 @@ from pathlib import Path
 
 import pytest
 
-
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = BACKEND_ROOT / "schema.sql"
 MIGRATION_PATH = BACKEND_ROOT / "sql" / "2026-10-14_admin_control_room.sql"

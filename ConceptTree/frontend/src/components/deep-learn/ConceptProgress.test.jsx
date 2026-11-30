@@ -1,4 +1,3 @@
-import React from "react";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -21,6 +20,7 @@ describe("ConceptProgress", () => {
 
     expect(screen.getByText("3 / 4")).toBeInTheDocument();
     expect(screen.getByText("概念 B").closest("div")).toHaveClass("text-red-700");
-    expect(screen.getByText("概念 C").closest("div")).toHaveClass("text-amber-700");
+    const skipped = screen.getByText("概念 C").closest("div");
+    expect(skipped).toHaveClass("text-amber-700");
   });
 });

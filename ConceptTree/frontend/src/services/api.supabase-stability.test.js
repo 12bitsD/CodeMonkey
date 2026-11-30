@@ -6,7 +6,8 @@ vi.stubGlobal("localStorage", {
   removeItem: vi.fn(),
 });
 
-const { ApiError, buildIdempotencyKey, graphApi, notesApi, plansApi } = await import("./api.js");
+const { ApiError, buildIdempotencyKey, graphApi, notesApi, plansApi } =
+  await import("./api.js");
 
 describe("API recoverable error contract", () => {
   beforeEach(() => {
@@ -64,7 +65,10 @@ describe("API recoverable error contract", () => {
       }),
     );
 
-    await expect(plansApi.update("plan-1", { targetEndDate: "bad" })).rejects.toMatchObject({
+    const updateBadDate = plansApi.update("plan-1", {
+      targetEndDate: "bad",
+    });
+    await expect(updateBadDate).rejects.toMatchObject({
       code: "DATABASE_INVALID_DATA",
       recoverable: false,
     });
@@ -81,11 +85,14 @@ describe("API recoverable error contract", () => {
       "fetch",
       vi.fn().mockResolvedValue({
         status: 200,
-        text: async () => JSON.stringify({ success: true, data: { id: "note_1" } }),
+        text: async () =>
+          JSON.stringify({ success: true, data: { id: "note_1" } }),
       }),
     );
 
-    await notesApi.create("plan-1", "node-1", "content", { idempotencyKey: "note-key" });
+    await notesApi.create("plan-1", "node-1", "content", {
+      idempotencyKey: "note-key",
+    });
 
     const [, options] = fetch.mock.calls[0];
     expect(options.headers["Idempotency-Key"]).toBe("note-key");
@@ -99,7 +106,11 @@ describe("API recoverable error contract", () => {
         text: async () =>
           JSON.stringify({
             success: true,
-            data: { nodeId: "node-1", status: "learned", plan: { progress: 1, total: 2 } },
+            data: {
+              nodeId: "node-1",
+              status: "learned",
+              plan: { progress: 1, total: 2 },
+            },
           }),
       }),
     );
@@ -121,7 +132,11 @@ describe("API recoverable error contract", () => {
         text: async () =>
           JSON.stringify({
             success: true,
-            data: { nodeId: "node-1", status: "learned", plan: { progress: 1, total: 2 } },
+            data: {
+              nodeId: "node-1",
+              status: "learned",
+              plan: { progress: 1, total: 2 },
+            },
           }),
       }),
     );
@@ -141,7 +156,8 @@ describe("API recoverable error contract", () => {
       "fetch",
       vi.fn().mockResolvedValue({
         status: 200,
-        text: async () => JSON.stringify({ success: true, data: { updated: 2 } }),
+        text: async () =>
+          JSON.stringify({ success: true, data: { updated: 2 } }),
       }),
     );
 

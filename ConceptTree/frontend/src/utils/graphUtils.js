@@ -1,5 +1,7 @@
 export const toggleNodeStatus = (currentStatus) => {
-  if (currentStatus === 'learned') return 'unlearned';
+  if (currentStatus === 'learned') {
+    return 'unlearned';
+  }
   return 'learned';
 };
 

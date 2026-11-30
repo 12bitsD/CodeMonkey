@@ -6,7 +6,9 @@ vi.stubGlobal("localStorage", {
   removeItem: vi.fn(),
 });
 
-const { createNoteFromDeepLearn, deepLearnApi } = await import("./deepLearnApi.js");
+const { createNoteFromDeepLearn, deepLearnApi } = await import(
+  "./deepLearnApi.js"
+);
 
 describe("deepLearnApi", () => {
   beforeEach(() => {
@@ -14,22 +16,31 @@ describe("deepLearnApi", () => {
     localStorage.getItem.mockReturnValue(null);
   });
 
-  it("uses the shared /api base exactly once when creating a session", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ success: true, data: { session_id: "session-1" } }),
-      }),
-    );
+  it(
+    "uses the shared /api base exactly once when creating a session",
+    async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue({
+          ok: true,
+          json: async () => ({
+            success: true,
+            data: { session_id: "session-1" },
+          }),
+        }),
+      );
 
-    await deepLearnApi.createSession({ planId: "plan-1", nodeId: "node-1" });
+      await deepLearnApi.createSession({ planId: "plan-1", nodeId: "node-1" });
 
-    const [url, options] = fetch.mock.calls[0];
-    expect(url).toBe("/api/deep-learn/sessions");
-    expect(url).not.toContain("/api/api/");
-    expect(JSON.parse(options.body)).toEqual({ node_id: "node-1", plan_id: "plan-1" });
-  });
+      const [url, options] = fetch.mock.calls[0];
+      expect(url).toBe("/api/deep-learn/sessions");
+      expect(url).not.toContain("/api/api/");
+      expect(JSON.parse(options.body)).toEqual({
+        node_id: "node-1",
+        plan_id: "plan-1",
+      });
+    },
+  );
 
   it("uses the shared /api base exactly once for SSE endpoints", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true }));
@@ -50,7 +61,10 @@ describe("deepLearnApi", () => {
       "fetch",
       vi.fn().mockResolvedValue({
         ok: true,
-        json: async () => ({ success: true, data: { url: "/static/result.png" } }),
+        json: async () => ({
+          success: true,
+          data: { url: "/static/result.png" },
+        }),
       }),
     );
 
@@ -62,29 +76,32 @@ describe("deepLearnApi", () => {
     expect(JSON.parse(options.body)).toEqual({ offer_id: "offer-1" });
   });
 
-  it("preserves the safe server error when illustration generation fails", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: false,
-        status: 429,
-        json: async () => ({
-          detail: {
-            code: "IMAGE_RATE_LIMITED",
-            message: "图像服务请求过于频繁，请稍后重试",
-          },
+  it(
+    "preserves the safe server error when illustration generation fails",
+    async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue({
+          ok: false,
+          status: 429,
+          json: async () => ({
+            detail: {
+              code: "IMAGE_RATE_LIMITED",
+              message: "图像服务请求过于频繁，请稍后重试",
+            },
+          }),
         }),
-      }),
-    );
+      );
 
-    await expect(
-      deepLearnApi.generateIllustration("session-1", "offer-1"),
-    ).rejects.toMatchObject({
-      message: "图像服务请求过于频繁，请稍后重试",
-      code: "IMAGE_RATE_LIMITED",
-      status: 429,
-    });
-  });
+      await expect(
+        deepLearnApi.generateIllustration("session-1", "offer-1"),
+      ).rejects.toMatchObject({
+        message: "图像服务请求过于频繁，请稍后重试",
+        code: "IMAGE_RATE_LIMITED",
+        status: 429,
+      });
+    },
+  );
 
   it("creates deep learn notes through the shared notes endpoint", async () => {
     localStorage.getItem.mockReturnValue("token-1");
@@ -93,12 +110,21 @@ describe("deepLearnApi", () => {
       vi.fn().mockResolvedValue({
         text: async () => JSON.stringify({
           success: true,
-          data: { id: "note-1", planId: "plan-1", nodeId: "node-1", content: "hello" },
+          data: {
+            id: "note-1",
+            planId: "plan-1",
+            nodeId: "node-1",
+            content: "hello",
+          },
         }),
       }),
     );
 
-    await createNoteFromDeepLearn({ planId: "plan-1", nodeId: "node-1", content: "hello" });
+    await createNoteFromDeepLearn({
+      planId: "plan-1",
+      nodeId: "node-1",
+      content: "hello",
+    });
 
     const [url, options] = fetch.mock.calls[0];
     expect(url).toBe("/api/notes");

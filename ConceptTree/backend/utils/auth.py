@@ -12,6 +12,7 @@ SECRET_KEY = settings.JWT_SECRET_KEY
 ALGORITHM = settings.JWT_ALGORITHM
 ACCESS_TOKEN_EXPIRE_DAYS = settings.JWT_EXPIRE_DAYS
 
+# bits:allow(BCS011): FastAPI Depends 要求模块级 HTTPBearer 安全方案实例
 security = HTTPBearer(auto_error=False)
 
 # 内存 Token 黑名单（S7）
@@ -28,7 +29,9 @@ def is_token_blacklisted(token: str) -> bool:
     return token in _token_blacklist
 
 
-def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
+def create_access_token(
+    data: dict, expires_delta: Optional[timedelta] = None
+) -> str:
     """创建JWT token"""
     to_encode = data.copy()
     if expires_delta:

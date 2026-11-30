@@ -4,6 +4,7 @@ import pytest
 
 from models import ChatMessage, ChatRequest
 from routers import ai as ai_router
+from services.ai_service import ChatSession
 
 
 async def _collect_stream(stream):
@@ -25,16 +26,21 @@ def _parse_sse_payload(payload):
 async def test_stream_chat_emits_sources_after_chunks(monkeypatch):
     class StubAIService:
         async def prepare_chat_session(self, **_kwargs):
-            return {
-                "sources": [
+            return ChatSession(
+                messages=[],
+                temperature=0.7,
+                max_tokens=1024,
+                model=None,
+                sources=[
                     {
                         "title": "Attention Is All You Need",
                         "url": "https://example.com/paper",
                         "source": "example.com",
                     }
                 ],
-                "search_status": "done",
-            }
+                search_status="done",
+                language="en-US",
+            )
 
         async def stream_chat_session(self, _session):
             yield "first"
@@ -63,7 +69,15 @@ async def test_stream_chat_emits_sources_after_chunks(monkeypatch):
 async def test_stream_chat_falls_back_when_search_has_no_results(monkeypatch):
     class StubAIService:
         async def prepare_chat_session(self, **_kwargs):
-            return {"sources": [], "search_status": "fallback"}
+            return ChatSession(
+                messages=[],
+                temperature=0.7,
+                max_tokens=1024,
+                model=None,
+                sources=[],
+                search_status="fallback",
+                language="en-US",
+            )
 
         async def stream_chat_session(self, _session):
             yield "plain answer"

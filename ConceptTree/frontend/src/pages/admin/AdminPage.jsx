@@ -1,4 +1,4 @@
-import React from "react";
+import { createElement } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import AdminAccessGate from "./AdminAccessGate";
@@ -22,7 +22,6 @@ export default function AdminPage() {
   const navigate = useNavigate();
   const requestedSection = location.pathname.split("/")[2] || "overview";
   const active = sections[requestedSection] ? requestedSection : "overview";
-  const ActivePanel = sections[active];
 
   return (
     <AdminAccessGate>
@@ -32,7 +31,7 @@ export default function AdminPage() {
           onNavigate={(section) => navigate(`/admin/${section}`)}
           onLock={lock}
         >
-          <ActivePanel />
+          {createElement(sections[active])}
         </AdminShell>
       )}
     </AdminAccessGate>

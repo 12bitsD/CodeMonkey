@@ -1,16 +1,14 @@
-import React from 'react';
-
-const Button = ({ 
-  children, 
-  variant = 'primary', 
-  className = '', 
-  onClick, 
-  icon: Icon, 
-  disabled, 
-  size = 'md' 
+const Button = ({
+  children,
+  variant = 'primary',
+  className = '',
+  onClick,
+  icon: Icon,
+  disabled,
+  size = 'md'
 }) => {
   const baseStyle = "group relative inline-flex items-center justify-center rounded-[7px] font-medium transition-[background-color,color,border-color,box-shadow,transform] duration-150 ease-out disabled:cursor-not-allowed disabled:opacity-45 active:scale-[0.98]";
-  
+
   const sizes = {
     sm: "min-h-8 px-3 py-1.5 text-xs",
     md: "min-h-10 px-4 py-2 text-sm",
@@ -28,16 +26,16 @@ const Button = ({
   const variantStyle = variants[variant] || variants.primary;
 
   return (
-    <button 
-      onClick={onClick} 
-      disabled={disabled} 
+    <button
+      onClick={onClick}
+      disabled={disabled}
       className={`${baseStyle} ${sizes[size]} ${variantStyle} ${className}`}
     >
       {Icon && (
-        <Icon 
-          size={size === 'sm' ? 14 : 16} 
-          strokeWidth={2} 
-          className="mr-2 transition-transform group-hover:scale-105" 
+        <Icon
+          size={size === 'sm' ? 14 : 16}
+          strokeWidth={2}
+          className="mr-2 transition-transform group-hover:scale-105"
         />
       )}
       {children}

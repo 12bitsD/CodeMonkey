@@ -13,13 +13,17 @@ function normalizeWhitespace(text) {
 
 function trimLine(text, maxLength = MAX_LINE_LENGTH) {
   const normalized = normalizeWhitespace(text);
-  if (normalized.length <= maxLength) return normalized;
+  if (normalized.length <= maxLength) {
+    return normalized;
+  }
   return `${normalized.slice(0, maxLength).trim()}...`;
 }
 
 function trimBlock(text, maxLength = MAX_BLOCK_LENGTH) {
   const normalized = normalizeWhitespace(text);
-  if (normalized.length <= maxLength) return normalized;
+  if (normalized.length <= maxLength) {
+    return normalized;
+  }
   return `${normalized.slice(0, maxLength).trim()}\n\n...`;
 }
 
@@ -68,8 +72,12 @@ function extractAssistantInsights(messages) {
       .map((part) => stripMarkdown(part));
 
     for (const paragraph of paragraphs) {
-      if (looksLikeSourceLine(paragraph)) continue;
-      if (/^https?:\/\//i.test(paragraph)) continue;
+      if (looksLikeSourceLine(paragraph)) {
+        continue;
+      }
+      if (/^https?:\/\//i.test(paragraph)) {
+        continue;
+      }
 
       const sentences = paragraph
         .split(/(?<=[。！？!?])\s+|\n+/)
@@ -83,10 +91,14 @@ function extractAssistantInsights(messages) {
         );
 
       candidates.push(...sentences);
-      if (candidates.length >= MAX_CHAT_BULLETS * 3) break;
+      if (candidates.length >= MAX_CHAT_BULLETS * 3) {
+        break;
+      }
     }
 
-    if (candidates.length >= MAX_CHAT_BULLETS * 3) break;
+    if (candidates.length >= MAX_CHAT_BULLETS * 3) {
+      break;
+    }
   }
 
   return Array.from(new Set(candidates)).slice(0, MAX_CHAT_BULLETS);
@@ -97,7 +109,9 @@ export function buildExplainNote(topicTitle, content, nodeName) {
   const safeNodeName = trimLine(nodeName || "未命名知识点");
   const safeContent = trimBlock(content);
 
-  if (!safeContent) return "";
+  if (!safeContent) {
+    return "";
+  }
 
   return normalizeWhitespace(`## 核心内容笔记
 
@@ -117,7 +131,9 @@ export function buildChatSummaryNote(messages, nodeName) {
         .filter((message) => message.content)
     : [];
 
-  if (!normalizedMessages.length) return "";
+  if (!normalizedMessages.length) {
+    return "";
+  }
 
   const userMessages = normalizedMessages
     .filter((message) => message.role === "user")
@@ -128,7 +144,9 @@ export function buildChatSummaryNote(messages, nodeName) {
   const assistantInsights = extractAssistantInsights(assistantMessages);
 
   const userFocus = userMessages.length
-    ? userMessages.map((message) => `- ${trimLine(stripMarkdown(message.content))}`).join("\n")
+    ? userMessages
+        .map((message) => `- ${trimLine(stripMarkdown(message.content))}`)
+        .join("\n")
     : "- 用户暂未留下明确问题";
   const insights = assistantInsights.length
     ? assistantInsights.map((message) => `- ${message}`).join("\n")
@@ -147,7 +165,9 @@ ${insights}`);
 
 export function hasSimilarNote(existingNotes, candidateContent) {
   const normalizedCandidate = normalizeForCompare(candidateContent);
-  if (!normalizedCandidate) return false;
+  if (!normalizedCandidate) {
+    return false;
+  }
 
   return existingNotes.some(
     (note) => normalizeForCompare(note?.content) === normalizedCandidate,

@@ -1,4 +1,5 @@
 """ID生成工具"""
+
 import uuid
 
 

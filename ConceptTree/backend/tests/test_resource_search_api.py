@@ -5,7 +5,9 @@ from psycopg2 import OperationalError
 import routers.graph as graph_router
 
 
-def test_search_node_resources_persists_cache(client, auth_headers_a, monkeypatch):
+def test_search_node_resources_persists_cache(
+    client, auth_headers_a, monkeypatch
+):
     plan_data = {
         "title": "Neural Networks",
         "originalInput": "input",
@@ -84,7 +86,10 @@ def test_search_node_resources_persists_cache(client, auth_headers_a, monkeypatc
     body = resp.json()
     assert body["success"] is True
     assert body["data"]["resourcesAdded"] == 1
-    assert body["data"]["resourceSearchCache"]["items"][0]["source"] == "web_search"
+    assert (
+        body["data"]["resourceSearchCache"]["items"][0]["source"]
+        == "web_search"
+    )
     assert (
         body["data"]["resourceSearchCache"]["items"][0]["reason"]
         == "系统讲解反向传播的核心推导过程"
@@ -93,10 +98,15 @@ def test_search_node_resources_persists_cache(client, auth_headers_a, monkeypatc
     graph = client.get(f"/api/plans/{plan_id}/graph", headers=auth_headers_a)
     assert graph.status_code == 200
     node = graph.json()["data"]["nodes"][0]
-    assert node["resourceSearchCache"]["items"][0]["url"] == "https://example.com/backprop"
+    assert (
+        node["resourceSearchCache"]["items"][0]["url"]
+        == "https://example.com/backprop"
+    )
 
 
-def test_search_node_resources_requires_owner(client, auth_headers_a, auth_headers_b):
+def test_search_node_resources_requires_owner(
+    client, auth_headers_a, auth_headers_b
+):
     plan_data = {
         "title": "Forbidden",
         "originalInput": "input",
@@ -229,7 +239,9 @@ def test_search_node_resources_retries_when_cache_write_connection_drops(
                     raise OperationalError("SSL SYSCALL error: EOF detected")
                 return type("Cursor", (), {"rowcount": 1})()
 
-            return type("Cursor", (), {"fetchone": lambda self: None, "rowcount": 0})()
+            return type(
+                "Cursor", (), {"fetchone": lambda self: None, "rowcount": 0}
+            )()
 
         def commit(self):
             return None
@@ -238,7 +250,9 @@ def test_search_node_resources_retries_when_cache_write_connection_drops(
     def fake_get_db_context():
         yield FakeWriteDb()
 
-    monkeypatch.setattr(graph_router, "get_search_service", lambda: FakeSearchService())
+    monkeypatch.setattr(
+        graph_router, "get_search_service", lambda: FakeSearchService()
+    )
     monkeypatch.setattr(graph_router, "get_ai_service", lambda: FakeAIService())
     monkeypatch.setattr(graph_router, "get_db_context", fake_get_db_context)
     monkeypatch.setattr(

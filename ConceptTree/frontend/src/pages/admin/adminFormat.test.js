@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { dateRangeForDays, formatDuration, formatPercent, statusTone } from "./adminFormat";
+import {
+  dateRangeForDays,
+  formatDuration,
+  formatPercent,
+  statusTone,
+} from "./adminFormat";
 
 describe("admin formatting", () => {
   it("creates a bounded ISO date range", () => {

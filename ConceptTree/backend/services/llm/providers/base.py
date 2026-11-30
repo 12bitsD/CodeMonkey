@@ -1,11 +1,11 @@
-"""Abstract base class for LLM providers"""
+"""Abstract base class and immutable value objects for LLM providers"""
 
 from abc import ABC, abstractmethod
-from typing import List, Dict, Any, Optional, AsyncGenerator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any, AsyncGenerator, Dict, Optional, Sequence
 
 
-@dataclass
+@dataclass(frozen=True)
 class LLMMessage:
     """Standardized message format"""
 
@@ -13,7 +13,7 @@ class LLMMessage:
     content: str
 
 
-@dataclass
+@dataclass(frozen=True)
 class LLMResponse:
     """Standardized response format"""
 
@@ -21,6 +21,28 @@ class LLMResponse:
     usage: Optional[Dict[str, int]] = None
     model: Optional[str] = None
     finish_reason: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class ChatRequest:
+    """Immutable chat completion parameters shared across retries/fallbacks."""
+
+    messages: Sequence[LLMMessage] = field(default_factory=tuple)
+    temperature: float = 0.7
+    max_tokens: int = 4096
+    model: Optional[str] = None
+    response_format: Optional[Dict[str, Any]] = None
+    stream: bool = False
+
+
+@dataclass(frozen=True)
+class ImageRequest:
+    """Immutable image generation parameters."""
+
+    prompt: str
+    model: str = "openai/gpt-image-2"
+    size: str = "1024x1024"
+    quality: str = "standard"
 
 
 class BaseLLMProvider(ABC):
@@ -41,47 +63,23 @@ class BaseLLMProvider(ABC):
     @abstractmethod
     async def chat(
         self,
-        messages: List[LLMMessage],
+        messages: Sequence[LLMMessage],
         temperature: float = 0.7,
         response_format: Optional[Dict] = None,
         max_tokens: int = 4096,
     ) -> LLMResponse:
-        """
-        Send chat completion request.
-
-        Args:
-            messages: List of messages
-            temperature: Sampling temperature
-            response_format: Optional JSON schema for structured output
-
-        Returns:
-            LLMResponse with content and metadata
-        """
-        pass
+        """Send a chat completion request and return standardized content."""
 
     @abstractmethod
     async def chat_stream(
         self,
-        messages: List[LLMMessage],
+        messages: Sequence[LLMMessage],
         temperature: float = 0.7,
         max_tokens: int = 1024,
         model: Optional[str] = None,
     ) -> AsyncGenerator[str, None]:
-        """
-        Stream chat completion, yielding text chunks as they arrive.
-
-        Args:
-            messages: List of messages
-            temperature: Sampling temperature
-            max_tokens: Maximum tokens in response
-            model: Optional model override
-
-        Yields:
-            Text chunks from the LLM response
-        """
-        pass
+        """Stream chat completion, yielding text chunks as they arrive."""
 
     @abstractmethod
     def is_available(self) -> bool:
         """Check if provider is properly configured and available"""
-        pass

@@ -5,8 +5,7 @@ import re
 
 import pytest
 
-
-CORE_TABLES = [
+CORE_TABLES: tuple[str, ...] = (
     "users",
     "user_profiles",
     "plans",
@@ -14,27 +13,26 @@ CORE_TABLES = [
     "edges",
     "learning_sessions",
     "notes",
-]
+)
 
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "schema.sql"
 MIGRATION_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "sql"
-    / "2026-04-16_enable_rls.sql"
+    Path(__file__).resolve().parents[1] / "sql" / "2026-04-16_enable_rls.sql"
 )
 HARDEN_ALL_TABLES_PATH = (
     Path(__file__).resolve().parents[1]
     / "sql"
     / "2026-09-21_harden_all_public_tables_rls.sql"
 )
-ALL_APP_TABLES = CORE_TABLES + [
+ALL_APP_TABLES: tuple[str, ...] = (
+    *CORE_TABLES,
     "deep_learn_sessions",
     "idempotency_keys",
     "completion_notes",
     "user_learning_profile",
     "learning_session_records",
     "teaching_patterns",
-]
+)
 
 
 def _read(path: Path) -> str:
@@ -96,7 +94,9 @@ def test_no_dangerous_public_grants(path: Path):
         sql,
         flags=re.IGNORECASE,
     )
-    assert dangerous == [], f"{path.name} contains dangerous public grants: {dangerous}"
+    assert (
+        dangerous == []
+    ), f"{path.name} contains dangerous public grants: {dangerous}"
 
 
 @pytest.mark.no_db
@@ -108,13 +108,21 @@ def test_rls_is_never_disabled(path: Path):
 
 @pytest.mark.no_db
 def test_all_public_app_tables_are_hardened_by_latest_migration():
-    assert HARDEN_ALL_TABLES_PATH.exists(), "full RLS hardening migration is missing"
+    assert (
+        HARDEN_ALL_TABLES_PATH.exists()
+    ), "full RLS hardening migration is missing"
     sql = _read(HARDEN_ALL_TABLES_PATH)
 
     for table in ALL_APP_TABLES:
         qualified = f"public.{table}"
-        assert f"ALTER TABLE IF EXISTS {qualified} ENABLE ROW LEVEL SECURITY;" in sql
-        assert f"ALTER TABLE IF EXISTS {qualified} FORCE ROW LEVEL SECURITY;" in sql
+        assert (
+            f"ALTER TABLE IF EXISTS {qualified} ENABLE ROW LEVEL SECURITY;"
+            in sql
+        )
+        assert (
+            f"ALTER TABLE IF EXISTS {qualified} FORCE ROW LEVEL SECURITY;"
+            in sql
+        )
         assert f"REVOKE ALL PRIVILEGES ON TABLE {qualified} FROM PUBLIC;" in sql
 
     assert "to_regrole('anon')" in sql

@@ -26,11 +26,15 @@ class _Db:
 @pytest.mark.no_db
 def test_trace_events_require_session_context(monkeypatch):
     monkeypatch.setattr(tracing, "start_trace_buffer", lambda: None)
-    assert tracing.emit_trace_event(event_type="llm", event_name="chat") is False
+    assert (
+        tracing.emit_trace_event(event_type="llm", event_name="chat") is False
+    )
 
     captured = []
     monkeypatch.setattr(tracing._QUEUE, "put_nowait", captured.append)
-    with tracing.trace_scope(session_id="session-1", user_id="user-1", request_id="req-1"):
+    with tracing.trace_scope(
+        session_id="session-1", user_id="user-1", request_id="req-1"
+    ):
         accepted = tracing.emit_trace_event(
             event_type="llm",
             event_name="chat",
@@ -81,7 +85,9 @@ def test_trace_query_returns_safe_camel_case_shape():
 
 @pytest.mark.no_db
 def test_trace_cursor_round_trip_and_invalid_cursor():
-    cursor = tracing._encode_trace_cursor("2026-10-14T10:00:00+00:00", "event-1")
+    cursor = tracing._encode_trace_cursor(
+        "2026-10-14T10:00:00+00:00", "event-1"
+    )
     assert tracing._decode_trace_cursor(cursor) == (
         "2026-10-14T10:00:00+00:00",
         "event-1",
@@ -104,4 +110,4 @@ def test_trace_persistence_failure_is_fail_open(monkeypatch):
     monkeypatch.setattr(tracing, "get_db_context", lambda: _FailingContext())
 
     # Trace storage is diagnostic-only and must never fail a learner request.
-    tracing._persist_batch([{"event_type": "interaction"}])
+    tracing._trace_worker.persist_batch([{"event_type": "interaction"}])

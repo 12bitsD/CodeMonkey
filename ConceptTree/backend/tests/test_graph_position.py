@@ -88,7 +88,9 @@ def test_update_node_position_node_not_found(client, auth_headers_a):
     assert resp.status_code == 404
 
 
-def test_update_node_position_forbidden_other_user(client, auth_headers_a, auth_headers_b):
+def test_update_node_position_forbidden_other_user(
+    client, auth_headers_a, auth_headers_b
+):
     plan_data = {
         "title": "位置测试",
         "originalInput": "input",
@@ -229,7 +231,9 @@ def test_bulk_update_node_positions_plan_not_found(client, auth_headers_a):
     assert resp.status_code == 404
 
 
-def test_bulk_update_node_positions_forbidden_other_user(client, auth_headers_a, auth_headers_b):
+def test_bulk_update_node_positions_forbidden_other_user(
+    client, auth_headers_a, auth_headers_b
+):
     plan_data = {
         "title": "批量位置测试",
         "originalInput": "input",

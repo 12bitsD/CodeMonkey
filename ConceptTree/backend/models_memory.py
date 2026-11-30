@@ -16,15 +16,17 @@ ProceduralPatternKey = Literal[
     "ideal_pace",
 ]
 
-_PROCEDURAL_KEY_VALUES: dict[str, set[str]] = {
-    "effective_analogy_type": {"code", "math", "daily", "visual"},
-    "optimal_question_density": {"1", "2", "3"},
-    "preferred_explanation_order": {"concrete_first", "abstract_first"},
-    "common_misconception_pattern": set(),  # free text
-    "ideal_pace": {"slow", "normal", "fast"},
+_PROCEDURAL_KEY_VALUES: dict[str, frozenset[str]] = {
+    "effective_analogy_type": frozenset({"code", "math", "daily", "visual"}),
+    "optimal_question_density": frozenset({"1", "2", "3"}),
+    "preferred_explanation_order": frozenset(
+        {"concrete_first", "abstract_first"}
+    ),
+    "common_misconception_pattern": frozenset(),  # free text
+    "ideal_pace": frozenset({"slow", "normal", "fast"}),
 }
 
-VALID_PROCEDURAL_KEYS: set[str] = set(_PROCEDURAL_KEY_VALUES.keys())
+VALID_PROCEDURAL_KEYS: frozenset[str] = frozenset(_PROCEDURAL_KEY_VALUES)
 
 _DIAGRAM_ID_PATTERN = re.compile(r"^[a-zA-Z][a-zA-Z0-9_-]{0,31}$")
 _MAX_DIAGRAM_BYTES = 8 * 1024
@@ -79,9 +81,14 @@ class DiagramSpec(BaseModel):
         if len(node_ids) != len(set(node_ids)):
             raise ValueError("diagram node ids must be unique")
         known_ids = set(node_ids)
-        if any(edge.source not in known_ids or edge.target not in known_ids for edge in self.edges):
+        if any(
+            edge.source not in known_ids or edge.target not in known_ids
+            for edge in self.edges
+        ):
             raise ValueError("diagram edges must reference existing nodes")
-        payload = json.dumps(self.model_dump(mode="json"), ensure_ascii=False).encode("utf-8")
+        payload = json.dumps(
+            self.model_dump(mode="json"), ensure_ascii=False
+        ).encode("utf-8")
         if len(payload) > _MAX_DIAGRAM_BYTES:
             raise ValueError("diagram payload exceeds 8 KiB")
         return self
@@ -96,12 +103,18 @@ class VisualDecision(BaseModel):
 
     @model_validator(mode="after")
     def validate_payload(self) -> "VisualDecision":
-        if self.visual_type == "none" and (self.diagram or self.illustration_prompt):
+        has_diagram = self.diagram is not None
+        has_prompt = bool(self.illustration_prompt)
+        if self.visual_type == "none" and (has_diagram or has_prompt):
             raise ValueError("none decisions cannot include a visual payload")
-        if self.visual_type == "diagram" and (not self.diagram or self.illustration_prompt):
+        if self.visual_type == "diagram" and (not has_diagram or has_prompt):
             raise ValueError("diagram decisions require only a diagram payload")
-        if self.visual_type == "illustration" and (self.diagram or not self.illustration_prompt):
-            raise ValueError("illustration decisions require only an illustration prompt")
+        if self.visual_type == "illustration" and (
+            has_diagram or not has_prompt
+        ):
+            raise ValueError(
+                "illustration decisions require only an illustration prompt"
+            )
         return self
 
 

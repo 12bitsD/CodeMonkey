@@ -3,17 +3,18 @@ import pytest
 import services.deep_learn.agents.visual_decision as visual_module
 from services.deep_learn.agents.visual_decision import VisualDecisionAgent
 
-
-pytestmark = pytest.mark.no_db
+pytestmark = pytest.mark.no_db  # bits:allow(BCS011): pytest 模块级标记
 
 
 @pytest.mark.asyncio
-async def test_visual_decision_agent_returns_a_valid_diagram_in_the_requested_language(monkeypatch):
+async def test_visual_decision_agent_returns_diagram_in_requested_language(
+    monkeypatch,
+):
     calls = []
 
     class FakeClient:
-        async def chat_json(self, system, user, **kwargs):
-            calls.append((system, user, kwargs))
+        async def chat_json(self, *, system_prompt, user_prompt, **kwargs):
+            calls.append((system_prompt, user_prompt, kwargs))
             return {
                 "visual_type": "diagram",
                 "diagram": {
@@ -21,11 +22,27 @@ async def test_visual_decision_agent_returns_a_valid_diagram_in_the_requested_la
                     "title": "导数关系图",
                     "layout": "flow",
                     "nodes": [
-                        {"id": "secant", "title": "割线", "summary": "平均变化", "details": {}},
-                        {"id": "tangent", "title": "切线", "summary": "瞬时变化", "role": "core", "details": {}},
+                        {
+                            "id": "secant",
+                            "title": "割线",
+                            "summary": "平均变化",
+                            "details": {},
+                        },
+                        {
+                            "id": "tangent",
+                            "title": "切线",
+                            "summary": "瞬时变化",
+                            "role": "core",
+                            "details": {},
+                        },
                     ],
                     "edges": [
-                        {"source": "secant", "target": "tangent", "relation": "prerequisite", "label": "取极限"},
+                        {
+                            "source": "secant",
+                            "target": "tangent",
+                            "relation": "prerequisite",
+                            "label": "取极限",
+                        },
                     ],
                 },
                 "illustration_prompt": None,
@@ -48,7 +65,9 @@ async def test_visual_decision_agent_returns_a_valid_diagram_in_the_requested_la
 
 
 @pytest.mark.asyncio
-async def test_visual_decision_agent_fails_closed_on_an_invalid_graph(monkeypatch):
+async def test_visual_decision_agent_fails_closed_on_an_invalid_graph(
+    monkeypatch,
+):
     class FakeClient:
         async def chat_json(self, *_args, **_kwargs):
             return {
@@ -58,7 +77,12 @@ async def test_visual_decision_agent_fails_closed_on_an_invalid_graph(monkeypatc
                     "title": "坏图",
                     "layout": "flow",
                     "nodes": [
-                        {"id": "only", "title": "唯一节点", "summary": "不够", "details": {}},
+                        {
+                            "id": "only",
+                            "title": "唯一节点",
+                            "summary": "不够",
+                            "details": {},
+                        },
                     ],
                     "edges": [],
                 },

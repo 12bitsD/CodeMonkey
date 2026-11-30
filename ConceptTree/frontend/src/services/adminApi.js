@@ -13,7 +13,11 @@ const buildQuery = (params = {}) => {
   return encoded ? `?${encoded}` : "";
 };
 
-const adminRequest = async (endpoint, options = {}, notifyOnUnauthorized = true) => {
+const adminRequest = async (
+  endpoint,
+  options = {},
+  notifyOnUnauthorized = true,
+) => {
   try {
     return await fetchApi(`/admin${endpoint}`, {
       ...options,

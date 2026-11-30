@@ -1,55 +1,66 @@
-const BLOCKED_ELEMENTS = 'script,iframe,object,embed,form,input,button,meta,base,link';
+const BLOCKED_ELEMENTS =
+  "script,iframe,object,embed,form,input,button,meta,base,link";
+const DATA_IMAGE_URL = /^data:image\/(png|jpe?g|gif|webp);base64,/i;
 
 function escapeHtml(value) {
-  return String(value || '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#039;');
+  return String(value || "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
 }
 
 function isSafeUrl(value, attribute) {
-  const url = String(value || '').trim();
-  if (!url) return true;
-  if (/^(https?:|mailto:|#|\/)/i.test(url)) return true;
-  return attribute === 'src' && /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(url);
+  const url = String(value || "").trim();
+  if (!url) {
+    return true;
+  }
+  if (/^(https?:|mailto:|#|\/)/i.test(url)) {
+    return true;
+  }
+  return attribute === "src" && DATA_IMAGE_URL.test(url);
 }
 
-export function sanitizeRenderedHtml(contentHtml) {
-  const parsed = new DOMParser().parseFromString(
-    `<body>${String(contentHtml || '')}</body>`,
-    'text/html',
-  );
-  parsed.body.querySelectorAll(BLOCKED_ELEMENTS).forEach(element => element.remove());
-  parsed.body.querySelectorAll('*').forEach(element => {
-    Array.from(element.attributes).forEach(attribute => {
-      const name = attribute.name.toLowerCase();
-      if (name.startsWith('on') || name === 'style') {
-        element.removeAttribute(attribute.name);
-        return;
-      }
-      if ((name === 'href' || name === 'src') && !isSafeUrl(attribute.value, name)) {
-        element.removeAttribute(attribute.name);
-      }
-    });
-    if (element.tagName === 'A' && element.hasAttribute('href')) {
-      element.setAttribute('rel', 'noopener noreferrer');
+function sanitizeElement(element) {
+  Array.from(element.attributes).forEach((attribute) => {
+    const name = attribute.name.toLowerCase();
+    if (name.startsWith("on") || name === "style") {
+      element.removeAttribute(attribute.name);
+      return;
+    }
+    const isLinkAttr = name === "href" || name === "src";
+    if (isLinkAttr && !isSafeUrl(attribute.value, name)) {
+      element.removeAttribute(attribute.name);
     }
   });
+  if (element.tagName === "A" && element.hasAttribute("href")) {
+    element.setAttribute("rel", "noopener noreferrer");
+  }
+}
+
+function sanitizeRenderedHtml(contentHtml) {
+  const parsed = new DOMParser().parseFromString(
+    `<body>${String(contentHtml || "")}</body>`,
+    "text/html",
+  );
+  parsed.body
+    .querySelectorAll(BLOCKED_ELEMENTS)
+    .forEach((element) => element.remove());
+  parsed.body.querySelectorAll("*").forEach(sanitizeElement);
   return parsed.body.innerHTML;
 }
 
 export function buildCompletionHtmlDocument({
   title,
   contentHtml,
-  generatedLabel = '',
-  language = 'en-US',
+  generatedLabel = "",
+  language = "en-US",
 }) {
   const safeTitle = escapeHtml(title);
   const safeGeneratedLabel = escapeHtml(generatedLabel);
   const safeContent = sanitizeRenderedHtml(contentHtml);
-  const lang = language === 'zh-CN' ? 'zh-CN' : 'en-US';
+  const lang = language === "zh-CN" ? "zh-CN" : "en-US";
 
   return `<!doctype html>
 <html lang="${lang}">
@@ -80,16 +91,4 @@ export function buildCompletionHtmlDocument({
   </article>
 </body>
 </html>`;
-}
-
-export function downloadHtmlDocument(documentHtml, filename) {
-  const blob = new Blob([documentHtml], { type: 'text/html;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
 }

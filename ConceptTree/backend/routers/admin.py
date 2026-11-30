@@ -4,8 +4,8 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
-from database import DbSession, get_db
 from config import settings
+from database import DbSession, get_db
 from models_admin import AdminSessionRequest
 from services.admin.access import (
     ADMIN_COOKIE_NAME,
@@ -30,28 +30,54 @@ from utils.auth import add_token_to_blacklist, get_current_user_id
 from utils.limiter import limiter
 from utils.observability import get_metrics_snapshot
 
+NOT_FOUND = "NOT_FOUND"
 
+# bits:allow(BCS011): FastAPI 路由注册表
 router = APIRouter(prefix="/api/admin", tags=["Admin"])
 
 
-def _date_range(start: datetime | None, end: datetime | None) -> tuple[datetime, datetime]:
+def _date_range(
+    start: datetime | None, end: datetime | None
+) -> tuple[datetime, datetime]:
     resolved_end = end or datetime.now(timezone.utc)
     resolved_start = start or (resolved_end - timedelta(days=7))
     if resolved_start >= resolved_end:
         raise HTTPException(
             status_code=400,
-            detail={"code": "INVALID_DATE_RANGE", "message": "开始时间必须早于结束时间"},
+            detail={
+                "code": "INVALID_DATE_RANGE",
+                "message": "开始时间必须早于结束时间",
+            },
         )
     if resolved_end - resolved_start > timedelta(days=90):
         raise HTTPException(
             status_code=400,
-            detail={"code": "DATE_RANGE_TOO_LARGE", "message": "查询范围不能超过90天"},
+            detail={
+                "code": "DATE_RANGE_TOO_LARGE",
+                "message": "查询范围不能超过90天",
+            },
         )
     return resolved_start, resolved_end
 
 
 def _audit_request_id(request: Request) -> str | None:
     return getattr(request.state, "request_id", None)
+
+
+def _require_found(data: dict | None, message: str) -> dict:
+    if not data:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": NOT_FOUND, "message": message},
+        )
+    return data
+
+
+def _range_payload(start: datetime, end: datetime, data: dict) -> dict:
+    return {
+        "success": True,
+        "data": {"range": {"start": start, "end": end}, **data},
+    }
 
 
 @router.post("/auth/session")
@@ -68,7 +94,11 @@ def create_admin_session(
     return {
         "success": True,
         "data": {
-            "user": {"id": admin["id"], "email": admin["email"], "role": "admin"},
+            "user": {
+                "id": admin["id"],
+                "email": admin["email"],
+                "role": "admin",
+            },
             "expiresIn": 60 * settings.ADMIN_SESSION_TTL_MINUTES,
         },
     }
@@ -111,9 +141,12 @@ def admin_overview(
         action="dashboard.read",
         resource_type="overview",
         request_id=_audit_request_id(request),
-        metadata={"start": resolved_start.isoformat(), "end": resolved_end.isoformat()},
+        metadata={
+            "start": resolved_start.isoformat(),
+            "end": resolved_end.isoformat(),
+        },
     )
-    return {"success": True, "data": {"range": {"start": resolved_start, "end": resolved_end}, **data}}
+    return _range_payload(resolved_start, resolved_end, data)
 
 
 @router.get("/timeseries")
@@ -164,9 +197,7 @@ def admin_user_detail(
     admin_user_id: str = Depends(require_admin),
     db: DbSession = Depends(get_db),
 ):
-    data = get_user_detail(db, user_id)
-    if not data:
-        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "用户不存在"})
+    data = _require_found(get_user_detail(db, user_id), "用户不存在")
     record_admin_read(
         db,
         admin_user_id=admin_user_id,
@@ -220,9 +251,7 @@ def admin_session_detail(
     admin_user_id: str = Depends(require_admin),
     db: DbSession = Depends(get_db),
 ):
-    data = get_session_detail(db, session_id)
-    if not data:
-        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "会话不存在"})
+    data = _require_found(get_session_detail(db, session_id), "会话不存在")
     record_admin_read(
         db,
         admin_user_id=admin_user_id,
@@ -243,9 +272,7 @@ def admin_session_trace(
     admin_user_id: str = Depends(require_admin),
     db: DbSession = Depends(get_db),
 ):
-    session = get_session_detail(db, session_id)
-    if not session:
-        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "会话不存在"})
+    session = _require_found(get_session_detail(db, session_id), "会话不存在")
     events = list_session_trace(db, session_id, limit=limit, cursor=cursor)
     record_admin_read(
         db,
@@ -275,7 +302,7 @@ def admin_ai_usage(
         resource_type="ai_usage",
         request_id=_audit_request_id(request),
     )
-    return {"success": True, "data": {"range": {"start": resolved_start, "end": resolved_end}, **data}}
+    return _range_payload(resolved_start, resolved_end, data)
 
 
 @router.get("/system-health")

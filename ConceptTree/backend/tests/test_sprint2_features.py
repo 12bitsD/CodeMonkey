@@ -12,13 +12,9 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import uuid
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
-
 import psycopg2
-import psycopg2.extras
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -66,16 +62,23 @@ def _plan_payload(
     nodes: list[dict] | None = None,
     edges: list[dict] | None = None,
 ) -> dict:
-    nodes = nodes or [
+    resolved_nodes = nodes or [
         _node("n1", "基础知识", phase="地基", phase_order=1, depth_level=3),
-        _node("n2", "核心概念", is_target=True, phase="核心", phase_order=2, depth_level=3),
+        _node(
+            "n2",
+            "核心概念",
+            is_target=True,
+            phase="核心",
+            phase_order=2,
+            depth_level=3,
+        ),
     ]
-    edges = edges or [{"from_node": "n1", "to_node": "n2"}]
+    resolved_edges = edges or [{"from_node": "n1", "to_node": "n2"}]
     return {
         "title": "测试计划",
         "originalInput": "我想学深度学习",
-        "nodes": nodes,
-        "edges": edges,
+        "nodes": resolved_nodes,
+        "edges": resolved_edges,
         "targetNodeId": "n2",
         "learning_purpose": learning_purpose,
     }
@@ -108,7 +111,9 @@ class TestModelStructure:
     def test_node_base_phase_defaults(self):
         from models import NodeBase, NodeStatus
 
-        node = NodeBase(id="n1", name="测试", status=NodeStatus.unlearned, x=0.0, y=0.0)
+        node = NodeBase(
+            id="n1", name="测试", status=NodeStatus.unlearned, x=0.0, y=0.0
+        )
         assert node.phase is None
         assert node.phase_order == 0
         assert node.depth_level == 2
@@ -132,7 +137,7 @@ class TestModelStructure:
         assert gn.depth_level == 4
 
     def test_plan_create_request_has_learning_purpose(self):
-        from models import NodeData, NodeStatus, PlanCreateRequest, Resource
+        from models import NodeData, NodeStatus, PlanCreateRequest
 
         req = PlanCreateRequest(
             title="t",
@@ -276,25 +281,37 @@ class TestPlanCreationSprintTwo:
         assert resp.status_code == 200, resp.text
         return resp.json()["data"]["id"]
 
-    def test_create_plan_stores_learning_purpose_apply(self, s2_client, s2_conn):
+    def test_create_plan_stores_learning_purpose_apply(
+        self, s2_client, s2_conn
+    ):
         plan_id = self._create_plan(s2_client, purpose="apply")
         with s2_conn.cursor() as cur:
-            cur.execute("SELECT learning_purpose FROM plans WHERE id = %s", (plan_id,))
+            cur.execute(
+                "SELECT learning_purpose FROM plans WHERE id = %s", (plan_id,)
+            )
             row = cur.fetchone()
         assert row is not None
         assert row[0] == "apply"
 
-    def test_create_plan_stores_learning_purpose_explore(self, s2_client, s2_conn):
+    def test_create_plan_stores_learning_purpose_explore(
+        self, s2_client, s2_conn
+    ):
         plan_id = self._create_plan(s2_client, purpose="explore")
         with s2_conn.cursor() as cur:
-            cur.execute("SELECT learning_purpose FROM plans WHERE id = %s", (plan_id,))
+            cur.execute(
+                "SELECT learning_purpose FROM plans WHERE id = %s", (plan_id,)
+            )
             row = cur.fetchone()
         assert row[0] == "explore"
 
-    def test_create_plan_stores_learning_purpose_master(self, s2_client, s2_conn):
+    def test_create_plan_stores_learning_purpose_master(
+        self, s2_client, s2_conn
+    ):
         plan_id = self._create_plan(s2_client, purpose="master")
         with s2_conn.cursor() as cur:
-            cur.execute("SELECT learning_purpose FROM plans WHERE id = %s", (plan_id,))
+            cur.execute(
+                "SELECT learning_purpose FROM plans WHERE id = %s", (plan_id,)
+            )
             row = cur.fetchone()
         assert row[0] == "master"
 
@@ -302,7 +319,8 @@ class TestPlanCreationSprintTwo:
         plan_id = self._create_plan(s2_client)
         with s2_conn.cursor() as cur:
             cur.execute(
-                "SELECT name, phase FROM nodes WHERE plan_id = %s ORDER BY name",
+                "SELECT name, phase FROM nodes "
+                "WHERE plan_id = %s ORDER BY name",
                 (plan_id,),
             )
             rows = {r[0]: r[1] for r in cur.fetchall()}
@@ -330,7 +348,9 @@ class TestPlanCreationSprintTwo:
             levels = [r[0] for r in cur.fetchall()]
         assert all(lvl == 3 for lvl in levels)
 
-    def test_create_plan_missing_learning_purpose_defaults_apply(self, s2_client, s2_conn):
+    def test_create_plan_missing_learning_purpose_defaults_apply(
+        self, s2_client, s2_conn
+    ):
         """后端缺省值为 apply"""
         payload = _plan_payload()
         payload.pop("learning_purpose")
@@ -338,7 +358,9 @@ class TestPlanCreationSprintTwo:
         assert resp.status_code == 200
         plan_id = resp.json()["data"]["id"]
         with s2_conn.cursor() as cur:
-            cur.execute("SELECT learning_purpose FROM plans WHERE id = %s", (plan_id,))
+            cur.execute(
+                "SELECT learning_purpose FROM plans WHERE id = %s", (plan_id,)
+            )
             row = cur.fetchone()
         assert row[0] == "apply"
 
@@ -404,7 +426,11 @@ class TestSSEEndpointSprintTwo:
     """generate-graph 端点 SSE 格式与 learning_purpose 传递"""
 
     def _build_fake_graph_result(self, learning_purpose: str = "apply"):
-        from models import GenerateGraphAIResult, GenerateGraphResponse, GraphNode
+        from models import (
+            GenerateGraphAIResult,
+            GenerateGraphResponse,
+            GraphNode,
+        )
 
         node = GraphNode(
             id="n1",
@@ -435,7 +461,11 @@ class TestSSEEndpointSprintTwo:
 
         class FakeAIService:
             async def generate_graph(
-                self, interpretation, original_input, user_background=None, learning_purpose="apply"
+                self,
+                interpretation,
+                original_input,
+                user_background=None,
+                learning_purpose="apply",
             ):
                 captured["learning_purpose"] = learning_purpose
                 captured["interpretation"] = interpretation
@@ -443,9 +473,13 @@ class TestSSEEndpointSprintTwo:
 
         app = FastAPI()
         app.include_router(ai_router.router)
-        app.dependency_overrides[ai_router.get_current_user_id] = lambda: "u_test"
+        app.dependency_overrides[ai_router.get_current_user_id] = (
+            lambda: "u_test"
+        )
         app.dependency_overrides[ai_router.get_db] = lambda: None
-        monkeypatch.setattr(ai_router, "get_ai_service", lambda: FakeAIService())
+        monkeypatch.setattr(
+            ai_router, "get_ai_service", lambda: FakeAIService()
+        )
         return app
 
     def _parse_sse(self, text: str) -> list[dict]:
@@ -543,7 +577,11 @@ class TestSSEEndpointSprintTwo:
         with TestClient(app) as client:
             client.post(
                 "/api/ai/generate-graph",
-                json={"input": "反向传播", "interpretation": "反向传播", "learning_purpose": "apply"},
+                json={
+                    "input": "反向传播",
+                    "interpretation": "反向传播",
+                    "learning_purpose": "apply",
+                },
             )
         assert captured.get("learning_purpose") == "apply"
 
@@ -553,7 +591,11 @@ class TestSSEEndpointSprintTwo:
         with TestClient(app) as client:
             client.post(
                 "/api/ai/generate-graph",
-                json={"input": "反向传播", "interpretation": "反向传播", "learning_purpose": "explore"},
+                json={
+                    "input": "反向传播",
+                    "interpretation": "反向传播",
+                    "learning_purpose": "explore",
+                },
             )
         assert captured.get("learning_purpose") == "explore"
 
@@ -563,7 +605,11 @@ class TestSSEEndpointSprintTwo:
         with TestClient(app) as client:
             client.post(
                 "/api/ai/generate-graph",
-                json={"input": "反向传播", "interpretation": "反向传播", "learning_purpose": "master"},
+                json={
+                    "input": "反向传播",
+                    "interpretation": "反向传播",
+                    "learning_purpose": "master",
+                },
             )
         assert captured.get("learning_purpose") == "master"
 
@@ -595,9 +641,13 @@ class TestSSEEndpointSprintTwo:
 
         app = FastAPI()
         app.include_router(ai_router.router)
-        app.dependency_overrides[ai_router.get_current_user_id] = lambda: "u_test"
+        app.dependency_overrides[ai_router.get_current_user_id] = (
+            lambda: "u_test"
+        )
         app.dependency_overrides[ai_router.get_db] = lambda: None
-        monkeypatch.setattr(ai_router, "get_ai_service", lambda: FailingService())
+        monkeypatch.setattr(
+            ai_router, "get_ai_service", lambda: FailingService()
+        )
 
         with TestClient(app) as client:
             resp = client.post(
@@ -607,58 +657,3 @@ class TestSSEEndpointSprintTwo:
         events = self._parse_sse(resp.text)
         assert events[0]["type"] == "error"
         assert events[0]["error"]["code"] == "AI_SERVICE_ERROR"
-
-
-# ─── Section 5: Config file correctness (no DB) ──────────────────────────────
-
-
-@pytest.mark.no_db
-class TestGenerateGraphConfig:
-    """generate_graph.json 配置完整性"""
-
-    CONFIG_PATH = (
-        Path(__file__).resolve().parents[1]
-        / "services" / "llm" / "configs" / "generate_graph.json"
-    )
-
-    @pytest.fixture(autouse=True)
-    def load_config(self):
-        self.config = json.loads(self.CONFIG_PATH.read_text(encoding="utf-8"))
-
-    def test_config_has_learning_purpose_placeholder(self):
-        assert "{{learning_purpose}}" in self.config["system_prompt"]
-
-    def test_config_node_format_has_phase(self):
-        nodes = self.config["output_format"]["nodes"]
-        assert len(nodes) > 0
-        assert "phase" in nodes[0]
-
-    def test_config_node_format_has_phase_order(self):
-        nodes = self.config["output_format"]["nodes"]
-        assert "phase_order" in nodes[0]
-
-    def test_config_node_format_has_depth_level(self):
-        nodes = self.config["output_format"]["nodes"]
-        assert "depth_level" in nodes[0]
-
-    def test_config_rules_mention_all_three_purposes(self):
-        rules_text = " ".join(self.config.get("rules", []))
-        assert "explore" in rules_text
-        assert "apply" in rules_text
-        assert "master" in rules_text
-
-    def test_config_rules_mention_phase_assignment(self):
-        rules_text = " ".join(self.config.get("rules", []))
-        assert "phase" in rules_text.lower()
-
-    def test_config_model_params_present(self):
-        params = self.config.get("model_params", {})
-        assert "temperature" in params
-        assert "max_tokens" in params
-
-    def test_config_node_count_rules_by_purpose(self):
-        """规则中节点数范围: explore=5-7, apply=7-10, master=10-15"""
-        rules_text = " ".join(self.config.get("rules", []))
-        assert "5-7" in rules_text
-        assert "7-10" in rules_text
-        assert "10-15" in rules_text

@@ -40,7 +40,11 @@ def test_get_notes_with_notes(client, auth_headers_a):
 
     client.post(
         "/api/notes",
-        json={"planId": plan_id, "nodeId": "note_node_1", "content": "测试笔记"},
+        json={
+            "planId": plan_id,
+            "nodeId": "note_node_1",
+            "content": "测试笔记",
+        },
         headers=auth_headers_a,
     )
 
@@ -138,12 +142,20 @@ def test_get_notes_filter_by_search(client, auth_headers_a):
 
     client.post(
         "/api/notes",
-        json={"planId": plan_id, "nodeId": "search_node_1", "content": "矩阵乘法的笔记"},
+        json={
+            "planId": plan_id,
+            "nodeId": "search_node_1",
+            "content": "矩阵乘法的笔记",
+        },
         headers=auth_headers_a,
     )
     client.post(
         "/api/notes",
-        json={"planId": plan_id, "nodeId": "search_node_1", "content": "链式法则的笔记"},
+        json={
+            "planId": plan_id,
+            "nodeId": "search_node_1",
+            "content": "链式法则的笔记",
+        },
         headers=auth_headers_a,
     )
 
@@ -200,7 +212,11 @@ def test_create_note_node_not_found(client, auth_headers_a):
 
     resp = client.post(
         "/api/notes",
-        json={"planId": plan_id, "nodeId": "nonexistent_node", "content": "笔记"},
+        json={
+            "planId": plan_id,
+            "nodeId": "nonexistent_node",
+            "content": "笔记",
+        },
         headers=auth_headers_a,
     )
     assert resp.status_code == 404
@@ -240,7 +256,9 @@ def test_create_note_content_empty(client, auth_headers_a):
     assert resp.status_code == 400
 
 
-def test_create_note_forbidden_other_user(client, auth_headers_a, auth_headers_b):
+def test_create_note_forbidden_other_user(
+    client, auth_headers_a, auth_headers_b
+):
     plan_data = {
         "title": "用户A的计划",
         "originalInput": "input",
@@ -268,7 +286,11 @@ def test_create_note_forbidden_other_user(client, auth_headers_a, auth_headers_b
 
     resp = client.post(
         "/api/notes",
-        json={"planId": plan_id, "nodeId": "other_user_node", "content": "笔记"},
+        json={
+            "planId": plan_id,
+            "nodeId": "other_user_node",
+            "content": "笔记",
+        },
         headers=auth_headers_b,
     )
     assert resp.status_code == 403
@@ -288,7 +310,9 @@ def test_update_note_not_found(client, auth_headers_a):
     assert resp.status_code == 404
 
 
-def test_update_note_forbidden_other_user(client, auth_headers_a, auth_headers_b):
+def test_update_note_forbidden_other_user(
+    client, auth_headers_a, auth_headers_b
+):
     plan_data = {
         "title": "测试计划",
         "originalInput": "input",
@@ -357,7 +381,11 @@ def test_update_note_content_empty(client, auth_headers_a):
 
     note_resp = client.post(
         "/api/notes",
-        json={"planId": plan_id, "nodeId": "empty_update_node", "content": "原内容"},
+        json={
+            "planId": plan_id,
+            "nodeId": "empty_update_node",
+            "content": "原内容",
+        },
         headers=auth_headers_a,
     )
     note_id = note_resp.json()["data"]["id"]
@@ -398,7 +426,11 @@ def test_update_note_success(client, auth_headers_a):
 
     note_resp = client.post(
         "/api/notes",
-        json={"planId": plan_id, "nodeId": "success_update_node", "content": "原内容"},
+        json={
+            "planId": plan_id,
+            "nodeId": "success_update_node",
+            "content": "原内容",
+        },
         headers=auth_headers_a,
     )
     note_id = note_resp.json()["data"]["id"]
@@ -424,7 +456,9 @@ def test_delete_note_not_found(client, auth_headers_a):
     assert resp.status_code == 404
 
 
-def test_delete_note_forbidden_other_user(client, auth_headers_a, auth_headers_b):
+def test_delete_note_forbidden_other_user(
+    client, auth_headers_a, auth_headers_b
+):
     plan_data = {
         "title": "测试计划",
         "originalInput": "input",
@@ -489,7 +523,11 @@ def test_delete_note_success(client, auth_headers_a):
 
     note_resp = client.post(
         "/api/notes",
-        json={"planId": plan_id, "nodeId": "del_success_node", "content": "要删除的笔记"},
+        json={
+            "planId": plan_id,
+            "nodeId": "del_success_node",
+            "content": "要删除的笔记",
+        },
         headers=auth_headers_a,
     )
     note_id = note_resp.json()["data"]["id"]
@@ -504,7 +542,9 @@ def test_delete_note_success(client, auth_headers_a):
     assert not any(n["id"] == note_id for n in notes)
 
 
-def test_create_note_idempotency_key_replays_same_response(client, auth_headers_a, db):
+def test_create_note_idempotency_key_replays_same_response(
+    client, auth_headers_a, db
+):
     plan_data = {
         "title": "idempotent notes",
         "originalInput": "input",

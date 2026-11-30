@@ -1,4 +1,3 @@
-import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -18,7 +17,13 @@ describe("PinnedImages", () => {
             layout: "flow",
             nodes: [
               { id: "a", title: "割线", summary: "平均变化", details: {} },
-              { id: "b", title: "切线", summary: "瞬时变化", role: "core", details: {} },
+              {
+                id: "b",
+                title: "切线",
+                summary: "瞬时变化",
+                role: "core",
+                details: {},
+              },
             ],
             edges: [{ source: "a", target: "b", relation: "prerequisite" }],
           },
@@ -61,6 +66,7 @@ describe("PinnedImages", () => {
     fireEvent.click(screen.getByRole("button", { name: "取消钉图" }));
 
     expect(onUnpin).toHaveBeenCalledWith("img-1");
-    expect(screen.queryByRole("button", { name: "关闭大图" })).not.toBeInTheDocument();
+    const closePreview = screen.queryByRole("button", { name: "关闭大图" });
+    expect(closePreview).not.toBeInTheDocument();
   });
 });

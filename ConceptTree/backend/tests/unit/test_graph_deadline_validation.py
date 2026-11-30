@@ -5,7 +5,7 @@ from fastapi import HTTPException
 
 from routers.graph import _normalize_node_target_end_date
 
-pytestmark = pytest.mark.no_db
+pytestmark = pytest.mark.no_db  # bits:allow(BCS011): pytest 模块级标记
 
 
 def test_node_target_end_date_allows_today():

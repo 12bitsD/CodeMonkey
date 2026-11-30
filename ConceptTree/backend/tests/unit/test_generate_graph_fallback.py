@@ -21,7 +21,10 @@ def test_generate_graph_returns_fallback_graph_when_llm_times_out():
     )
 
     assert result.success is True
-    assert result.data.interpretation == "systematic LLM basics and prompt engineering"
+    assert (
+        result.data.interpretation
+        == "systematic LLM basics and prompt engineering"
+    )
     assert len(result.data.nodes) >= 5
     assert result.data.targetNodeId in {node.id for node in result.data.nodes}
     assert all(node.what for node in result.data.nodes)

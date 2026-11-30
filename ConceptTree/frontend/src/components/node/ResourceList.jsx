@@ -3,11 +3,18 @@ import { useLanguage } from "../../contexts/LanguageContext";
 
 export function ResourceList({ resources }) {
   const { t } = useLanguage();
-  if (!resources?.length) return null;
+  if (!resources?.length) {
+    return null;
+  }
 
   return (
     <section className="space-y-3">
-      <h4 className="flex items-center gap-2 text-[0.65625rem] font-semibold uppercase leading-4 tracking-[0.075em] text-[#8f8e8b]">
+      <h4
+        className={
+          "flex items-center gap-2 text-[0.65625rem] font-semibold " +
+          "uppercase leading-4 tracking-[0.075em] text-[#8f8e8b]"
+        }
+      >
         <ExternalLink size={12} strokeWidth={1.8} /> {t("node.resources")}
       </h4>
       <div className="space-y-2">
@@ -25,16 +32,26 @@ export function ResourceList({ resources }) {
                   {resource.name}
                 </div>
                 {resource.source === "web_search" && (
-                  <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-medium text-teal-700">
+                  <span
+                    className={
+                      "rounded-full bg-teal-50 px-2 py-0.5 text-[10px] " +
+                      "font-medium text-teal-700"
+                    }
+                  >
                     {t("node.webSearch")}
                   </span>
                 )}
               </div>
               {resource.reason && (
-                <div className="mt-0.5 text-xs text-zinc-500">{resource.reason}</div>
+                <div className="mt-0.5 text-xs text-zinc-500">
+                  {resource.reason}
+                </div>
               )}
             </div>
-            <ExternalLink size={12} className="mt-1 flex-shrink-0 text-zinc-400" />
+            <ExternalLink
+              size={12}
+              className="mt-1 flex-shrink-0 text-zinc-400"
+            />
           </a>
         ))}
       </div>

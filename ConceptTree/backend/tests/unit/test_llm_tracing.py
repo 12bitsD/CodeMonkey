@@ -13,7 +13,11 @@ class _Provider:
     async def chat(self, **_kwargs):
         return LLMResponse(
             content="answer",
-            usage={"prompt_tokens": 11, "completion_tokens": 7, "total_tokens": 18},
+            usage={
+                "prompt_tokens": 11,
+                "completion_tokens": 7,
+                "total_tokens": 18,
+            },
         )
 
 
@@ -25,9 +29,14 @@ async def test_successful_chat_emits_usage_without_content(monkeypatch):
     client.fallback = None
     client.max_retries = 1
     events = []
-    monkeypatch.setattr("services.llm.client.emit_trace_event", lambda **event: events.append(event))
+    monkeypatch.setattr(
+        "services.llm.client.emit_trace_event",
+        lambda **event: events.append(event),
+    )
 
-    response = await client.chat([LLMMessage(role="user", content="private prompt")])
+    response = await client.chat(
+        [LLMMessage(role="user", content="private prompt")]
+    )
 
     assert response.content == "answer"
     assert events[0]["input_tokens"] == 11

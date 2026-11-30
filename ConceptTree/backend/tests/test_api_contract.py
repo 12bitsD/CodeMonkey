@@ -6,8 +6,6 @@ These tests ensure consistency between frontend api.js and backend routers.
 Run with: pytest tests/test_api_contract.py -v
 """
 
-import pytest
-
 
 class TestAuthContract:
     """Test /api/auth/* endpoints match frontend expectations"""
@@ -204,7 +202,9 @@ class TestGraphContract:
         if resp.status_code == 404:
             resp = client.get("/api/plans/", headers=auth_headers_a)
             plan_id = resp.json()["data"][0]["id"]
-            resp = client.get(f"/api/plans/{plan_id}/graph", headers=auth_headers_a)
+            resp = client.get(
+                f"/api/plans/{plan_id}/graph", headers=auth_headers_a
+            )
 
         assert resp.status_code == 200
         body = resp.json()
@@ -346,7 +346,11 @@ class TestNotesContract:
         resp = client.post(
             "/api/notes",
             headers=auth_headers_a,
-            json={"planId": plan_id, "nodeId": "n1", "content": "Test note content"},
+            json={
+                "planId": plan_id,
+                "nodeId": "n1",
+                "content": "Test note content",
+            },
         )
         assert resp.status_code == 200
         body = resp.json()
@@ -568,7 +572,9 @@ class TestEdgeFieldContract:
 class TestUserBackgroundFieldContract:
     """Test userBackground field naming consistency"""
 
-    def test_parse_goal_accepts_all_background_fields(self, client, auth_headers_a):
+    def test_parse_goal_accepts_all_background_fields(
+        self, client, auth_headers_a
+    ):
         """Frontend sends all 6 fields in userBackground
         Backend should accept: occupation, education, programmingLevel, mathLevel, abilities, masteredKnowledge
         """
@@ -576,7 +582,10 @@ class TestUserBackgroundFieldContract:
             "/api/ai/parse-goal",
             headers=auth_headers_a,
             json={
-                "input": "I want to learn deep learning with 5 years Python experience",
+                "input": (
+                    "I want to learn deep learning "
+                    "with 5 years Python experience"
+                ),
                 "userBackground": {
                     "occupation": "Software Engineer",
                     "education": "Master's",
@@ -590,7 +599,9 @@ class TestUserBackgroundFieldContract:
         assert resp.status_code == 200
         assert resp.json()["success"] is True
 
-    def test_generate_graph_accepts_all_background_fields(self, client, auth_headers_a):
+    def test_generate_graph_accepts_all_background_fields(
+        self, client, auth_headers_a
+    ):
         """Frontend sends all 6 fields in userBackground for generate-graph too"""
         resp = client.post(
             "/api/ai/generate-graph",

@@ -1,25 +1,17 @@
 from datetime import datetime, timedelta
-import json
 
 from fastapi import APIRouter, Depends
 
 from database import get_db
 from utils.auth import get_current_user_id
+from utils.json_field import parse_json_field
 
+# bits:allow(BCS011): FastAPI 路由注册表
 router = APIRouter(prefix="/api", tags=["stats"])
 
 
-def parse_json_field(field_value, default=None):
-    if default is None:
-        default = []
-    if not field_value:
-        return default
-    if isinstance(field_value, (list, dict)):
-        return field_value
-    try:
-        return json.loads(field_value)
-    except json.JSONDecodeError:
-        return default
+def _count(db, sql: str, params: tuple) -> int:
+    return db.execute(sql, params).fetchone()["count"]
 
 
 @router.get("/stats/overview")
@@ -27,60 +19,51 @@ def get_stats_overview(
     current_user_id: str = Depends(get_current_user_id),
     db=Depends(get_db),
 ):
-    completed_plans = db.execute(
-        (
-            "SELECT COUNT(*) as count FROM plans "
-            "WHERE user_id = ? AND status = 'archived' "
-            "AND progress = total AND total > 0"
-        ),
+    completed_plans = _count(
+        db,
+        "SELECT COUNT(*) as count FROM plans "
+        "WHERE user_id = ? AND status = 'archived' "
+        "AND progress = total AND total > 0",
         (current_user_id,),
-    ).fetchone()["count"]
-
-    active_plans = db.execute(
-        (
-            "SELECT COUNT(*) as count FROM plans "
-            "WHERE user_id = ? AND status = 'active'"
-        ),
+    )
+    active_plans = _count(
+        db,
+        "SELECT COUNT(*) as count FROM plans "
+        "WHERE user_id = ? AND status = 'active'",
         (current_user_id,),
-    ).fetchone()["count"]
-
+    )
     profile = db.execute(
         "SELECT mastered_knowledge FROM user_profiles WHERE user_id = ?",
         (current_user_id,),
     ).fetchone()
-    mastered_knowledge = 0
-    if profile:
-        mastered_list = parse_json_field(profile["mastered_knowledge"])
-        mastered_knowledge = len(mastered_list)
-
-    total_notes = db.execute(
+    mastered_list = (
+        parse_json_field(profile["mastered_knowledge"]) if profile else []
+    )
+    total_notes = _count(
+        db,
         "SELECT COUNT(*) as count FROM notes WHERE user_id = ?",
         (current_user_id,),
-    ).fetchone()["count"]
-
+    )
     week_ago = datetime.utcnow() - timedelta(days=7)
-
-    completed_nodes_this_week = db.execute(
-        """SELECT COUNT(*) as count FROM learning_sessions
-           WHERE user_id = ? AND action = 'learned' AND created_at >= ?""",
+    completed_nodes_this_week = _count(
+        db,
+        "SELECT COUNT(*) as count FROM learning_sessions "
+        "WHERE user_id = ? AND action = 'learned' AND created_at >= ?",
         (current_user_id, week_ago),
-    ).fetchone()["count"]
-
-    new_notes_this_week = db.execute(
-        (
-            "SELECT COUNT(*) as count FROM notes "
-            "WHERE user_id = ? AND created_at >= ?"
-        ),
+    )
+    new_notes_this_week = _count(
+        db,
+        "SELECT COUNT(*) as count FROM notes "
+        "WHERE user_id = ? AND created_at >= ?",
         (current_user_id, week_ago),
-    ).fetchone()["count"]
-
+    )
     return {
         "success": True,
         "data": {
             "summary": {
                 "completedPlans": completed_plans,
                 "activePlans": active_plans,
-                "masteredKnowledge": mastered_knowledge,
+                "masteredKnowledge": len(mastered_list),
                 "totalNotes": total_notes,
             },
             "thisWeek": {
@@ -106,20 +89,17 @@ def get_stats_distribution(
            ORDER BY count DESC""",
         (current_user_id,),
     ).fetchall()
-
     total = sum(row["count"] for row in rows)
-
-    distribution = []
-    for row in rows:
-        percentage = round(row["count"] * 100 / total) if total > 0 else 0
-        distribution.append(
-            {
-                "domain": row["domain"],
-                "count": row["count"],
-                "percentage": percentage,
-            }
-        )
-
+    distribution = [
+        {
+            "domain": row["domain"],
+            "count": row["count"],
+            "percentage": (
+                round(row["count"] * 100 / total) if total > 0 else 0
+            ),
+        }
+        for row in rows
+    ]
     return {
         "success": True,
         "data": {"distribution": distribution, "total": total},

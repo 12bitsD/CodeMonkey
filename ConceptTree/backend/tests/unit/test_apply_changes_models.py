@@ -1,5 +1,3 @@
-import pytest
-from pydantic import ValidationError
 from models import GraphChanges, ClarifyGoalResponse
 
 
@@ -11,7 +9,9 @@ class TestGraphChanges:
         assert changes.add == []
 
     def test_accepts_node_ids_in_keep_and_remove(self):
-        changes = GraphChanges(keep=["n1", "n2"], remove=["n3"], add=["新节点名"])
+        changes = GraphChanges(
+            keep=["n1", "n2"], remove=["n3"], add=["新节点名"]
+        )
         assert changes.keep == ["n1", "n2"]
         assert changes.remove == ["n3"]
         assert changes.add == ["新节点名"]

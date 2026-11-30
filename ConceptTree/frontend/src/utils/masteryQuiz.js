@@ -1,6 +1,6 @@
 export const MASTERY_PASS_THRESHOLD = 2;
 
-export function hashText(value) {
+function hashText(value) {
   const text = String(value || "");
   let hash = 0;
   for (let i = 0; i < text.length; i += 1) {
@@ -26,10 +26,15 @@ function withAnswer(options, correctText, seed) {
   };
 }
 
-export function generateMasteryQuiz({ nodeName, standard, language = "en-US" }) {
+export function generateMasteryQuiz({
+  nodeName,
+  standard,
+  language = "en-US",
+}) {
   const isChinese = language === "zh-CN";
   const topic = nodeName || (isChinese ? "当前知识点" : "this concept");
-  const check = standard || (isChinese ? "这条掌握标准" : "this mastery criterion");
+  const check =
+    standard || (isChinese ? "这条掌握标准" : "this mastery criterion");
   const seed = hashText(`${topic}:${check}`).length;
 
   if (!isChinese) {

@@ -1,7 +1,7 @@
 from typing import Dict, Any
 
 
-def get_learning_history(user_id: str, plan_id: str, db) -> Dict[str, Any]:
+def get_learning_history(*, user_id: str, plan_id: str, db) -> Dict[str, Any]:
     last = db.execute(
         "SELECT node_name, created_at FROM learning_sessions "
         "WHERE user_id = ? AND plan_id = ? ORDER BY created_at DESC LIMIT 1",

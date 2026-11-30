@@ -3,23 +3,38 @@ from __future__ import annotations
 from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
-
 DeepLearnState = Literal[
-    "INITIALIZING", "TEACHING", "QUESTIONING", "EVALUATING", "AWAITING_COMMAND",
-    "AI_ASSESSING_READINESS", "CONFIRMING_TEST", "TESTING", "EVALUATING_TEST",
-    "CHOOSING_AFTER_FAIL", "GENERATING_NOTE", "COMPLETED",
+    "INITIALIZING",
+    "TEACHING",
+    "QUESTIONING",
+    "EVALUATING",
+    "AWAITING_COMMAND",
+    "AI_ASSESSING_READINESS",
+    "CONFIRMING_TEST",
+    "TESTING",
+    "EVALUATING_TEST",
+    "CHOOSING_AFTER_FAIL",
+    "GENERATING_NOTE",
+    "COMPLETED",
 ]
 
 DeepLearnCommand = Literal[
-    "continue", "expand", "skip", "reteach",
-    "restart", "confirm_test", "not_ready",
+    "continue",
+    "expand",
+    "skip",
+    "reteach",
+    "restart",
+    "confirm_test",
+    "not_ready",
 ]
 
 ConceptStatus = Literal["pending", "current", "done", "failed", "skipped"]
 
 SessionStatus = Literal["in_progress", "completed", "abandoned"]
 
-TeachingMode = Literal["normal", "expand", "reteach", "probe_stuck", "review_weak"]
+TeachingMode = Literal[
+    "normal", "expand", "reteach", "probe_stuck", "review_weak"
+]
 
 
 class SessionState(BaseModel):
@@ -56,6 +71,17 @@ class AssessmentPerQuestionOutput(BaseModel):
     update_weak_points: list[str] = []
     difficulty_delta: int = 0
     wrong_count: int = 0
+
+    def normalize(
+        self, *, prev_wrong_count: int
+    ) -> "AssessmentPerQuestionOutput":
+        self.quality_score = max(0.0, min(1.0, self.quality_score))
+        if self.is_correct and self.quality_score < 0.65:
+            self.is_correct = False
+            self.wrong_count = prev_wrong_count + 1
+        if self.difficulty_delta not in (-1, 0, 1):
+            self.difficulty_delta = 0
+        return self
 
 
 class AssessmentOverallOutput(BaseModel):
@@ -103,12 +129,3 @@ class IllustrationRequest(BaseModel):
 
 class NoteGeneratorOutput(BaseModel):
     content: str  # Full markdown of the completion note
-
-
-class CompletionNote(BaseModel):
-    id: str
-    user_id: str
-    node_id: str
-    session_id: str
-    content: str
-    created_at: str

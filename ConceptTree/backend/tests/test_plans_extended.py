@@ -6,7 +6,9 @@ def test_get_plans_empty(client, auth_headers_a):
     assert body["data"] == []
 
 
-def test_get_plans_returns_user_plans_only(client, auth_headers_a, auth_headers_b):
+def test_get_plans_returns_user_plans_only(
+    client, auth_headers_a, auth_headers_b
+):
     plan_data = {
         "title": "用户A的计划",
         "originalInput": "input",
@@ -157,7 +159,9 @@ def test_update_plan_not_found(client, auth_headers_a):
     assert resp.status_code == 404
 
 
-def test_update_plan_forbidden_other_user(client, auth_headers_a, auth_headers_b):
+def test_update_plan_forbidden_other_user(
+    client, auth_headers_a, auth_headers_b
+):
     plan_data = {
         "title": "用户A的计划",
         "originalInput": "input",

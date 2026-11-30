@@ -3,8 +3,7 @@ from pydantic import ValidationError
 
 from models_memory import DiagramSpec, VisualDecision
 
-
-pytestmark = pytest.mark.no_db
+pytestmark = pytest.mark.no_db  # bits:allow(BCS011): pytest 模块级标记
 
 
 def _diagram(**overrides):
@@ -64,7 +63,13 @@ def test_diagram_spec_accepts_a_small_valid_teaching_graph():
         ),
         (
             _diagram()["nodes"],
-            [{"source": "missing", "target": "derivative", "relation": "causes"}],
+            [
+                {
+                    "source": "missing",
+                    "target": "derivative",
+                    "relation": "causes",
+                }
+            ],
         ),
     ],
 )
@@ -75,7 +80,12 @@ def test_diagram_spec_rejects_ambiguous_or_dangling_edges(nodes, edges):
 
 def test_diagram_spec_rejects_oversized_graphs_and_invalid_ids():
     too_many_nodes = [
-        {"id": f"node_{index}", "title": str(index), "summary": "摘要", "details": {}}
+        {
+            "id": f"node_{index}",
+            "title": str(index),
+            "summary": "摘要",
+            "details": {},
+        }
         for index in range(9)
     ]
     with pytest.raises(ValidationError):
@@ -89,11 +99,14 @@ def test_diagram_spec_rejects_oversized_graphs_and_invalid_ids():
 
 def test_visual_decision_requires_payload_matching_its_type():
     diagram = DiagramSpec(**_diagram())
-    assert VisualDecision(
-        visual_type="diagram",
-        diagram=diagram,
-        reason="关系结构有助于理解",
-    ).diagram == diagram
+    assert (
+        VisualDecision(
+            visual_type="diagram",
+            diagram=diagram,
+            reason="关系结构有助于理解",
+        ).diagram
+        == diagram
+    )
 
     with pytest.raises(ValidationError):
         VisualDecision(visual_type="diagram", reason="缺少图")

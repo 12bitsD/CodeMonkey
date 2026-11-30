@@ -1,4 +1,11 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   AUTH_EXPIRED_EVENT,
   authApi,
@@ -6,12 +13,6 @@ import {
 } from "../services/api";
 
 const AuthContext = createContext();
-
-const clearAuthState = (setIsAuthenticated, setUser) => {
-  tokenManager.remove();
-  setUser(null);
-  setIsAuthenticated(false);
-};
 
 const decodeBase64Url = (value) => {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
@@ -45,10 +46,20 @@ export const useAuth = () => {
   return context;
 };
 
+const applyAuthSession = (data) => {
+  tokenManager.set(data.token);
+  return { id: data.user?.id || data.id, ...data.user };
+};
+
 export const AuthProvider = ({ children }) => {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const isAuthenticated = Boolean(user);
+
+  const clearAuth = useCallback(() => {
+    tokenManager.remove();
+    setUser(null);
+  }, []);
 
   useEffect(() => {
     const token = tokenManager.get();
@@ -56,66 +67,60 @@ export const AuthProvider = ({ children }) => {
       try {
         const payload = parseTokenPayload(token);
         setUser({ id: payload.sub });
-        setIsAuthenticated(true);
       } catch (error) {
         console.error("Failed to restore token", error);
-        clearAuthState(setIsAuthenticated, setUser);
+        clearAuth();
       }
     }
     setIsLoading(false);
-  }, []);
+  }, [clearAuth]);
 
   useEffect(() => {
-    const handleAuthExpired = () => {
-      clearAuthState(setIsAuthenticated, setUser);
-    };
-
-    window.addEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
+    window.addEventListener(AUTH_EXPIRED_EVENT, clearAuth);
     return () => {
-      window.removeEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
+      window.removeEventListener(AUTH_EXPIRED_EVENT, clearAuth);
     };
+  }, [clearAuth]);
+
+  const authenticate = useCallback(async (request, email, password) => {
+    try {
+      const data = await request(email, password);
+      setUser(applyAuthSession(data));
+      return { success: true, data };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
   }, []);
 
-  const register = async (email, password) => {
-    try {
-      const data = await authApi.register(email, password);
-      tokenManager.set(data.token);
-      setUser(data.user);
-      setIsAuthenticated(true);
-      return { success: true, data };
-    } catch (error) {
-      return { success: false, error: error.message };
-    }
-  };
+  const register = useCallback(
+    (email, password) => authenticate(authApi.register, email, password),
+    [authenticate],
+  );
 
-  const login = async (email, password) => {
-    try {
-      const data = await authApi.login(email, password);
-      tokenManager.set(data.token);
-      setUser(data.user);
-      setIsAuthenticated(true);
-      return { success: true, data };
-    } catch (error) {
-      return { success: false, error: error.message };
-    }
-  };
+  const login = useCallback(
+    (email, password) => authenticate(authApi.login, email, password),
+    [authenticate],
+  );
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     try {
       await authApi.logout();
     } finally {
-      clearAuthState(setIsAuthenticated, setUser);
+      clearAuth();
     }
-  };
+  }, [clearAuth]);
 
-  const value = {
-    isAuthenticated,
-    user,
-    isLoading,
-    register,
-    login,
-    logout,
-  };
+  const value = useMemo(
+    () => ({
+      isAuthenticated,
+      user,
+      isLoading,
+      register,
+      login,
+      logout,
+    }),
+    [isAuthenticated, user, isLoading, register, login, logout],
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

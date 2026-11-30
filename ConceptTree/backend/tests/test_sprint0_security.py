@@ -15,7 +15,6 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from io import StringIO
 from pathlib import Path
 from unittest.mock import patch, MagicMock
 
@@ -30,6 +29,7 @@ PYTHON = sys.executable
 # S2 — database.py schema 白名单验证
 # ──────────────────────────────────────────────────────────────────────────────
 
+
 class TestSchemaWhitelist:
     """_VALID_SCHEMA_RE 白名单正则必须拒绝恶意 schema 名称。"""
 
@@ -37,6 +37,7 @@ class TestSchemaWhitelist:
     def import_module(self):
         import importlib
         import database
+
         importlib.reload(database)
         self.database = database
 
@@ -97,7 +98,6 @@ class TestSchemaWhitelist:
     def test_connect_raises_on_invalid_schema(self):
         """_connect() 必须在无效 schema 时抛出 ValueError，而非执行 SQL。"""
         import os
-        import psycopg2
 
         with patch.dict(os.environ, {"DATABASE_SCHEMA": "evil; DROP TABLE--"}):
             with patch("psycopg2.connect") as mock_connect:
@@ -113,6 +113,7 @@ class TestSchemaWhitelist:
 # L1 — JWT 配置来源验证
 # ──────────────────────────────────────────────────────────────────────────────
 
+
 class TestJWTConfigSource:
     """auth.py 的 SECRET_KEY 必须来自 config.py，而非硬编码。"""
 
@@ -120,38 +121,43 @@ class TestJWTConfigSource:
     def test_secret_key_from_settings(self):
         from utils.auth import SECRET_KEY
         from config import settings
+
         assert SECRET_KEY == settings.JWT_SECRET_KEY
 
     @pytest.mark.no_db
     def test_algorithm_from_settings(self):
         from utils.auth import ALGORITHM
         from config import settings
+
         assert ALGORITHM == settings.JWT_ALGORITHM
 
     @pytest.mark.no_db
     def test_expire_days_from_settings(self):
         from utils.auth import ACCESS_TOKEN_EXPIRE_DAYS
         from config import settings
+
         assert ACCESS_TOKEN_EXPIRE_DAYS == settings.JWT_EXPIRE_DAYS
 
     @pytest.mark.no_db
     def test_no_literal_secret_in_source(self):
         """auth.py 源码中不得出现形如 SECRET_KEY = "literal..." 的硬编码。"""
         import re
+
         source = (BACKEND / "utils" / "auth.py").read_text(encoding="utf-8")
         hardcoded = re.search(
             r'^SECRET_KEY\s*=\s*["\'][^"\'\n]{4,}["\']',
             source,
             re.MULTILINE,
         )
-        assert hardcoded is None, (
-            f"Found hardcoded SECRET_KEY in auth.py: {hardcoded.group()}"
-        )
+        assert (
+            hardcoded is None
+        ), f"Found hardcoded SECRET_KEY in auth.py: {hardcoded.group()}"
 
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Hook 脚本单元测试（无 DB、无网络）
 # ──────────────────────────────────────────────────────────────────────────────
+
 
 def _run_hook(script_name: str, stdin_data: dict) -> tuple[int, str]:
     """运行 hook 脚本，返回 (exit_code, stdout)。"""
@@ -185,7 +191,10 @@ class TestEnvWriteHook:
     def test_blocks_env_edit(self):
         code, out = _run_hook(
             "check_env_write.py",
-            {"tool_name": "Edit", "tool_input": {"file_path": "/project/backend/.env"}},
+            {
+                "tool_name": "Edit",
+                "tool_input": {"file_path": "/project/backend/.env"},
+            },
         )
         assert code == 2
 
@@ -193,7 +202,10 @@ class TestEnvWriteHook:
     def test_allows_env_example(self):
         code, _ = _run_hook(
             "check_env_write.py",
-            {"tool_name": "Write", "tool_input": {"file_path": "backend/.env.example"}},
+            {
+                "tool_name": "Write",
+                "tool_input": {"file_path": "backend/.env.example"},
+            },
         )
         assert code == 0, ".env.example 应被放行"
 
@@ -201,7 +213,10 @@ class TestEnvWriteHook:
     def test_allows_other_files(self):
         code, _ = _run_hook(
             "check_env_write.py",
-            {"tool_name": "Write", "tool_input": {"file_path": "backend/config.py"}},
+            {
+                "tool_name": "Write",
+                "tool_input": {"file_path": "backend/config.py"},
+            },
         )
         assert code == 0
 
@@ -213,7 +228,10 @@ class TestSqlFstringHook:
     def test_skips_non_database_file(self, tmp_path):
         code, out = _run_hook(
             "check_sql_fstring.py",
-            {"tool_name": "Edit", "tool_input": {"file_path": str(tmp_path / "other.py")}},
+            {
+                "tool_name": "Edit",
+                "tool_input": {"file_path": str(tmp_path / "other.py")},
+            },
         )
         assert code == 0
         assert "systemMessage" not in out

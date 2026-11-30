@@ -1,37 +1,41 @@
-from fastapi import APIRouter, HTTPException, Depends, Header, Query
-from typing import Optional
 from datetime import datetime
+from typing import Annotated, Optional
 import uuid
-from pydantic import BaseModel, field_validator
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from pydantic import AfterValidator, BaseModel
 
 from database import get_db, transaction
+from services.graph_nodes import FORBIDDEN, get_owned_plan
 from utils.auth import get_current_user_id
-from utils.idempotency import get_idempotent_response, store_idempotent_response
+from utils.idempotency import (
+    get_idempotent_response,
+    store_idempotent_response,
+)
+
+NOTE_NOT_FOUND = "NOTE_NOT_FOUND"
+
+
+def _require_non_empty(v: str) -> str:
+    if not v.strip():
+        raise ValueError("content cannot be empty")
+    return v
+
+
+NonEmptyContent = Annotated[str, AfterValidator(_require_non_empty)]
 
 
 class CreateNoteRequest(BaseModel):
     planId: str
     nodeId: Optional[str] = None
-    content: str
-
-    @field_validator("content")
-    @classmethod
-    def content_not_empty(cls, v: str) -> str:
-        if not v or not v.strip():
-            raise ValueError("content cannot be empty")
-        return v
+    content: NonEmptyContent
 
 
 class UpdateNoteRequest(BaseModel):
-    content: str
+    content: NonEmptyContent
 
-    @field_validator("content")
-    @classmethod
-    def content_not_empty(cls, v: str) -> str:
-        if not v or not v.strip():
-            raise ValueError("content cannot be empty")
-        return v
 
+# bits:allow(BCS011): FastAPI 路由注册表
 router = APIRouter(prefix="/api", tags=["notes"])
 
 
@@ -62,30 +66,45 @@ def _resolve_node_id(db, plan_id: str, node_id: Optional[str]) -> str:
                 },
             },
         )
-
-    candidates = [node_id]
-    prefixed_node_id = f"{plan_id}_{node_id}"
-    if prefixed_node_id not in candidates:
-        candidates.append(prefixed_node_id)
-
-    for candidate in candidates:
-        node = db.execute(
-            "SELECT id FROM nodes WHERE id = ? AND plan_id = ?",
-            (candidate, plan_id),
-        ).fetchone()
-        if node:
-            return node["id"]
-
+    prefixed_id = f"{plan_id}_{node_id}"
+    rows = db.execute(
+        "SELECT id FROM nodes WHERE plan_id = ? AND id IN (?, ?)",
+        (plan_id, node_id, prefixed_id),
+    ).fetchall()
+    matched = {row["id"] for row in rows}
+    for candidate in (node_id, prefixed_id):
+        if candidate in matched:
+            return candidate
     raise HTTPException(
         status_code=404,
         detail={
             "success": False,
-            "error": {
-                "code": "NODE_NOT_FOUND",
-                "message": "Node not found",
-            },
+            "error": {"code": "NODE_NOT_FOUND", "message": "Node not found"},
         },
     )
+
+
+def _get_owned_note(db, *, note_id: str, current_user_id: str):
+    note = db.execute(
+        "SELECT id, user_id FROM notes WHERE id = ?", (note_id,)
+    ).fetchone()
+    if not note:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "success": False,
+                "error": {
+                    "code": NOTE_NOT_FOUND,
+                    "message": "Note not found",
+                },
+            },
+        )
+    if note["user_id"] != current_user_id:
+        raise HTTPException(
+            status_code=403,
+            detail={"code": FORBIDDEN, "message": "Forbidden"},
+        )
+    return note
 
 
 @router.get("/notes")
@@ -96,7 +115,7 @@ def get_notes(
     db=Depends(get_db),
 ):
     query = """
-        SELECT 
+        SELECT
             n.id, n.plan_id, n.node_id, n.content, n.created_at,
             p.title as plan_title,
             nd.name as node_name
@@ -106,107 +125,89 @@ def get_notes(
         WHERE n.user_id = ?
     """
     params = [current_user_id]
-
     if planId:
         query += " AND n.plan_id = ?"
         params.append(planId)
-
     if search:
         query += " AND n.content LIKE ?"
         params.append(f"%{search}%")
-
     query += " ORDER BY n.created_at DESC"
 
     rows = db.execute(query, params).fetchall()
-
-    notes = []
-    for row in rows:
-        notes.append(
-            {
-                "id": row["id"],
-                "planId": row["plan_id"],
-                "planTitle": row["plan_title"],
-                "nodeId": row["node_id"],
-                "nodeName": row["node_name"],
-                "content": row["content"],
-                "date": format_date(row["created_at"]),
-                "createdAt": row["created_at"],
-            }
-        )
-
+    notes = [
+        {
+            "id": row["id"],
+            "planId": row["plan_id"],
+            "planTitle": row["plan_title"],
+            "nodeId": row["node_id"],
+            "nodeName": row["node_name"],
+            "content": row["content"],
+            "date": format_date(row["created_at"]),
+            "createdAt": row["created_at"],
+        }
+        for row in rows
+    ]
     return {"success": True, "data": {"notes": notes, "total": len(notes)}}
 
 
 @router.post("/notes")
 def create_note(
     body: CreateNoteRequest,
-    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
+    idempotency_key: Optional[str] = Header(
+        default=None, alias="Idempotency-Key"
+    ),
     current_user_id: str = Depends(get_current_user_id),
     db=Depends(get_db),
 ):
-    planId = body.planId
-    nodeId = body.nodeId
-    content = body.content
+    plan_id = body.planId
     endpoint = "POST /api/notes"
-
-    cached_response = get_idempotent_response(db, current_user_id, endpoint, idempotency_key)
+    cached_response = get_idempotent_response(
+        db,
+        user_id=current_user_id,
+        endpoint=endpoint,
+        key=idempotency_key,
+    )
     if cached_response:
         return cached_response
 
-    plan = db.execute(
-        "SELECT user_id FROM plans WHERE id = ?",
-        (planId,),
-    ).fetchone()
-    if not plan:
-        raise HTTPException(
-            status_code=404,
-            detail={
-                "success": False,
-                "error": {
-                    "code": "PLAN_NOT_FOUND",
-                    "message": "Plan not found",
-                },
-            },
-        )
-    if plan["user_id"] != current_user_id:
-        raise HTTPException(
-            status_code=403,
-            detail={"code": "FORBIDDEN", "message": "Forbidden"},
-        )
-
-    resolved_node_id = _resolve_node_id(db, planId, nodeId)
-
+    get_owned_plan(db, plan_id=plan_id, current_user_id=current_user_id)
+    resolved_node_id = _resolve_node_id(db, plan_id, body.nodeId)
     note_id = f"note_{uuid.uuid4().hex[:12]}"
-    user_id = current_user_id
     now = datetime.utcnow().isoformat() + "Z"
-
     response = {
         "success": True,
         "data": {
             "id": note_id,
-            "planId": planId,
+            "planId": plan_id,
             "nodeId": resolved_node_id,
-            "content": content,
+            "content": body.content,
             "date": format_date(now),
             "createdAt": now,
         },
     }
-
     with transaction(db):
         db.execute(
-            """INSERT INTO notes (id, plan_id, node_id, user_id, content, 
-               created_at, updated_at)
+            """INSERT INTO notes (
+                   id, plan_id, node_id, user_id, content, created_at, updated_at
+               )
                VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            (note_id, planId, resolved_node_id, user_id, content, now, now),
+            (
+                note_id,
+                plan_id,
+                resolved_node_id,
+                current_user_id,
+                body.content,
+                now,
+                now,
+            ),
         )
         store_idempotent_response(
             db,
-            current_user_id,
-            endpoint,
-            idempotency_key,
-            response,
+            user_id=current_user_id,
+            endpoint=endpoint,
+            key=idempotency_key,
+            response=response,
         )
-
     return response
 
 
@@ -217,39 +218,20 @@ def update_note(
     current_user_id: str = Depends(get_current_user_id),
     db=Depends(get_db),
 ):
-    content = body.content
-
-    note = db.execute(
-        "SELECT id, user_id FROM notes WHERE id = ?",
-        (note_id,),
-    ).fetchone()
-    if not note:
-        raise HTTPException(
-            status_code=404,
-            detail={
-                "success": False,
-                "error": {
-                    "code": "NOTE_NOT_FOUND",
-                    "message": "Note not found",
-                },
-            },
-        )
-    if note["user_id"] != current_user_id:
-        raise HTTPException(
-            status_code=403,
-            detail={"code": "FORBIDDEN", "message": "Forbidden"},
-        )
-
+    _get_owned_note(db, note_id=note_id, current_user_id=current_user_id)
     now = datetime.utcnow().isoformat() + "Z"
     with transaction(db):
         db.execute(
             "UPDATE notes SET content = ?, updated_at = ? WHERE id = ?",
-            (content, now, note_id),
+            (body.content, now, note_id),
         )
-
     return {
         "success": True,
-        "data": {"id": note_id, "content": content, "updatedAt": now},
+        "data": {
+            "id": note_id,
+            "content": body.content,
+            "updatedAt": now,
+        },
     }
 
 
@@ -259,28 +241,7 @@ def delete_note(
     current_user_id: str = Depends(get_current_user_id),
     db=Depends(get_db),
 ):
-    note = db.execute(
-        "SELECT id, user_id FROM notes WHERE id = ?",
-        (note_id,),
-    ).fetchone()
-    if not note:
-        raise HTTPException(
-            status_code=404,
-            detail={
-                "success": False,
-                "error": {
-                    "code": "NOTE_NOT_FOUND",
-                    "message": "Note not found",
-                },
-            },
-        )
-    if note["user_id"] != current_user_id:
-        raise HTTPException(
-            status_code=403,
-            detail={"code": "FORBIDDEN", "message": "Forbidden"},
-        )
-
+    _get_owned_note(db, note_id=note_id, current_user_id=current_user_id)
     with transaction(db):
         db.execute("DELETE FROM notes WHERE id = ?", (note_id,))
-
     return {"success": True, "data": {"message": "笔记已删除"}}

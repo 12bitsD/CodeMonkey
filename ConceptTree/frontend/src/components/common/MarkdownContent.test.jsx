@@ -47,7 +47,8 @@ $$`}
       />,
     );
 
-    expect(container.querySelectorAll(".katex").length).toBeGreaterThanOrEqual(2);
+    const katexCount = container.querySelectorAll(".katex").length;
+    expect(katexCount).toBeGreaterThanOrEqual(2);
     expect(container.querySelector(".katex-display")).toBeInTheDocument();
   });
   it("renders deep headings and bare latex commands readably", () => {
@@ -69,22 +70,25 @@ f(\\mathbf{x}) = // \\mathbf{A}\\mathbf{x} - \\mathbf{b} //^2
     expect(screen.getByText(/mu/)).toBeInTheDocument();
   });
 
-  it("renders common unwrapped formulas and malformed matrix latex with KaTeX", () => {
-    const { container } = render(
-      <MarkdownContent
-        content={`f_x = 2x, f_y = 2y 令 f_x = 0.
+  it(
+    "renders common unwrapped formulas and malformed matrix latex with KaTeX",
+    () => {
+      const { container } = render(
+        <MarkdownContent
+          content={`f_x = 2x, f_y = 2y 令 f_x = 0.
 
-Hessian矩阵 H = \\beginbmatrix 2 & 0 \\\\ 0 & 2 \\endbmatrix.
+  Hessian矩阵 H = \\beginbmatrix 2 & 0 \\\\ 0 & 2 \\endbmatrix.
 
-Hessian行列式 \\det(H) = 4 > 0。`}
-      />,
-    );
+  Hessian行列式 \\det(H) = 4 > 0。`}
+        />,
+      );
 
-    expect(container.querySelectorAll(".katex").length).toBeGreaterThan(0);
-    expect(container.textContent).not.toContain("\\beginbmatrix");
-    expect(container.textContent).not.toContain("\\det");
-    expect(screen.getAllByText(/H =/).length).toBeGreaterThan(0);
-  });
+      expect(container.querySelectorAll(".katex").length).toBeGreaterThan(0);
+      expect(container.textContent).not.toContain("\\beginbmatrix");
+      expect(container.textContent).not.toContain("\\det");
+      expect(screen.getAllByText(/H =/).length).toBeGreaterThan(0);
+    },
+  );
 
   it("renders markdown tables", () => {
     const { container } = render(
@@ -107,7 +111,10 @@ Hessian行列式 \\det(H) = 4 > 0。`}
 
     const pre = container.querySelector("pre");
     expect(pre).toHaveClass("bg-zinc-50", "text-zinc-800");
-    expect(pre?.querySelector("code")).toHaveClass("bg-transparent", "text-inherit");
+    expect(pre?.querySelector("code")).toHaveClass(
+      "bg-transparent",
+      "text-inherit",
+    );
   });
 
   it("does not treat an English sentence around an assignment as one long formula", () => {

@@ -33,7 +33,9 @@ def test_admin_session_requires_database_role(monkeypatch):
     from utils.auth import create_access_token
 
     app.dependency_overrides[get_db] = lambda: _AdminDb(None)
-    headers = {"Authorization": f"Bearer {create_access_token({'sub': 'u_regular', 'role': 'admin'})}"}
+    headers = {
+        "Authorization": f"Bearer {create_access_token({'sub': 'u_regular', 'role': 'admin'})}"
+    }
     try:
         from fastapi.testclient import TestClient
 
@@ -63,7 +65,9 @@ def test_admin_can_elevate_and_access_identity():
         "password_hash": hash_password("password123"),
     }
     app.dependency_overrides[get_db] = lambda: _AdminDb(row)
-    headers = {"Authorization": f"Bearer {create_access_token({'sub': 'u_admin'})}"}
+    headers = {
+        "Authorization": f"Bearer {create_access_token({'sub': 'u_admin'})}"
+    }
     try:
         from fastapi.testclient import TestClient
 
@@ -76,7 +80,9 @@ def test_admin_can_elevate_and_access_identity():
             admin_cookie = _cookie_value(login, "concept_tree_admin_session")
             identity = client.get(
                 "/api/admin/me",
-                headers={"Cookie": f"concept_tree_admin_session={admin_cookie}"},
+                headers={
+                    "Cookie": f"concept_tree_admin_session={admin_cookie}"
+                },
             )
     finally:
         app.dependency_overrides.clear()

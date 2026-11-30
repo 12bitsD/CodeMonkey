@@ -13,7 +13,9 @@ export const getApiErrorMessage = (
   error,
   fallback = "操作失败，请稍后重试",
 ) => {
-  if (!error) return fallback;
+  if (!error) {
+    return fallback;
+  }
 
   if (error.code === "SCHEMA_NOT_READY") {
     return "数据结构正在更新，请稍后刷新";

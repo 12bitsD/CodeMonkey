@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from threading import Lock
 from typing import Any
 
+_MAX_LATENCY_KEY = "maxLatencyMs"
 _LOCK = Lock()
 _DB_ERROR_COUNTS: Counter[str] = Counter()
 _REQUEST_METRICS: dict[str, dict[str, Any]] = defaultdict(
@@ -11,7 +12,7 @@ _REQUEST_METRICS: dict[str, dict[str, Any]] = defaultdict(
         "count": 0,
         "errorCount": 0,
         "totalLatencyMs": 0.0,
-        "maxLatencyMs": 0.0,
+        _MAX_LATENCY_KEY: 0.0,
     }
 )
 
@@ -22,6 +23,7 @@ def record_db_error(code: str) -> None:
 
 
 def record_request(
+    *,
     method: str,
     route: str,
     status_code: int,
@@ -34,7 +36,7 @@ def record_request(
         if status_code >= 500:
             item["errorCount"] += 1
         item["totalLatencyMs"] += duration_ms
-        item["maxLatencyMs"] = max(item["maxLatencyMs"], duration_ms)
+        item[_MAX_LATENCY_KEY] = max(item[_MAX_LATENCY_KEY], duration_ms)
 
 
 def get_metrics_snapshot() -> dict[str, Any]:
@@ -47,7 +49,7 @@ def get_metrics_snapshot() -> dict[str, Any]:
                 "count": count,
                 "errorCount": item["errorCount"],
                 "avgLatencyMs": round(avg_latency_ms, 2),
-                "maxLatencyMs": round(item["maxLatencyMs"], 2),
+                _MAX_LATENCY_KEY: round(item[_MAX_LATENCY_KEY], 2),
             }
         return {
             "dbErrorCounts": dict(_DB_ERROR_COUNTS),

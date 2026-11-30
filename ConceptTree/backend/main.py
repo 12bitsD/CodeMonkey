@@ -6,29 +6,43 @@ import time
 import uuid
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
-from psycopg2 import DataError, DatabaseError, IntegrityError, InterfaceError, OperationalError
+from psycopg2 import (
+    DataError,
+    DatabaseError,
+    IntegrityError,
+    InterfaceError,
+    OperationalError,
+)
 from psycopg2.pool import PoolError
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
-from config import get_cors_origins, get_cors_allow_credentials, settings
+from config import get_cors_allow_credentials, get_cors_origins, settings
 from database import SchemaNotReadyError, close_connection_pool, get_db_context
-from routers import admin, ai, auth, deep_learn, graph, notes, plans, stats, user
-from utils.limiter import limiter
-from utils.observability import (
-    record_db_error,
-    record_request,
+from routers import (
+    admin,
+    ai,
+    auth,
+    deep_learn,
+    graph,
+    notes,
+    plans,
+    stats,
+    user,
 )
 from services.admin.tracing import start_trace_buffer, stop_trace_buffer
+from utils.limiter import limiter
+from utils.observability import record_db_error, record_request
 
 logger = logging.getLogger(__name__)
 
-# 生产环境关闭 OpenAPI 文档（S12）
+DATABASE_UNAVAILABLE = "DATABASE_UNAVAILABLE"
+
 _docs_url = "/docs" if settings.DEBUG else None
 _redoc_url = "/redoc" if settings.DEBUG else None
 _openapi_url = "/openapi.json" if settings.DEBUG else None
@@ -43,6 +57,8 @@ async def lifespan(app: FastAPI):
         stop_trace_buffer()
         close_connection_pool()
 
+
+# bits:allow(BCS011): FastAPI 模块级 app 注册入口
 app = FastAPI(
     title="LearningMaster API",
     description="Learning Path Planner Backend",
@@ -63,18 +79,29 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-app.mount("/static", StaticFiles(directory=Path(__file__).resolve().parent / "static"), name="static")
+app.mount(
+    "/static",
+    StaticFiles(directory=Path(__file__).resolve().parent / "static"),
+    name="static",
+)
 
 
 @app.middleware("http")
-async def request_observability_and_security_headers(request: Request, call_next):
+async def request_observability_and_security_headers(
+    request: Request, call_next
+):
     request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
     request.state.request_id = request_id
     started = time.perf_counter()
     response = await call_next(request)
     duration_ms = (time.perf_counter() - started) * 1000
     route = getattr(request.scope.get("route"), "path", request.url.path)
-    record_request(request.method, route, response.status_code, duration_ms)
+    record_request(
+        method=request.method,
+        route=route,
+        status_code=response.status_code,
+        duration_ms=duration_ms,
+    )
     logger.info(
         json.dumps(
             {
@@ -105,12 +132,15 @@ async def request_observability_and_security_headers(request: Request, call_next
     )
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault(
+        "Referrer-Policy", "strict-origin-when-cross-origin"
+    )
     response.headers.setdefault(
         "Permissions-Policy",
         "camera=(), microphone=(), geolocation=()",
     )
     return response
+
 
 app.include_router(auth.router)
 app.include_router(user.router)
@@ -159,7 +189,9 @@ async def http_exception_handler(request: Request, exc: HTTPException):
 
 
 @app.exception_handler(RequestValidationError)
-async def validation_exception_handler(request: Request, exc: RequestValidationError):
+async def validation_exception_handler(
+    request: Request, exc: RequestValidationError
+):
     return JSONResponse(
         status_code=400,
         content={
@@ -170,7 +202,9 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 
 @app.exception_handler(SchemaNotReadyError)
-async def schema_not_ready_exception_handler(request: Request, exc: SchemaNotReadyError):
+async def schema_not_ready_exception_handler(
+    request: Request, exc: SchemaNotReadyError
+):
     record_db_error("SCHEMA_NOT_READY")
     logger.warning("Database schema is not ready: %s", exc)
     return JSONResponse(
@@ -188,14 +222,14 @@ async def schema_not_ready_exception_handler(request: Request, exc: SchemaNotRea
 
 @app.exception_handler(PoolError)
 async def database_pool_exception_handler(request: Request, exc: PoolError):
-    record_db_error("DATABASE_UNAVAILABLE")
+    record_db_error(DATABASE_UNAVAILABLE)
     logger.warning("Database pool unavailable: %s", exc)
     return JSONResponse(
         status_code=503,
         content={
             "success": False,
             "error": {
-                "code": "DATABASE_UNAVAILABLE",
+                "code": DATABASE_UNAVAILABLE,
                 "message": "数据库连接暂时不可用，请稍后重试",
             },
         },
@@ -203,15 +237,17 @@ async def database_pool_exception_handler(request: Request, exc: PoolError):
 
 
 @app.exception_handler(OperationalError)
-async def database_operational_exception_handler(request: Request, exc: OperationalError):
-    record_db_error("DATABASE_UNAVAILABLE")
+async def database_operational_exception_handler(
+    request: Request, exc: OperationalError
+):
+    record_db_error(DATABASE_UNAVAILABLE)
     logger.warning("Database operational error: %s", exc)
     return JSONResponse(
         status_code=503,
         content={
             "success": False,
             "error": {
-                "code": "DATABASE_UNAVAILABLE",
+                "code": DATABASE_UNAVAILABLE,
                 "message": "数据库暂时不可用，请稍后重试",
             },
         },
@@ -219,7 +255,9 @@ async def database_operational_exception_handler(request: Request, exc: Operatio
 
 
 @app.exception_handler(InterfaceError)
-async def database_interface_exception_handler(request: Request, exc: InterfaceError):
+async def database_interface_exception_handler(
+    request: Request, exc: InterfaceError
+):
     record_db_error("DATABASE_CONNECTION_LOST")
     logger.warning("Database interface error: %s", exc)
     return JSONResponse(
@@ -235,7 +273,9 @@ async def database_interface_exception_handler(request: Request, exc: InterfaceE
 
 
 @app.exception_handler(IntegrityError)
-async def database_integrity_exception_handler(request: Request, exc: IntegrityError):
+async def database_integrity_exception_handler(
+    request: Request, exc: IntegrityError
+):
     record_db_error("DATABASE_CONFLICT")
     logger.warning("Database integrity error: %s", exc)
     return JSONResponse(
@@ -294,7 +334,6 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
     )
 
 
-
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
@@ -306,9 +345,9 @@ def database_health_check():
     try:
         with get_db_context() as db:
             db.execute("SELECT 1").fetchone()
-    except Exception as exc:
+    except (DatabaseError, PoolError, RuntimeError) as exc:
         latency_ms = round((time.perf_counter() - started) * 1000, 2)
-        record_db_error("DATABASE_UNAVAILABLE")
+        record_db_error(DATABASE_UNAVAILABLE)
         logger.warning(
             json.dumps(
                 {
@@ -333,4 +372,8 @@ def database_health_check():
 
 @app.get("/")
 def root():
-    return {"message": "LearningMaster API", "docs": "/docs", "version": "1.0.0"}
+    return {
+        "message": "LearningMaster API",
+        "docs": "/docs",
+        "version": "1.0.0",
+    }

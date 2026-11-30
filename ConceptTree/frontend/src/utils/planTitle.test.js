@@ -18,6 +18,8 @@ describe("compactPlanTitle", () => {
   });
 
   it("leaves already concise titles unchanged", () => {
-    expect(compactPlanTitle("Learn backpropagation")).toBe("Learn backpropagation");
+    expect(compactPlanTitle("Learn backpropagation")).toBe(
+      "Learn backpropagation",
+    );
   });
 });

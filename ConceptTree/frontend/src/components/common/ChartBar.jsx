@@ -1,4 +1,3 @@
-import React from 'react';
 import { useLanguage } from '../../contexts/LanguageContext';
 
 const ChartBar = ({ label, value, color, count }) => {
@@ -9,8 +8,8 @@ const ChartBar = ({ label, value, color, count }) => {
       <span>{t('chart.concepts', { count })}</span>
     </div>
     <div className="h-3 bg-zinc-200/50 rounded-full overflow-hidden">
-      <div 
-        className={`h-full ${color} rounded-full transition-all duration-1000 ease-out`} 
+      <div
+        className={`h-full ${color} rounded-full transition-all duration-1000 ease-out`}
         style={{ width: `${value}%` }}
       />
     </div>

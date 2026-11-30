@@ -8,7 +8,8 @@ describe("ChatMarkdownMessage", () => {
     render(<ChatMarkdownMessage content={"## Heading\n\n- First\n- Second"} />);
 
     expect(screen.getByText("AI 回复")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Heading" })).toBeInTheDocument();
+    const heading = screen.getByRole("heading", { name: "Heading" });
+    expect(heading).toBeInTheDocument();
     expect(screen.getByText("First")).toBeInTheDocument();
     expect(screen.getByText("Second")).toBeInTheDocument();
   });

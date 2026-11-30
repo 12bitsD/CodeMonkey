@@ -3,11 +3,16 @@ import { aiApi, mapEdgesFromBackend, mapEdgesToBackend } from './api.js';
 
 describe('Edge Mapping Utility', () => {
   describe('mapEdgesFromBackend', () => {
-    it('maps from_node and to_node to from and to, preserving other properties', () => {
-      const backendEdges = [{ from_node: 'A', to_node: 'B', style: 'dotted' }];
-      const result = mapEdgesFromBackend(backendEdges);
-      expect(result).toEqual([{ from: 'A', to: 'B', style: 'dotted' }]);
-    });
+    it(
+      'maps from_node and to_node to from and to, preserving other properties',
+      () => {
+        const backendEdges = [
+          { from_node: 'A', to_node: 'B', style: 'dotted' },
+        ];
+        const result = mapEdgesFromBackend(backendEdges);
+        expect(result).toEqual([{ from: 'A', to: 'B', style: 'dotted' }]);
+      },
+    );
 
     it('handles null input gracefully', () => {
       expect(mapEdgesFromBackend(null)).toEqual([]);
@@ -82,18 +87,21 @@ describe('aiApi.parseGoal', () => {
     vi.unstubAllGlobals();
   });
 
-  it('passes userProfile as userBackground in the parse-goal request', async () => {
-    await aiApi.parseGoal('I want to learn backpropagation', userProfile);
+  it(
+    'passes userProfile as userBackground in the parse-goal request',
+    async () => {
+      await aiApi.parseGoal('I want to learn backpropagation', userProfile);
 
-    expect(fetch).toHaveBeenCalledWith(
-      '/api/ai/parse-goal',
-      expect.objectContaining({
-        method: 'POST',
-        body: JSON.stringify({
-          input: 'I want to learn backpropagation',
-          userBackground: userProfile,
+      expect(fetch).toHaveBeenCalledWith(
+        '/api/ai/parse-goal',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({
+            input: 'I want to learn backpropagation',
+            userBackground: userProfile,
+          }),
         }),
-      }),
-    );
-  });
+      );
+    },
+  );
 });

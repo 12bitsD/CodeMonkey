@@ -1,17 +1,25 @@
 """LLM Providers"""
 
-from .base import BaseLLMProvider, LLMMessage, LLMResponse
+from .base import (
+    BaseLLMProvider,
+    ChatRequest,
+    ImageRequest,
+    LLMMessage,
+    LLMResponse,
+)
 from .openai_compatible import (
-    OpenAICompatibleProvider,
     LLMProviderError,
     LLMTimeoutError,
+    OpenAICompatibleProvider,
 )
 
 __all__ = [
     "BaseLLMProvider",
+    "ChatRequest",
+    "ImageRequest",
     "LLMMessage",
     "LLMResponse",
-    "OpenAICompatibleProvider",
     "LLMProviderError",
     "LLMTimeoutError",
+    "OpenAICompatibleProvider",
 ]
