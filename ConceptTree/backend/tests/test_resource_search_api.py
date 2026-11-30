@@ -246,6 +246,9 @@ def test_search_node_resources_retries_when_cache_write_connection_drops(
         def commit(self):
             return None
 
+        def rollback(self):
+            return None
+
     @contextmanager
     def fake_get_db_context():
         yield FakeWriteDb()

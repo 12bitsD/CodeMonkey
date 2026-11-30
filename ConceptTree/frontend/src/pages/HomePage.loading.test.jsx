@@ -73,9 +73,7 @@ vi.mock("../contexts/ToastContext", () => ({
 vi.mock("../services/api", () => ({
   aiApi: {
     parseGoal: parseGoalMock,
-  },
-  graphApi: {
-    generate: generateGraphMock,
+    generateV2: generateGraphMock,
   },
 }));
 

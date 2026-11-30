@@ -63,6 +63,7 @@ def verify_token(token: str) -> dict:
 
 async def get_current_user_id(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
+    db=Depends(get_db),
 ) -> str:
     """从token中获取当前用户ID"""
     if not credentials:
@@ -78,22 +79,13 @@ async def get_current_user_id(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication credentials",
         )
-    return user_id
-
-
-async def get_current_admin_id(
-    user_id: str = Depends(get_current_user_id),
-    db=Depends(get_db),
-) -> str:
-    configured_admins = {
-        part.strip() for part in settings.ADMIN_USER_IDS_RAW.split(",") if part.strip()
-    }
-    if user_id in configured_admins:
-        return user_id
-    row = db.execute("SELECT role FROM users WHERE id = ?", (user_id,)).fetchone()
-    if not row or row["role"] != "admin":
+    user = db.execute(
+        "SELECT session_version FROM users WHERE id = ?",
+        (user_id,),
+    ).fetchone()
+    if not user or int(payload.get("sv", 0)) != user["session_version"]:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Administrator access required",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication credentials",
         )
     return user_id

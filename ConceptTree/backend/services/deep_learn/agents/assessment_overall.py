@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import hashlib
 from pathlib import Path
 
 from models_deep_learn import AssessmentOverallOutput
@@ -38,8 +39,9 @@ def _fallback(language: str) -> AssessmentOverallOutput:
 
 
 class AssessmentOverallAgent:
-    def __init__(self) -> None:
+    def __init__(self, executor=None) -> None:
         self._system_prompt: str | None = None
+        self.executor = executor
 
     def _get_system_prompt(self) -> str:
         if self._system_prompt is None:
@@ -47,7 +49,12 @@ class AssessmentOverallAgent:
         return self._system_prompt
 
     async def _evaluate(
-        self, *, user_prompt: str, language: str, operation: str
+        self,
+        *,
+        user_prompt: str,
+        language: str,
+        operation: str,
+        operation_id: str,
     ) -> AssessmentOverallOutput:
         system_prompt = apply_response_language(
             self._get_system_prompt(),
@@ -55,12 +62,35 @@ class AssessmentOverallAgent:
             json_mode=True,
         )
         try:
-            raw = await get_llm_client().chat_json(
-                system_prompt=system_prompt,
-                user_prompt=user_prompt,
-                temperature=0.3,
-                max_tokens=1024,
-            )
+            if self.executor is not None:
+                from services.agent_runtime.engine import AgentExecutionRequest
+
+                digest = hashlib.sha256(user_prompt.encode("utf-8")).hexdigest()[:16]
+                execution_id = f"{operation_id}:{digest}"
+                response = await self.executor(
+                    AgentExecutionRequest(
+                        session_id=f"deep-learn:{execution_id}",
+                        operation_id=execution_id,
+                        agent_role="assessment_overall",
+                        input=user_prompt,
+                        system_prompt=system_prompt,
+                        temperature=0.3,
+                        max_tokens=1024,
+                        input_refs={
+                            "kind": "assessment_context",
+                            "id": operation_id,
+                            "version": digest,
+                        },
+                    )
+                )
+                raw = json.loads(response)
+            else:
+                raw = await get_llm_client().chat_json(
+                    system_prompt=system_prompt,
+                    user_prompt=user_prompt,
+                    temperature=0.3,
+                    max_tokens=1024,
+                )
             return AssessmentOverallOutput(**raw)
         except (LLMServiceError, ValueError, TypeError) as e:
             logger.error("AssessmentOverallAgent.%s failed: %s", operation, e)
@@ -74,6 +104,7 @@ class AssessmentOverallAgent:
         concepts_skipped: list[str],
         weak_points: list[str],
         language: str = ZH_CN,
+        operation_id: str = "readiness",
     ) -> AssessmentOverallOutput:
         user_prompt = (
             f"[场景标识] A（readiness — 判断是否准备好测试）\n"
@@ -87,6 +118,7 @@ class AssessmentOverallAgent:
             user_prompt=user_prompt,
             language=language,
             operation="run_readiness",
+            operation_id=operation_id,
         )
 
     async def run_final_judge(
@@ -96,6 +128,7 @@ class AssessmentOverallAgent:
         test_qa_pairs: list[dict],
         weak_points: list[str],
         language: str = ZH_CN,
+        operation_id: str = "final-judge",
     ) -> AssessmentOverallOutput:
         qa_json = json.dumps(test_qa_pairs, ensure_ascii=False)
         user_prompt = (
@@ -110,4 +143,5 @@ class AssessmentOverallAgent:
             user_prompt=user_prompt,
             language=language,
             operation="run_final_judge",
+            operation_id=operation_id,
         )

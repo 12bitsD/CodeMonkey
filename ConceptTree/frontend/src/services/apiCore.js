@@ -118,6 +118,14 @@ export const fetchApi = async (endpoint, options = {}) => {
       notifyAuthExpired();
     }
     const json = await parseResponseJson(res, endpoint);
+    if (res.status === 429 && !json.error) {
+      throw new ApiError({
+        message: "尝试次数过多，请稍后再试",
+        code: "RATE_LIMITED",
+        status: 429,
+        endpoint,
+      });
+    }
     return unwrapApiPayload(json, res, endpoint);
   } catch (err) {
     if (!suppressErrorLog) {

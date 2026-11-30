@@ -22,7 +22,7 @@
 - **收到什么**：所有 /api/* HTTP 请求。
 - **做什么**：生成 request_id、写入安全响应头；把数据库/校验异常统一转为 {success:false, error:{code,message}}。
 - **交给谁**：按 URL 前缀分发给 routers/ 下 9 个路由文件。
-- **代码位置**：`ConceptTree/backend/main.py:90`
+- **代码位置**：`ConceptTree/backend/main.py:107`
 - **术语白话**：中间件：所有请求进出都要经过的公共层，集中处理限流、请求 ID 和安全头。
 - **数据变化**：`request.state.request_id = uuid`；`X-Frame-Options: DENY`
 
@@ -32,15 +32,11 @@ async def request_observability_and_security_headers(
 ):
     request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
     request.state.request_id = request_id
-    # ▶ 优先复用前端传入的 X-Request-ID，否则生成 uuid，挂在 request.state 上供路由和追踪读取。
     started = time.perf_counter()
     response = await call_next(request)
-    # ▶ call_next(request) 把请求交给后续中间件与命中的 APIRouter。
     duration_ms = (time.perf_counter() - started) * 1000
-    # ▶ 计算整个请求在应用内的耗时（毫秒）。
     route = getattr(request.scope.get("route"), "path", request.url.path)
     record_request(
-    # ▶ record_request 记录方法、路由模板、状态码与耗时，供管理后台系统健康页统计。
         method=request.method,
         route=route,
         status_code=response.status_code,
@@ -53,11 +49,15 @@ async def request_observability_and_security_headers(
                 "requestId": request_id,
                 "method": request.method,
                 "path": request.url.path,
+                # ▶ 优先复用前端传入的 X-Request-ID，否则生成 uuid，挂在 request.state 上供路由和追踪读取。
                 "route": route,
                 "statusCode": response.status_code,
+                # ▶ call_next(request) 把请求交给后续中间件与命中的 APIRouter。
                 "durationMs": round(duration_ms, 2),
+                # ▶ 计算整个请求在应用内的耗时（毫秒）。
             },
             ensure_ascii=False,
+            # ▶ record_request 记录方法、路由模板、状态码与耗时，供管理后台系统健康页统计。
         )
     )
     response.headers.setdefault("X-Request-ID", request_id)
@@ -351,7 +351,7 @@ async def _load_localized_meta(session: SessionState, language: str) -> dict:
 - **收到什么**：SessionState, node_meta, content / command
 - **做什么**：问状态机拿 Decision → 持久化对话 → 派发给对应 Flow → finally 发 done。
 - **交给谁**：TeachingFlow / AssessmentFlow / TestFlow
-- **代码位置**：`services/deep_learn/service.py:311`
+- **代码位置**：`services/deep_learn/service.py:330`
 - **术语白话**：Mediator：Flow 之间不互相 import，都经 service 协作。
 - **数据变化**：`_persist_session：先写库再同步内存`
 
@@ -366,16 +366,12 @@ async def _load_localized_meta(session: SessionState, language: str) -> dict:
     ) -> AsyncGenerator[str, None]:
         try:
             decision = decide_on_user_message(session.state)
-            # ▶ 纯函数 decide_on_user_message(session.state) 只根据当前状态算出 Decision，不碰数据库。
             if decision.action == "assess_per_question":
-            # ▶ 只有 QUESTIONING（或 TESTING）状态才返回 assess_per_question；其余状态走 else 拒绝。
                 new_turns = (
-                # ▶ 把用户回答追加到 recent_turns 末尾，再用 [-8:] 截断，保持最多 8 条对话窗口。
                     session.recent_turns
                     + [{"role": "user", "content": content}]
                 )[-RECENT_TURNS_WINDOW:]
                 _persist_session(session, recent_turns=new_turns)
-                # ▶ _persist_session 先执行 UPDATE deep_learn_sessions 提交，再把 new_turns 同步到内存 session 对象。
                 async for event in self._run_assessment(
                 # ▶ 把上下文与学生回答交给 AssessmentFlow.run，逐事件向外 yield。
                     session,
@@ -392,25 +388,28 @@ async def _load_localized_meta(session: SessionState, language: str) -> dict:
                 # ▶ 状态非法（如正在讲课中）时返回 INVALID_STATE 错误帧，且不会写入对话记录。
                     "INVALID_STATE",
                     f"cannot handle message in state {session.state}",
+                    # ▶ 纯函数 decide_on_user_message(session.state) 只根据当前状态算出 Decision，不碰数据库。
                 )
+                # ▶ 只有 QUESTIONING（或 TESTING）状态才返回 assess_per_question；其余状态走 else 拒绝。
         except Exception as error:
+        # ▶ 把用户回答追加到 recent_turns 末尾，再用 [-8:] 截断，保持最多 8 条对话窗口。
             logger.exception("stream_message error")
             yield _error_sse(INTERNAL_ERROR, error)
         finally:
         # ▶ 无论成功、业务拒绝还是异常，finally 都保证最后发送一帧 done，让前端结束 loading。
             yield _sse("done")
+            # ▶ _persist_session 先执行 UPDATE deep_learn_sessions 提交，再把 new_turns 同步到内存 session 对象。
 ```
 
 ```python
 def _persist_session(session: SessionState, **fields: Any) -> None:
     """Write session fields atomically to DB, then mirror onto memory."""
     with get_db_context() as db:
-    # ▶ 通过 get_db_context 从连接池借出一个连接。
         update_session(db, session.id, **fields)
-        # ▶ update_session 按字段白名单拼 UPDATE 并 commit；若抛错，下面的内存修改不会执行。
     for key, value in fields.items():
-    # ▶ 数据库已提交，将相同字段逐个 setattr 到当前请求的内存 session 上，供后续 Flow 直接读取。
+    # ▶ 通过 get_db_context 从连接池借出一个连接。；数据库已提交，将相同字段逐个 setattr 到当前请求的内存 session 上，供后续 Flow 直接读取。
         setattr(session, key, value)
+        # ▶ update_session 按字段白名单拼 UPDATE 并 commit；若抛错，下面的内存修改不会执行。
 ```
 
 ### 第 4 步 · 状态机决策 — state_machine.py 纯函数 → Decision
@@ -475,7 +474,7 @@ def decide_on_assessment_done(
 ### 第 5 步 · 单题判题 — AssessmentFlow
 
 - **收到什么**：_LessonContext + user_answer
-- **做什么**：切 EVALUATING → 判题 Agent → 合并弱点/难度/连错数 → 分支指令或重讲。
+- **做什么**：切 EVALUATING → 用稳定 operation 调判题 Agent → 合并弱点/难度/连错数 → 分支指令或重讲。
 - **交给谁**：点击进入 L3 作答流程 ›
 - **代码位置**：`services/deep_learn/assessment_flow.py:152`
 - **术语白话**：五维状态：state、concepts_status、wrong_count、weak_points、difficulty。
@@ -509,7 +508,15 @@ def decide_on_assessment_done(
                 prev_wrong_count=session.wrong_count_current,
                 weak_points=session.weak_points,
                 language=ctx.language,
+                operation_id=(
+                    f"{session.id}:test-assessment:{q_idx}:"
+                    f"{session.wrong_count_current}"
+                    if is_test
+                    else f"{session.id}:assessment:{session.current_concept_index}:"
+                    f"{session.wrong_count_current}"
+                ),
             )
+            # ▶ 按会话、题目位置和连错数生成 operation 前缀，供 nextloop 恢复与结果去重。
         except _AGENT_ERRORS as error:
             logger.error("AssessmentPerQuestionAgent raised: %s", error)
             yield _error_sse(AI_ERROR, error)
@@ -613,12 +620,11 @@ def decide_on_assessment_done(
 def _persist_session(session: SessionState, **fields: Any) -> None:
     """Write session fields atomically to DB, then mirror onto memory."""
     with get_db_context() as db:
-    # ▶ 通过 get_db_context 从连接池借出一个连接。
         update_session(db, session.id, **fields)
-        # ▶ update_session 按字段白名单拼 UPDATE 并 commit；若抛错，下面的内存修改不会执行。
     for key, value in fields.items():
-    # ▶ 数据库已提交，将相同字段逐个 setattr 到当前请求的内存 session 上，供后续 Flow 直接读取。
+    # ▶ 通过 get_db_context 从连接池借出一个连接。；数据库已提交，将相同字段逐个 setattr 到当前请求的内存 session 上，供后续 Flow 直接读取。
         setattr(session, key, value)
+        # ▶ update_session 按字段白名单拼 UPDATE 并 commit；若抛错，下面的内存修改不会执行。
 ```
 
 ### 第 7 步 · 重讲与返回 — TeachingFlow
@@ -796,7 +802,7 @@ async def _load_localized_meta(session: SessionState, language: str) -> dict:
 - **收到什么**：已有 8 条对话 + 新 user 回答。
 - **做什么**：拼接后切片 [-8:] 保持 8 条，_persist_session 先 UPDATE 写库再更新内存。
 - **交给谁**：AssessmentFlow.run(ctx, content)。
-- **代码位置**：`services/deep_learn/service.py:322`
+- **代码位置**：`services/deep_learn/service.py:341`
 - **术语白话**：滑动窗口：只留最近 8 条对话，新消息进、最旧消息出。
 - **数据变化**：`W recent_turns: 8 条 → 9 条 → 截断为最新 8 条`
 
@@ -811,16 +817,12 @@ async def _load_localized_meta(session: SessionState, language: str) -> dict:
     ) -> AsyncGenerator[str, None]:
         try:
             decision = decide_on_user_message(session.state)
-            # ▶ 纯函数 decide_on_user_message(session.state) 只根据当前状态算出 Decision，不碰数据库。
             if decision.action == "assess_per_question":
-            # ▶ 只有 QUESTIONING（或 TESTING）状态才返回 assess_per_question；其余状态走 else 拒绝。
                 new_turns = (
-                # ▶ 把用户回答追加到 recent_turns 末尾，再用 [-8:] 截断，保持最多 8 条对话窗口。
                     session.recent_turns
                     + [{"role": "user", "content": content}]
                 )[-RECENT_TURNS_WINDOW:]
                 _persist_session(session, recent_turns=new_turns)
-                # ▶ _persist_session 先执行 UPDATE deep_learn_sessions 提交，再把 new_turns 同步到内存 session 对象。
                 async for event in self._run_assessment(
                 # ▶ 把上下文与学生回答交给 AssessmentFlow.run，逐事件向外 yield。
                     session,
@@ -837,25 +839,28 @@ async def _load_localized_meta(session: SessionState, language: str) -> dict:
                 # ▶ 状态非法（如正在讲课中）时返回 INVALID_STATE 错误帧，且不会写入对话记录。
                     "INVALID_STATE",
                     f"cannot handle message in state {session.state}",
+                    # ▶ 纯函数 decide_on_user_message(session.state) 只根据当前状态算出 Decision，不碰数据库。
                 )
+                # ▶ 只有 QUESTIONING（或 TESTING）状态才返回 assess_per_question；其余状态走 else 拒绝。
         except Exception as error:
+        # ▶ 把用户回答追加到 recent_turns 末尾，再用 [-8:] 截断，保持最多 8 条对话窗口。
             logger.exception("stream_message error")
             yield _error_sse(INTERNAL_ERROR, error)
         finally:
         # ▶ 无论成功、业务拒绝还是异常，finally 都保证最后发送一帧 done，让前端结束 loading。
             yield _sse("done")
+            # ▶ _persist_session 先执行 UPDATE deep_learn_sessions 提交，再把 new_turns 同步到内存 session 对象。
 ```
 
 ```python
 def _persist_session(session: SessionState, **fields: Any) -> None:
     """Write session fields atomically to DB, then mirror onto memory."""
     with get_db_context() as db:
-    # ▶ 通过 get_db_context 从连接池借出一个连接。
         update_session(db, session.id, **fields)
-        # ▶ update_session 按字段白名单拼 UPDATE 并 commit；若抛错，下面的内存修改不会执行。
     for key, value in fields.items():
-    # ▶ 数据库已提交，将相同字段逐个 setattr 到当前请求的内存 session 上，供后续 Flow 直接读取。
+    # ▶ 通过 get_db_context 从连接池借出一个连接。；数据库已提交，将相同字段逐个 setattr 到当前请求的内存 session 上，供后续 Flow 直接读取。
         setattr(session, key, value)
+        # ▶ update_session 按字段白名单拼 UPDATE 并 commit；若抛错，下面的内存修改不会执行。
 ```
 
 ### 第 4 步 · 切入评估态 — 判题 Agent
@@ -863,7 +868,7 @@ def _persist_session(session: SessionState, **fields: Any) -> None:
 - **收到什么**：concept="链式法则", answer, prev_wrong_count=1。
 - **做什么**：先拦截过短/抄题；调 LLM（temp=0.3）；normalize 将 quality_score<0.65 判错，wrong_count=2。
 - **交给谁**：返回 AssessmentPerQuestionOutput。
-- **代码位置**：`agents/assessment_per_question.py:105`
+- **代码位置**：`agents/assessment_per_question.py:107`
 - **术语白话**：启发式拦截：先用字数与文本重合度挡掉敷衍作答，省一次模型调用。
 - **数据变化**：`④ state → EVALUATING`；`⑤ LLM 返回 is_correct=false, delta=-1, weak=["误用乘法法则"]`；`normalize → wrong_count=2`
 
@@ -895,7 +900,15 @@ def _persist_session(session: SessionState, **fields: Any) -> None:
                 prev_wrong_count=session.wrong_count_current,
                 weak_points=session.weak_points,
                 language=ctx.language,
+                operation_id=(
+                    f"{session.id}:test-assessment:{q_idx}:"
+                    f"{session.wrong_count_current}"
+                    if is_test
+                    else f"{session.id}:assessment:{session.current_concept_index}:"
+                    f"{session.wrong_count_current}"
+                ),
             )
+            # ▶ 按会话、题目位置和连错数生成 operation 前缀，供 nextloop 恢复与结果去重。
         except _AGENT_ERRORS as error:
             logger.error("AssessmentPerQuestionAgent raised: %s", error)
             yield _error_sse(AI_ERROR, error)
@@ -932,7 +945,7 @@ def _persist_session(session: SessionState, **fields: Any) -> None:
 - **收到什么**：concept="链式法则", answer, prev_wrong_count=1。
 - **做什么**：先拦截过短/抄题；调 LLM（temp=0.3）；normalize 将 quality_score<0.65 判错，wrong_count=2。
 - **交给谁**：返回 AssessmentPerQuestionOutput。
-- **代码位置**：`agents/assessment_per_question.py:105`
+- **代码位置**：`agents/assessment_per_question.py:107`
 - **术语白话**：启发式拦截：先用字数与文本重合度挡掉敷衍作答，省一次模型调用。
 - **数据变化**：`④ state → EVALUATING`；`⑤ LLM 返回 is_correct=false, delta=-1, weak=["误用乘法法则"]`；`normalize → wrong_count=2`
 
@@ -946,6 +959,7 @@ def _persist_session(session: SessionState, **fields: Any) -> None:
         prev_wrong_count: int,
         weak_points: list[str],
         language: str = ZH_CN,
+        operation_id: str | None = None,
     ) -> AssessmentPerQuestionOutput:
         is_chinese = language == ZH_CN
         if _looks_too_thin(user_answer) or _looks_like_question_copy(
@@ -973,15 +987,38 @@ def _persist_session(session: SessionState, **fields: Any) -> None:
             f"[已记录弱点] {weak_points}"
         )
         try:
-            raw = await get_llm_client().chat_json(
+            if self.executor is not None:
             # ▶ 调用 UnifiedLLMClient.chat_json，temperature=0.3 降低判题随机性，max_tokens=800。
-                system_prompt=system_prompt,
-                user_prompt=user_prompt,
-                temperature=0.3,
-                max_tokens=800,
-            )
+                from services.agent_runtime.engine import AgentExecutionRequest
+
+                digest = hashlib.sha256(user_prompt.encode("utf-8")).hexdigest()[:16]
+                operation_id = f"{operation_id or 'assessment'}:{digest}"
+                response = await self.executor(
+                    AgentExecutionRequest(
+                        session_id=f"deep-learn:{operation_id}",
+                        operation_id=operation_id,
+                        agent_role="assessment_per_question",
+                        input=user_prompt,
+                        system_prompt=system_prompt,
+                        temperature=0.3,
+                        max_tokens=800,
+                        input_refs={
+                            "kind": "assessment_answer",
+                            "id": operation_id,
+                            "version": prev_wrong_count,
+                        },
+                    )
+                )
+                raw = json.loads(response)
+            else:
+                raw = await get_llm_client().chat_json(
+                    system_prompt=system_prompt,
+                    user_prompt=user_prompt,
+                    temperature=0.3,
+                    max_tokens=800,
+                )
             output = AssessmentPerQuestionOutput(**raw)
-            # ▶ 用 Pydantic 把模型返回的 dict 校验为 AssessmentPerQuestionOutput。
+            # ▶ nextloop 模式把用户提示摘要加入 operation，确保不同回答不会被误判为同一次执行。
             return output.normalize(prev_wrong_count=prev_wrong_count)
             # ▶ normalize 校准：quality_score < 0.65 强制判错，wrong_count = prev_wrong_count + 1，delta 限制在 -1/0/1。
         except (LLMServiceError, ValueError, TypeError) as e:
@@ -1029,7 +1066,15 @@ def _persist_session(session: SessionState, **fields: Any) -> None:
                 prev_wrong_count=session.wrong_count_current,
                 weak_points=session.weak_points,
                 language=ctx.language,
+                operation_id=(
+                    f"{session.id}:test-assessment:{q_idx}:"
+                    f"{session.wrong_count_current}"
+                    if is_test
+                    else f"{session.id}:assessment:{session.current_concept_index}:"
+                    f"{session.wrong_count_current}"
+                ),
             )
+            # ▶ 按会话、题目位置和连错数生成 operation 前缀，供 nextloop 恢复与结果去重。
         except _AGENT_ERRORS as error:
             logger.error("AssessmentPerQuestionAgent raised: %s", error)
             yield _error_sse(AI_ERROR, error)
@@ -1232,11 +1277,12 @@ routers/ai.py → AIService 门面 → 图谱流水线 / 上下文聊天 → LLM
 class AIService:
     """AI service for learning goal parsing and graph generation"""
 
-    def __init__(self):
+    def __init__(self, graph_facade: Optional[GraphGenerationFacade] = None):
         self.llm_client = get_llm_client()
         # ▶ 获取统一的 UnifiedLLMClient 单例（内部 Provider 采用惰性 SDK 初始化）。
         self.search_service = get_search_service()
         # ▶ 获取 SearchService 单例，用于资源推荐与联网聊天。
+        self.graph_facade = graph_facade
 
     @property
     def _graph(self) -> GraphGenerationPipeline:
@@ -1254,7 +1300,6 @@ class AIService:
         if cached is None:
             cached = ContextualChatService(self)
             self._chat_service = cached
-        return cached
 ```
 
 ### 第 2 步 · AI 门面 — AIService（统一门面）
@@ -1270,11 +1315,12 @@ class AIService:
 class AIService:
     """AI service for learning goal parsing and graph generation"""
 
-    def __init__(self):
+    def __init__(self, graph_facade: Optional[GraphGenerationFacade] = None):
         self.llm_client = get_llm_client()
         # ▶ 获取统一的 UnifiedLLMClient 单例（内部 Provider 采用惰性 SDK 初始化）。
         self.search_service = get_search_service()
         # ▶ 获取 SearchService 单例，用于资源推荐与联网聊天。
+        self.graph_facade = graph_facade
 
     @property
     def _graph(self) -> GraphGenerationPipeline:
@@ -1292,7 +1338,6 @@ class AIService:
         if cached is None:
             cached = ContextualChatService(self)
             self._chat_service = cached
-        return cached
 ```
 
 ### 第 3 步 · 图谱流水线 — GraphGenerationPipeline
@@ -1308,11 +1353,12 @@ class AIService:
 class AIService:
     """AI service for learning goal parsing and graph generation"""
 
-    def __init__(self):
+    def __init__(self, graph_facade: Optional[GraphGenerationFacade] = None):
         self.llm_client = get_llm_client()
         # ▶ 获取统一的 UnifiedLLMClient 单例（内部 Provider 采用惰性 SDK 初始化）。
         self.search_service = get_search_service()
         # ▶ 获取 SearchService 单例，用于资源推荐与联网聊天。
+        self.graph_facade = graph_facade
 
     @property
     def _graph(self) -> GraphGenerationPipeline:
@@ -1330,7 +1376,6 @@ class AIService:
         if cached is None:
             cached = ContextualChatService(self)
             self._chat_service = cached
-        return cached
 ```
 
 ### 第 4 步 · 调用大模型 — LLM API
@@ -1391,11 +1436,12 @@ class AIService:
 class AIService:
     """AI service for learning goal parsing and graph generation"""
 
-    def __init__(self):
+    def __init__(self, graph_facade: Optional[GraphGenerationFacade] = None):
         self.llm_client = get_llm_client()
         # ▶ 获取统一的 UnifiedLLMClient 单例（内部 Provider 采用惰性 SDK 初始化）。
         self.search_service = get_search_service()
         # ▶ 获取 SearchService 单例，用于资源推荐与联网聊天。
+        self.graph_facade = graph_facade
 
     @property
     def _graph(self) -> GraphGenerationPipeline:
@@ -1413,7 +1459,6 @@ class AIService:
         if cached is None:
             cached = ContextualChatService(self)
             self._chat_service = cached
-        return cached
 ```
 
 #### 连线数据契约
@@ -1445,10 +1490,14 @@ class AIService:
     # ▶ 若 Idempotency-Key 已有缓存响应，直接返回首次快照，防止网络重试重复记历史。
         return cached_response
 
+    stored_node_id = resolve_stored_node_id(
+        db, plan_id=plan_id, node_id=node_id
+    )
     node = db.execute(
     # ▶ 确认该节点确实属于当前计划，避免跨计划篡改节点。
         "SELECT name FROM nodes WHERE id = ? AND plan_id = ?",
-        (node_id, plan_id),
+        # ▶ resolve_stored_node_id 同时接受原始 n1 与数据库 plan_id_n1，写入始终使用真实存储 ID。
+        (stored_node_id, plan_id),
     ).fetchone()
     if not node:
         raise _http_error(404, NODE_NOT_FOUND, "Node not found")
@@ -1459,7 +1508,7 @@ class AIService:
     # ▶ 开启 transaction(db)：接下来的多条 UPDATE/INSERT 要么全部提交，要么整体回滚。
         db.execute(
             "UPDATE nodes SET status = ? WHERE id = ? AND plan_id = ?",
-            (status_value, node_id, plan_id),
+            (status_value, stored_node_id, plan_id),
         )
         progress, total = _refresh_plan_progress(db, plan_id)
         # ▶ _refresh_plan_progress 重新统计未跳过节点中的 learned 数量，写回 plans.progress/total。
@@ -1472,16 +1521,13 @@ class AIService:
                 str(uuid.uuid4()),
                 current_user_id,
                 plan_id,
-                node_id,
+                stored_node_id,
                 node["name"],
                 status_value,
             ),
         )
         if status_value == "learned":
         # ▶ 若标记为 learned，把节点名称追加到 user_profiles.mastered_knowledge。
-            _record_mastered_knowledge(
-                db, user_id=current_user_id, node_name=node["name"]
-            )
 ```
 
 ### 第 2 步 · 归属校验 — get_owned_plan
@@ -1498,10 +1544,14 @@ class AIService:
     # ▶ 若 Idempotency-Key 已有缓存响应，直接返回首次快照，防止网络重试重复记历史。
         return cached_response
 
+    stored_node_id = resolve_stored_node_id(
+        db, plan_id=plan_id, node_id=node_id
+    )
     node = db.execute(
     # ▶ 确认该节点确实属于当前计划，避免跨计划篡改节点。
         "SELECT name FROM nodes WHERE id = ? AND plan_id = ?",
-        (node_id, plan_id),
+        # ▶ resolve_stored_node_id 同时接受原始 n1 与数据库 plan_id_n1，写入始终使用真实存储 ID。
+        (stored_node_id, plan_id),
     ).fetchone()
     if not node:
         raise _http_error(404, NODE_NOT_FOUND, "Node not found")
@@ -1512,7 +1562,7 @@ class AIService:
     # ▶ 开启 transaction(db)：接下来的多条 UPDATE/INSERT 要么全部提交，要么整体回滚。
         db.execute(
             "UPDATE nodes SET status = ? WHERE id = ? AND plan_id = ?",
-            (status_value, node_id, plan_id),
+            (status_value, stored_node_id, plan_id),
         )
         progress, total = _refresh_plan_progress(db, plan_id)
         # ▶ _refresh_plan_progress 重新统计未跳过节点中的 learned 数量，写回 plans.progress/total。
@@ -1525,16 +1575,13 @@ class AIService:
                 str(uuid.uuid4()),
                 current_user_id,
                 plan_id,
-                node_id,
+                stored_node_id,
                 node["name"],
                 status_value,
             ),
         )
         if status_value == "learned":
         # ▶ 若标记为 learned，把节点名称追加到 user_profiles.mastered_knowledge。
-            _record_mastered_knowledge(
-                db, user_id=current_user_id, node_name=node["name"]
-            )
 ```
 
 ### 第 3 步 · 幂等检查 — 幂等键 已存在 ?
@@ -1542,7 +1589,7 @@ class AIService:
 - **收到什么**：Idempotency-Key
 - **做什么**：命中则直接返回首次响应快照。
 - **交给谁**：未命中 → 进入事务
-- **代码位置**：`routers/graph.py:160`
+- **代码位置**：`routers/graph.py:164`
 - **术语白话**：幂等：网络重试不会重复记历史。
 - **数据变化**：`R idempotency_keys`
 
@@ -1551,10 +1598,14 @@ class AIService:
     # ▶ 若 Idempotency-Key 已有缓存响应，直接返回首次快照，防止网络重试重复记历史。
         return cached_response
 
+    stored_node_id = resolve_stored_node_id(
+        db, plan_id=plan_id, node_id=node_id
+    )
     node = db.execute(
     # ▶ 确认该节点确实属于当前计划，避免跨计划篡改节点。
         "SELECT name FROM nodes WHERE id = ? AND plan_id = ?",
-        (node_id, plan_id),
+        # ▶ resolve_stored_node_id 同时接受原始 n1 与数据库 plan_id_n1，写入始终使用真实存储 ID。
+        (stored_node_id, plan_id),
     ).fetchone()
     if not node:
         raise _http_error(404, NODE_NOT_FOUND, "Node not found")
@@ -1565,7 +1616,7 @@ class AIService:
     # ▶ 开启 transaction(db)：接下来的多条 UPDATE/INSERT 要么全部提交，要么整体回滚。
         db.execute(
             "UPDATE nodes SET status = ? WHERE id = ? AND plan_id = ?",
-            (status_value, node_id, plan_id),
+            (status_value, stored_node_id, plan_id),
         )
         progress, total = _refresh_plan_progress(db, plan_id)
         # ▶ _refresh_plan_progress 重新统计未跳过节点中的 learned 数量，写回 plans.progress/total。
@@ -1578,16 +1629,13 @@ class AIService:
                 str(uuid.uuid4()),
                 current_user_id,
                 plan_id,
-                node_id,
+                stored_node_id,
                 node["name"],
                 status_value,
             ),
         )
         if status_value == "learned":
         # ▶ 若标记为 learned，把节点名称追加到 user_profiles.mastered_knowledge。
-            _record_mastered_knowledge(
-                db, user_id=current_user_id, node_name=node["name"]
-            )
 ```
 
 ### 第 4 步 · 事务并行写入 — transaction(db) 原子写入
@@ -1595,7 +1643,7 @@ class AIService:
 - **收到什么**：校验通过的节点与状态
 - **做什么**：同一事务更新节点、重算进度、记学习历史、同步已掌握知识并保存幂等快照。
 - **交给谁**：COMMIT → 返回最新进度 JSON
-- **代码位置**：`routers/graph.py:177`
+- **代码位置**：`routers/graph.py:181`
 - **术语白话**：原子性：任何一步失败整体回滚。
 - **数据变化**：`W nodes, plans, learning_sessions, user_profiles, idempotency_keys`
 
@@ -1604,10 +1652,14 @@ class AIService:
     # ▶ 若 Idempotency-Key 已有缓存响应，直接返回首次快照，防止网络重试重复记历史。
         return cached_response
 
+    stored_node_id = resolve_stored_node_id(
+        db, plan_id=plan_id, node_id=node_id
+    )
     node = db.execute(
     # ▶ 确认该节点确实属于当前计划，避免跨计划篡改节点。
         "SELECT name FROM nodes WHERE id = ? AND plan_id = ?",
-        (node_id, plan_id),
+        # ▶ resolve_stored_node_id 同时接受原始 n1 与数据库 plan_id_n1，写入始终使用真实存储 ID。
+        (stored_node_id, plan_id),
     ).fetchone()
     if not node:
         raise _http_error(404, NODE_NOT_FOUND, "Node not found")
@@ -1618,7 +1670,7 @@ class AIService:
     # ▶ 开启 transaction(db)：接下来的多条 UPDATE/INSERT 要么全部提交，要么整体回滚。
         db.execute(
             "UPDATE nodes SET status = ? WHERE id = ? AND plan_id = ?",
-            (status_value, node_id, plan_id),
+            (status_value, stored_node_id, plan_id),
         )
         progress, total = _refresh_plan_progress(db, plan_id)
         # ▶ _refresh_plan_progress 重新统计未跳过节点中的 learned 数量，写回 plans.progress/total。
@@ -1631,16 +1683,13 @@ class AIService:
                 str(uuid.uuid4()),
                 current_user_id,
                 plan_id,
-                node_id,
+                stored_node_id,
                 node["name"],
                 status_value,
             ),
         )
         if status_value == "learned":
         # ▶ 若标记为 learned，把节点名称追加到 user_profiles.mastered_knowledge。
-            _record_mastered_knowledge(
-                db, user_id=current_user_id, node_name=node["name"]
-            )
 ```
 
 ### 第 5 步 · 返回进度 JSON — /nodes/{id}/status
@@ -1657,10 +1706,14 @@ class AIService:
     # ▶ 若 Idempotency-Key 已有缓存响应，直接返回首次快照，防止网络重试重复记历史。
         return cached_response
 
+    stored_node_id = resolve_stored_node_id(
+        db, plan_id=plan_id, node_id=node_id
+    )
     node = db.execute(
     # ▶ 确认该节点确实属于当前计划，避免跨计划篡改节点。
         "SELECT name FROM nodes WHERE id = ? AND plan_id = ?",
-        (node_id, plan_id),
+        # ▶ resolve_stored_node_id 同时接受原始 n1 与数据库 plan_id_n1，写入始终使用真实存储 ID。
+        (stored_node_id, plan_id),
     ).fetchone()
     if not node:
         raise _http_error(404, NODE_NOT_FOUND, "Node not found")
@@ -1671,7 +1724,7 @@ class AIService:
     # ▶ 开启 transaction(db)：接下来的多条 UPDATE/INSERT 要么全部提交，要么整体回滚。
         db.execute(
             "UPDATE nodes SET status = ? WHERE id = ? AND plan_id = ?",
-            (status_value, node_id, plan_id),
+            (status_value, stored_node_id, plan_id),
         )
         progress, total = _refresh_plan_progress(db, plan_id)
         # ▶ _refresh_plan_progress 重新统计未跳过节点中的 learned 数量，写回 plans.progress/total。
@@ -1684,16 +1737,13 @@ class AIService:
                 str(uuid.uuid4()),
                 current_user_id,
                 plan_id,
-                node_id,
+                stored_node_id,
                 node["name"],
                 status_value,
             ),
         )
         if status_value == "learned":
         # ▶ 若标记为 learned，把节点名称追加到 user_profiles.mastered_knowledge。
-            _record_mastered_knowledge(
-                db, user_id=current_user_id, node_name=node["name"]
-            )
 ```
 
 #### 连线数据契约

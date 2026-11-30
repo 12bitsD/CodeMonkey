@@ -28,8 +28,8 @@
       "path": "ConceptTree/backend/services/deep_learn/service.py",
       "symbol": "DeepLearnService.stream_message",
       "lines": [
-        311,
-        345
+        330,
+        364
       ],
       "sha256": "eda229ca7d103aa9e640c7f7975359081375b03049defc369ce36139bddc6024",
       "guard_sha256": "eda229ca7d103aa9e640c7f7975359081375b03049defc369ce36139bddc6024"
@@ -38,8 +38,8 @@
       "path": "ConceptTree/backend/services/deep_learn/service.py",
       "symbol": "_persist_session",
       "lines": [
-        70,
-        75
+        72,
+        77
       ],
       "sha256": "e2ba0835741d575dca5471ed81ca643acb776425888627362c5a822f7d074aad",
       "guard_sha256": "e2ba0835741d575dca5471ed81ca643acb776425888627362c5a822f7d074aad"
@@ -62,10 +62,10 @@
       "symbol": "AssessmentFlow.run",
       "lines": [
         152,
-        201
+        208
       ],
-      "sha256": "a3e31ef2a35a29aa6be03d4d27b299eb8b615793c43ee7c96f94fa2704891ac8",
-      "guard_sha256": "a3e31ef2a35a29aa6be03d4d27b299eb8b615793c43ee7c96f94fa2704891ac8"
+      "sha256": "1443924c06b8f85b3a9f0f736829c083d69ce5047b39539e0cfb44cf94514fe1",
+      "guard_sha256": "1443924c06b8f85b3a9f0f736829c083d69ce5047b39539e0cfb44cf94514fe1"
     },
     "assessment_branch": {
       "path": "ConceptTree/backend/services/deep_learn/assessment_flow.py",
@@ -104,11 +104,11 @@
       "path": "ConceptTree/backend/services/deep_learn/agents/assessment_per_question.py",
       "symbol": "AssessmentPerQuestionAgent.run",
       "lines": [
-        105,
-        159
+        107,
+        185
       ],
-      "sha256": "30318cc7c6eadb22d1273e8b120cbf09000b135fe70056d55ab72b0e1dfab4dd",
-      "guard_sha256": "30318cc7c6eadb22d1273e8b120cbf09000b135fe70056d55ab72b0e1dfab4dd"
+      "sha256": "36b33cbb67691c1d35dfe7ebab50cfca64d8216a3c1a82f16b2cd7bb86e5e6f2",
+      "guard_sha256": "36b33cbb67691c1d35dfe7ebab50cfca64d8216a3c1a82f16b2cd7bb86e5e6f2"
     },
     "llm_chat_json": {
       "path": "ConceptTree/backend/services/llm/client.py",
@@ -161,8 +161,8 @@
         29
       ],
       "lines": [
-        90,
-        119
+        107,
+        136
       ],
       "sha256": "ebeef0c707bea9cd92d04b2458766e1a5f31bdf3d2448c1bd1f1ce08ed367f64",
       "guard_sha256": "398aa3ed4af80cf37a134064e8a5d8dfd2fd0f25f7dcf22d619c4a890ac5e9d5"
@@ -175,11 +175,11 @@
         49
       ],
       "lines": [
-        152,
-        185
+        153,
+        186
       ],
-      "sha256": "28e2789da89129f61a4ad14c59efeb8ff2e4e28a7ccb00640e8d78067cd390ef",
-      "guard_sha256": "30d09d36f0225fc0a0a5fc36e2eb7b237ce5f486ab5b46ebe18dfeeb60ee35ff"
+      "sha256": "ad3f1c0f864c5f2c2238b097774a738c0d6e29db33a024b0a9ce6beabd3a540b",
+      "guard_sha256": "77d24f080ad3101373610da4a97458ac20b6f038093f5578c302f9f70d1fbef8"
     },
     "ai_facade": {
       "path": "ConceptTree/backend/services/ai_service.py",
@@ -189,11 +189,11 @@
         21
       ],
       "lines": [
-        38,
-        59
+        43,
+        64
       ],
-      "sha256": "a0261eb413d26a74b7ae4906a6412fd1153f43edf246a6735651d37dc52b1f36",
-      "guard_sha256": "ea1907c996389935de161ff109846a25ae15e311c31a89920cd8806dde125b83"
+      "sha256": "7c31383e87f42ef27a54fc21239d4a800d3344eb9c2e71f9cd2c78be36be1c39",
+      "guard_sha256": "9caed04e69e8f5e2a11eaa4d62409793577f768cf0dbd88fe92906548456dab5"
     }
   }
 }

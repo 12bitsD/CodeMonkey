@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from typing import Optional
+from uuid import uuid4, uuid5, NAMESPACE_URL
+import hashlib
 
 import psycopg2
 
@@ -31,14 +34,20 @@ def save_completion_note(
     session_id: str,
     content: str,
 ) -> Optional[str]:
-    """Insert a completion note. Returns the new note UUID, or None."""
+    """Save the session completion note once and return its deterministic UUID."""
     try:
+        note_id = str(
+            uuid5(NAMESPACE_URL, f"learningmaster:completion:{session_id}")
+        )
         db.execute(
             """
-            INSERT INTO completion_notes (user_id, node_id, session_id, content)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO completion_notes (
+                id, user_id, node_id, session_id, content
+            )
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (id) DO NOTHING
             """,
-            (user_id, node_id, session_id, content),
+            (note_id, user_id, node_id, session_id, content),
         )
         db.commit()
         row = db.execute(
@@ -62,4 +71,33 @@ def get_completion_note_by_id(db, note_id: str) -> Optional[dict]:
         return _row_to_note(row)
     except (psycopg2.Error, RuntimeError):
         logger.exception("get_completion_note_by_id failed")
+        return None
+
+
+def save_user_note(
+    db,
+    *,
+    user_id: str,
+    plan_id: str,
+    node_id: str,
+    content: str,
+    operation_id: str | None = None,
+) -> Optional[str]:
+    try:
+        note_id = (
+            "note_" + hashlib.sha256(operation_id.encode("utf-8")).hexdigest()[:12]
+            if operation_id
+            else f"note_{uuid4().hex[:12]}"
+        )
+        now = datetime.utcnow().isoformat() + "Z"
+        db.execute(
+            """INSERT INTO notes (
+                   id, plan_id, node_id, user_id, content, created_at, updated_at
+               ) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING""",
+            (note_id, plan_id, node_id, user_id, content, now, now),
+        )
+        db.commit()
+        return note_id
+    except (psycopg2.Error, RuntimeError):
+        logger.exception("save_user_note failed (non-fatal)")
         return None

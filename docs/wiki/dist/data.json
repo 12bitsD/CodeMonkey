@@ -1,6 +1,6 @@
 {
   "protocol_version": 1,
-  "generated_at": "2026-11-30",
+  "generated_at": "2026-12-01",
   "config": {
     "title": "ConceptTree 后端架构拆解",
     "subtitle": "从全局分层逐层点击进入子系统、运行流程与真实代码；点击连线查看模块间传递的数据契约。",
@@ -50,32 +50,31 @@
     },
     "stream_message": {
       "path": "ConceptTree/backend/services/deep_learn/service.py",
-      "start": 311,
-      "end": 345,
-      "def_start": 311,
+      "start": 330,
+      "end": 364,
+      "def_start": 330,
       "hl": [
-        320,
-        321,
-        322,
-        326,
-        327,
-        331,
-        337,
-        344
+        346,
+        350,
+        356,
+        358,
+        359,
+        360,
+        363,
+        364
       ],
-      "code": " 311      async def stream_message(\n 312          self,\n 313          session: SessionState,\n 314          node_meta: dict,\n 315          content: str,\n 316          background_tasks: Optional[BackgroundTasks] = None,\n 317          language: str = ZH_CN,\n 318      ) -> AsyncGenerator[str, None]:\n 319          try:\n 320              decision = decide_on_user_message(session.state)\n 321              if decision.action == \"assess_per_question\":\n 322                  new_turns = (\n 323                      session.recent_turns\n 324                      + [{\"role\": \"user\", \"content\": content}]\n 325                  )[-RECENT_TURNS_WINDOW:]\n 326                  _persist_session(session, recent_turns=new_turns)\n 327                  async for event in self._run_assessment(\n 328                      session,\n 329                      node_meta,\n 330                      content,\n 331                      is_test=session.state == TESTING,\n 332                      background_tasks=background_tasks,\n 333                      language=language,\n 334                  ):\n 335                      yield event\n 336              else:\n 337                  yield _error_sse(\n 338                      \"INVALID_STATE\",\n 339                      f\"cannot handle message in state {session.state}\",\n 340                  )\n 341          except Exception as error:\n 342              logger.exception(\"stream_message error\")\n 343              yield _error_sse(INTERNAL_ERROR, error)\n 344          finally:\n 345              yield _sse(\"done\")"
+      "code": " 330      async def stream_message(\n 331          self,\n 332          session: SessionState,\n 333          node_meta: dict,\n 334          content: str,\n 335          background_tasks: Optional[BackgroundTasks] = None,\n 336          language: str = ZH_CN,\n 337      ) -> AsyncGenerator[str, None]:\n 338          try:\n 339              decision = decide_on_user_message(session.state)\n 340              if decision.action == \"assess_per_question\":\n 341                  new_turns = (\n 342                      session.recent_turns\n 343                      + [{\"role\": \"user\", \"content\": content}]\n 344                  )[-RECENT_TURNS_WINDOW:]\n 345                  _persist_session(session, recent_turns=new_turns)\n 346                  async for event in self._run_assessment(\n 347                      session,\n 348                      node_meta,\n 349                      content,\n 350                      is_test=session.state == TESTING,\n 351                      background_tasks=background_tasks,\n 352                      language=language,\n 353                  ):\n 354                      yield event\n 355              else:\n 356                  yield _error_sse(\n 357                      \"INVALID_STATE\",\n 358                      f\"cannot handle message in state {session.state}\",\n 359                  )\n 360          except Exception as error:\n 361              logger.exception(\"stream_message error\")\n 362              yield _error_sse(INTERNAL_ERROR, error)\n 363          finally:\n 364              yield _sse(\"done\")"
     },
     "persist_session": {
       "path": "ConceptTree/backend/services/deep_learn/service.py",
-      "start": 70,
-      "end": 75,
-      "def_start": 70,
+      "start": 72,
+      "end": 77,
+      "def_start": 72,
       "hl": [
-        72,
-        73,
-        74
+        76,
+        77
       ],
-      "code": "  70  def _persist_session(session: SessionState, **fields: Any) -> None:\n  71      \"\"\"Write session fields atomically to DB, then mirror onto memory.\"\"\"\n  72      with get_db_context() as db:\n  73          update_session(db, session.id, **fields)\n  74      for key, value in fields.items():\n  75          setattr(session, key, value)"
+      "code": "  72  def _persist_session(session: SessionState, **fields: Any) -> None:\n  73      \"\"\"Write session fields atomically to DB, then mirror onto memory.\"\"\"\n  74      with get_db_context() as db:\n  75          update_session(db, session.id, **fields)\n  76      for key, value in fields.items():\n  77          setattr(session, key, value)"
     },
     "state_machine": {
       "path": "ConceptTree/backend/services/deep_learn/state_machine.py",
@@ -97,18 +96,19 @@
     "assessment_run": {
       "path": "ConceptTree/backend/services/deep_learn/assessment_flow.py",
       "start": 152,
-      "end": 201,
+      "end": 208,
       "def_start": 152,
       "hl": [
         156,
         159,
         169,
-        182,
-        188,
-        198,
-        199
+        183,
+        189,
+        195,
+        205,
+        206
       ],
-      "code": " 152      async def run(\n 153          self, ctx: _LessonContext, user_answer: str, *, is_test: bool\n 154      ) -> AsyncGenerator[str, None]:\n 155          session = ctx.session\n 156          yield self._enter_state(\n 157              session, EVALUATING_TEST if is_test else EVALUATING\n 158          )\n 159          current_concept = ctx.current_concept()\n 160          q_idx = session.test_current_index\n 161          has_test_question = is_test and q_idx < len(session.test_questions)\n 162          question = (\n 163              session.test_questions[q_idx]\n 164              if has_test_question\n 165              else current_concept\n 166          )\n 167  \n 168          try:\n 169              result = await self._service.assessment_per_q.run(\n 170                  concept=current_concept,\n 171                  question=question,\n 172                  user_answer=user_answer,\n 173                  prev_wrong_count=session.wrong_count_current,\n 174                  weak_points=session.weak_points,\n 175                  language=ctx.language,\n 176              )\n 177          except _AGENT_ERRORS as error:\n 178              logger.error(\"AssessmentPerQuestionAgent raised: %s\", error)\n 179              yield _error_sse(AI_ERROR, error)\n 180              return\n 181  \n 182          yield _sse(\n 183              \"assessment\",\n 184              is_correct=result.is_correct,\n 185              explanation=result.explanation,\n 186              feedback=result.feedback,\n 187          )\n 188          update = _AssessmentUpdate.from_result(session, result)\n 189          if is_test:\n 190              step = self._test_flow.advance_test(\n 191                  ctx,\n 192                  result=result,\n 193                  question=question,\n 194                  user_answer=user_answer,\n 195                  update=update,\n 196              )\n 197          else:\n 198              session.wrong_count_current = result.wrong_count\n 199              step = self._advance_concept_step(ctx, result=result, update=update)\n 200          async for event in step:\n 201              yield event"
+      "code": " 152      async def run(\n 153          self, ctx: _LessonContext, user_answer: str, *, is_test: bool\n 154      ) -> AsyncGenerator[str, None]:\n 155          session = ctx.session\n 156          yield self._enter_state(\n 157              session, EVALUATING_TEST if is_test else EVALUATING\n 158          )\n 159          current_concept = ctx.current_concept()\n 160          q_idx = session.test_current_index\n 161          has_test_question = is_test and q_idx < len(session.test_questions)\n 162          question = (\n 163              session.test_questions[q_idx]\n 164              if has_test_question\n 165              else current_concept\n 166          )\n 167  \n 168          try:\n 169              result = await self._service.assessment_per_q.run(\n 170                  concept=current_concept,\n 171                  question=question,\n 172                  user_answer=user_answer,\n 173                  prev_wrong_count=session.wrong_count_current,\n 174                  weak_points=session.weak_points,\n 175                  language=ctx.language,\n 176                  operation_id=(\n 177                      f\"{session.id}:test-assessment:{q_idx}:\"\n 178                      f\"{session.wrong_count_current}\"\n 179                      if is_test\n 180                      else f\"{session.id}:assessment:{session.current_concept_index}:\"\n 181                      f\"{session.wrong_count_current}\"\n 182                  ),\n 183              )\n 184          except _AGENT_ERRORS as error:\n 185              logger.error(\"AssessmentPerQuestionAgent raised: %s\", error)\n 186              yield _error_sse(AI_ERROR, error)\n 187              return\n 188  \n 189          yield _sse(\n 190              \"assessment\",\n 191              is_correct=result.is_correct,\n 192              explanation=result.explanation,\n 193              feedback=result.feedback,\n 194          )\n 195          update = _AssessmentUpdate.from_result(session, result)\n 196          if is_test:\n 197              step = self._test_flow.advance_test(\n 198                  ctx,\n 199                  result=result,\n 200                  question=question,\n 201                  user_answer=user_answer,\n 202                  update=update,\n 203              )\n 204          else:\n 205              session.wrong_count_current = result.wrong_count\n 206              step = self._advance_concept_step(ctx, result=result, update=update)\n 207          async for event in step:\n 208              yield event"
     },
     "assessment_branch": {
       "path": "ConceptTree/backend/services/deep_learn/assessment_flow.py",
@@ -155,19 +155,19 @@
     },
     "agent_judge": {
       "path": "ConceptTree/backend/services/deep_learn/agents/assessment_per_question.py",
-      "start": 105,
-      "end": 159,
-      "def_start": 105,
+      "start": 107,
+      "end": 185,
+      "def_start": 107,
       "hl": [
-        116,
         119,
-        125,
-        138,
-        144,
-        145,
-        153
+        122,
+        128,
+        141,
+        170,
+        171,
+        179
       ],
-      "code": " 105      async def run(\n 106          self,\n 107          *,\n 108          concept: str,\n 109          question: str,\n 110          user_answer: str,\n 111          prev_wrong_count: int,\n 112          weak_points: list[str],\n 113          language: str = ZH_CN,\n 114      ) -> AssessmentPerQuestionOutput:\n 115          is_chinese = language == ZH_CN\n 116          if _looks_too_thin(user_answer) or _looks_like_question_copy(\n 117              question, user_answer\n 118          ):\n 119              return _heuristic_rejection(\n 120                  is_chinese=is_chinese,\n 121                  is_copy=not _looks_too_thin(user_answer),\n 122                  prev_wrong_count=prev_wrong_count,\n 123              )\n 124  \n 125          system_prompt = apply_response_language(\n 126              self._get_system_prompt(),\n 127              language,\n 128              json_mode=True,\n 129          )\n 130          user_prompt = (\n 131              f\"[概念] {concept}\\n\"\n 132              f\"[题目] {question}\\n\"\n 133              f\"[用户回答] {user_answer}\\n\"\n 134              f\"[当前累计错误次数] {prev_wrong_count}\\n\"\n 135              f\"[已记录弱点] {weak_points}\"\n 136          )\n 137          try:\n 138              raw = await get_llm_client().chat_json(\n 139                  system_prompt=system_prompt,\n 140                  user_prompt=user_prompt,\n 141                  temperature=0.3,\n 142                  max_tokens=800,\n 143              )\n 144              output = AssessmentPerQuestionOutput(**raw)\n 145              return output.normalize(prev_wrong_count=prev_wrong_count)\n 146          except (LLMServiceError, ValueError, TypeError) as e:\n 147              logger.error(\"AssessmentPerQuestionAgent failed: %s\", e)\n 148              explanation = (\n 149                  \"评估暂不可用\"\n 150                  if is_chinese\n 151                  else \"Assessment is temporarily unavailable.\"\n 152              )\n 153              return AssessmentPerQuestionOutput(\n 154                  is_correct=False,\n 155                  quality_score=0.0,\n 156                  explanation=explanation,\n 157                  feedback=\"\",\n 158                  wrong_count=prev_wrong_count + 1,\n 159              )"
+      "code": " 107      async def run(\n 108          self,\n 109          *,\n 110          concept: str,\n 111          question: str,\n 112          user_answer: str,\n 113          prev_wrong_count: int,\n 114          weak_points: list[str],\n 115          language: str = ZH_CN,\n 116          operation_id: str | None = None,\n 117      ) -> AssessmentPerQuestionOutput:\n 118          is_chinese = language == ZH_CN\n 119          if _looks_too_thin(user_answer) or _looks_like_question_copy(\n 120              question, user_answer\n 121          ):\n 122              return _heuristic_rejection(\n 123                  is_chinese=is_chinese,\n 124                  is_copy=not _looks_too_thin(user_answer),\n 125                  prev_wrong_count=prev_wrong_count,\n 126              )\n 127  \n 128          system_prompt = apply_response_language(\n 129              self._get_system_prompt(),\n 130              language,\n 131              json_mode=True,\n 132          )\n 133          user_prompt = (\n 134              f\"[概念] {concept}\\n\"\n 135              f\"[题目] {question}\\n\"\n 136              f\"[用户回答] {user_answer}\\n\"\n 137              f\"[当前累计错误次数] {prev_wrong_count}\\n\"\n 138              f\"[已记录弱点] {weak_points}\"\n 139          )\n 140          try:\n 141              if self.executor is not None:\n 142                  from services.agent_runtime.engine import AgentExecutionRequest\n 143  \n 144                  digest = hashlib.sha256(user_prompt.encode(\"utf-8\")).hexdigest()[:16]\n 145                  operation_id = f\"{operation_id or 'assessment'}:{digest}\"\n 146                  response = await self.executor(\n 147                      AgentExecutionRequest(\n 148                          session_id=f\"deep-learn:{operation_id}\",\n 149                          operation_id=operation_id,\n 150                          agent_role=\"assessment_per_question\",\n 151                          input=user_prompt,\n 152                          system_prompt=system_prompt,\n 153                          temperature=0.3,\n 154                          max_tokens=800,\n 155                          input_refs={\n 156                              \"kind\": \"assessment_answer\",\n 157                              \"id\": operation_id,\n 158                              \"version\": prev_wrong_count,\n 159                          },\n 160                      )\n 161                  )\n 162                  raw = json.loads(response)\n 163              else:\n 164                  raw = await get_llm_client().chat_json(\n 165                      system_prompt=system_prompt,\n 166                      user_prompt=user_prompt,\n 167                      temperature=0.3,\n 168                      max_tokens=800,\n 169                  )\n 170              output = AssessmentPerQuestionOutput(**raw)\n 171              return output.normalize(prev_wrong_count=prev_wrong_count)\n 172          except (LLMServiceError, ValueError, TypeError) as e:\n 173              logger.error(\"AssessmentPerQuestionAgent failed: %s\", e)\n 174              explanation = (\n 175                  \"评估暂不可用\"\n 176                  if is_chinese\n 177                  else \"Assessment is temporarily unavailable.\"\n 178              )\n 179              return AssessmentPerQuestionOutput(\n 180                  is_correct=False,\n 181                  quality_score=0.0,\n 182                  explanation=explanation,\n 183                  feedback=\"\",\n 184                  wrong_count=prev_wrong_count + 1,\n 185              )"
     },
     "llm_chat_json": {
       "path": "ConceptTree/backend/services/llm/client.py",
@@ -225,46 +225,47 @@
     },
     "main_app": {
       "path": "ConceptTree/backend/main.py",
-      "start": 90,
-      "end": 119,
-      "def_start": 90,
+      "start": 107,
+      "end": 136,
+      "def_start": 107,
       "hl": [
-        94,
-        96,
-        97,
-        99,
-        119
+        128,
+        130,
+        131,
+        133,
+        136
       ],
-      "code": "  90  async def request_observability_and_security_headers(\n  91      request: Request, call_next\n  92  ):\n  93      request_id = request.headers.get(\"X-Request-ID\") or uuid.uuid4().hex\n  94      request.state.request_id = request_id\n  95      started = time.perf_counter()\n  96      response = await call_next(request)\n  97      duration_ms = (time.perf_counter() - started) * 1000\n  98      route = getattr(request.scope.get(\"route\"), \"path\", request.url.path)\n  99      record_request(\n 100          method=request.method,\n 101          route=route,\n 102          status_code=response.status_code,\n 103          duration_ms=duration_ms,\n 104      )\n 105      logger.info(\n 106          json.dumps(\n 107              {\n 108                  \"event\": \"http_request\",\n 109                  \"requestId\": request_id,\n 110                  \"method\": request.method,\n 111                  \"path\": request.url.path,\n 112                  \"route\": route,\n 113                  \"statusCode\": response.status_code,\n 114                  \"durationMs\": round(duration_ms, 2),\n 115              },\n 116              ensure_ascii=False,\n 117          )\n 118      )\n 119      response.headers.setdefault(\"X-Request-ID\", request_id)"
+      "code": " 107  async def request_observability_and_security_headers(\n 108      request: Request, call_next\n 109  ):\n 110      request_id = request.headers.get(\"X-Request-ID\") or uuid.uuid4().hex\n 111      request.state.request_id = request_id\n 112      started = time.perf_counter()\n 113      response = await call_next(request)\n 114      duration_ms = (time.perf_counter() - started) * 1000\n 115      route = getattr(request.scope.get(\"route\"), \"path\", request.url.path)\n 116      record_request(\n 117          method=request.method,\n 118          route=route,\n 119          status_code=response.status_code,\n 120          duration_ms=duration_ms,\n 121      )\n 122      logger.info(\n 123          json.dumps(\n 124              {\n 125                  \"event\": \"http_request\",\n 126                  \"requestId\": request_id,\n 127                  \"method\": request.method,\n 128                  \"path\": request.url.path,\n 129                  \"route\": route,\n 130                  \"statusCode\": response.status_code,\n 131                  \"durationMs\": round(duration_ms, 2),\n 132              },\n 133              ensure_ascii=False,\n 134          )\n 135      )\n 136      response.headers.setdefault(\"X-Request-ID\", request_id)"
     },
     "graph_status": {
       "path": "ConceptTree/backend/routers/graph.py",
-      "start": 152,
-      "end": 185,
-      "def_start": 136,
+      "start": 153,
+      "end": 186,
+      "def_start": 137,
       "hl": [
-        152,
-        155,
+        153,
+        159,
         160,
-        163,
-        168,
-        169,
-        182
+        164,
+        167,
+        172,
+        173,
+        186
       ],
-      "code": " 152      if cached_response:\n 153          return cached_response\n 154  \n 155      node = db.execute(\n 156          \"SELECT name FROM nodes WHERE id = ? AND plan_id = ?\",\n 157          (node_id, plan_id),\n 158      ).fetchone()\n 159      if not node:\n 160          raise _http_error(404, NODE_NOT_FOUND, \"Node not found\")\n 161  \n 162      status_value = req.status.value\n 163      with transaction(db):\n 164          db.execute(\n 165              \"UPDATE nodes SET status = ? WHERE id = ? AND plan_id = ?\",\n 166              (status_value, node_id, plan_id),\n 167          )\n 168          progress, total = _refresh_plan_progress(db, plan_id)\n 169          db.execute(\n 170              \"INSERT INTO learning_sessions \"\n 171              \"(id, user_id, plan_id, node_id, node_name, action) \"\n 172              \"VALUES (?, ?, ?, ?, ?, ?)\",\n 173              (\n 174                  str(uuid.uuid4()),\n 175                  current_user_id,\n 176                  plan_id,\n 177                  node_id,\n 178                  node[\"name\"],\n 179                  status_value,\n 180              ),\n 181          )\n 182          if status_value == \"learned\":\n 183              _record_mastered_knowledge(\n 184                  db, user_id=current_user_id, node_name=node[\"name\"]\n 185              )"
+      "code": " 153      if cached_response:\n 154          return cached_response\n 155  \n 156      stored_node_id = resolve_stored_node_id(\n 157          db, plan_id=plan_id, node_id=node_id\n 158      )\n 159      node = db.execute(\n 160          \"SELECT name FROM nodes WHERE id = ? AND plan_id = ?\",\n 161          (stored_node_id, plan_id),\n 162      ).fetchone()\n 163      if not node:\n 164          raise _http_error(404, NODE_NOT_FOUND, \"Node not found\")\n 165  \n 166      status_value = req.status.value\n 167      with transaction(db):\n 168          db.execute(\n 169              \"UPDATE nodes SET status = ? WHERE id = ? AND plan_id = ?\",\n 170              (status_value, stored_node_id, plan_id),\n 171          )\n 172          progress, total = _refresh_plan_progress(db, plan_id)\n 173          db.execute(\n 174              \"INSERT INTO learning_sessions \"\n 175              \"(id, user_id, plan_id, node_id, node_name, action) \"\n 176              \"VALUES (?, ?, ?, ?, ?, ?)\",\n 177              (\n 178                  str(uuid.uuid4()),\n 179                  current_user_id,\n 180                  plan_id,\n 181                  stored_node_id,\n 182                  node[\"name\"],\n 183                  status_value,\n 184              ),\n 185          )\n 186          if status_value == \"learned\":"
     },
     "ai_facade": {
       "path": "ConceptTree/backend/services/ai_service.py",
-      "start": 38,
-      "end": 59,
-      "def_start": 38,
+      "start": 43,
+      "end": 64,
+      "def_start": 43,
       "hl": [
-        42,
-        43,
-        46,
-        54
+        47,
+        48,
+        52,
+        60
       ],
-      "code": "  38  class AIService:\n  39      \"\"\"AI service for learning goal parsing and graph generation\"\"\"\n  40  \n  41      def __init__(self):\n  42          self.llm_client = get_llm_client()\n  43          self.search_service = get_search_service()\n  44  \n  45      @property\n  46      def _graph(self) -> GraphGenerationPipeline:\n  47          cached = self.__dict__.get(\"_graph_pipeline\")\n  48          if cached is None:\n  49              cached = GraphGenerationPipeline(self)\n  50              self._graph_pipeline = cached\n  51          return cached\n  52  \n  53      @property\n  54      def _chat(self) -> ContextualChatService:\n  55          cached = self.__dict__.get(\"_chat_service\")\n  56          if cached is None:\n  57              cached = ContextualChatService(self)\n  58              self._chat_service = cached\n  59          return cached"
+      "code": "  43  class AIService:\n  44      \"\"\"AI service for learning goal parsing and graph generation\"\"\"\n  45  \n  46      def __init__(self, graph_facade: Optional[GraphGenerationFacade] = None):\n  47          self.llm_client = get_llm_client()\n  48          self.search_service = get_search_service()\n  49          self.graph_facade = graph_facade\n  50  \n  51      @property\n  52      def _graph(self) -> GraphGenerationPipeline:\n  53          cached = self.__dict__.get(\"_graph_pipeline\")\n  54          if cached is None:\n  55              cached = GraphGenerationPipeline(self)\n  56              self._graph_pipeline = cached\n  57          return cached\n  58  \n  59      @property\n  60      def _chat(self) -> ContextualChatService:\n  61          cached = self.__dict__.get(\"_chat_service\")\n  62          if cached is None:\n  63              cached = ContextualChatService(self)\n  64              self._chat_service = cached"
     }
   },
   "annotations": {
@@ -294,22 +295,21 @@
     "stream_message": {
       "summary": "深学协调者入口：先问状态机是否允许作答 → 持久化滑动窗口 → 转发给评估流 → finally 统一发 done。",
       "lines": {
-        "320": "纯函数 decide_on_user_message(session.state) 只根据当前状态算出 Decision，不碰数据库。",
-        "321": "只有 QUESTIONING（或 TESTING）状态才返回 assess_per_question；其余状态走 else 拒绝。",
-        "322": "把用户回答追加到 recent_turns 末尾，再用 [-8:] 截断，保持最多 8 条对话窗口。",
-        "326": "_persist_session 先执行 UPDATE deep_learn_sessions 提交，再把 new_turns 同步到内存 session 对象。",
-        "327": "把上下文与学生回答交给 AssessmentFlow.run，逐事件向外 yield。",
-        "331": "通过 session.state == TESTING 区分是单概念问答还是综合测试作答。",
-        "337": "状态非法（如正在讲课中）时返回 INVALID_STATE 错误帧，且不会写入对话记录。",
-        "344": "无论成功、业务拒绝还是异常，finally 都保证最后发送一帧 done，让前端结束 loading。"
+        "346": "把上下文与学生回答交给 AssessmentFlow.run，逐事件向外 yield。",
+        "350": "通过 session.state == TESTING 区分是单概念问答还是综合测试作答。",
+        "356": "状态非法（如正在讲课中）时返回 INVALID_STATE 错误帧，且不会写入对话记录。",
+        "358": "纯函数 decide_on_user_message(session.state) 只根据当前状态算出 Decision，不碰数据库。",
+        "359": "只有 QUESTIONING（或 TESTING）状态才返回 assess_per_question；其余状态走 else 拒绝。",
+        "360": "把用户回答追加到 recent_turns 末尾，再用 [-8:] 截断，保持最多 8 条对话窗口。",
+        "363": "无论成功、业务拒绝还是异常，finally 都保证最后发送一帧 done，让前端结束 loading。",
+        "364": "_persist_session 先执行 UPDATE deep_learn_sessions 提交，再把 new_turns 同步到内存 session 对象。"
       }
     },
     "persist_session": {
       "summary": "统一落库顺序：数据库提交成功后，才修改内存中的 SessionState，避免库与内存状态不一致。",
       "lines": {
-        "72": "通过 get_db_context 从连接池借出一个连接。",
-        "73": "update_session 按字段白名单拼 UPDATE 并 commit；若抛错，下面的内存修改不会执行。",
-        "74": "数据库已提交，将相同字段逐个 setattr 到当前请求的内存 session 上，供后续 Flow 直接读取。"
+        "76": "通过 get_db_context 从连接池借出一个连接。；数据库已提交，将相同字段逐个 setattr 到当前请求的内存 session 上，供后续 Flow 直接读取。",
+        "77": "update_session 按字段白名单拼 UPDATE 并 commit；若抛错，下面的内存修改不会执行。"
       }
     },
     "state_machine": {
@@ -326,15 +326,16 @@
       }
     },
     "assessment_run": {
-      "summary": "单题评估主流程：切评估态 → 调判题 Agent → 推判题反馈帧 → 计算学习者状态增量 → 进入分支推进。",
+      "summary": "单题评估主流程：切评估态 → 用稳定 operation 调判题 Agent → 推反馈帧 → 计算学习者状态增量 → 分支推进。",
       "lines": {
         "156": "先把状态从 QUESTIONING 切到 EVALUATING（写库并推送 state_change 帧）。",
         "159": "取出当前正在学习的概念名称作为本题考查点。",
         "169": "调用 AssessmentPerQuestionAgent，传入概念、学生回答、历史连错数与已知弱点。",
-        "182": "第一时间把判题结果（对错、讲解、反馈）作为 assessment 帧推给前端。",
-        "188": "_AssessmentUpdate.from_result 计算合并去重后的弱点列表与钳制后的难度等级。",
-        "198": "同步更新内存中的 wrong_count_current，供下一步分支判断使用。",
-        "199": "进入 _advance_concept_step，处理答对推进或答错分支。"
+        "183": "按会话、题目位置和连错数生成 operation 前缀，供 nextloop 恢复与结果去重。",
+        "189": "第一时间把判题结果（对错、讲解、反馈）作为 assessment 帧推给前端。",
+        "195": "_AssessmentUpdate.from_result 计算合并去重后的弱点列表与钳制后的难度等级。",
+        "205": "同步更新内存中的 wrong_count_current，供下一步分支判断使用。",
+        "206": "进入 _advance_concept_step，处理答对推进或答错分支。"
       }
     },
     "assessment_branch": {
@@ -369,15 +370,15 @@
       }
     },
     "agent_judge": {
-      "summary": "单题判题 Agent：先本地启发式拦截敷衍回答，再调 LLM JSON 模式判题，最后校准分数与连错计数。",
+      "summary": "单题判题 Agent：先本地拦截敷衍回答，再通过 legacy 或 nextloop 执行 JSON 判题，最后校准分数与连错计数。",
       "lines": {
-        "116": "不调模型先做两道检查：回答过短（_looks_too_thin）或直接照抄题目（_looks_like_question_copy）。",
-        "119": "命中拦截时直接返回本地生成的拒绝反馈，省去一次 LLM 调用，wrong_count 照常 +1。",
-        "125": "加载 deep_learn_assessment_per_question.json，并追加中英文输出与保持 JSON 键名不变的指令。",
-        "138": "调用 UnifiedLLMClient.chat_json，temperature=0.3 降低判题随机性，max_tokens=800。",
-        "144": "用 Pydantic 把模型返回的 dict 校验为 AssessmentPerQuestionOutput。",
-        "145": "normalize 校准：quality_score < 0.65 强制判错，wrong_count = prev_wrong_count + 1，delta 限制在 -1/0/1。",
-        "153": "模型超时或返回非法 JSON 时兜底判为未通过，wrong_count + 1，保证流程不卡死。"
+        "119": "不调模型先做两道检查：回答过短（_looks_too_thin）或直接照抄题目（_looks_like_question_copy）。",
+        "122": "命中拦截时直接返回本地生成的拒绝反馈，省去一次 LLM 调用，wrong_count 照常 +1。",
+        "128": "加载 deep_learn_assessment_per_question.json，并追加中英文输出与保持 JSON 键名不变的指令。",
+        "141": "调用 UnifiedLLMClient.chat_json，temperature=0.3 降低判题随机性，max_tokens=800。",
+        "170": "nextloop 模式把用户提示摘要加入 operation，确保不同回答不会被误判为同一次执行。",
+        "171": "normalize 校准：quality_score < 0.65 强制判错，wrong_count = prev_wrong_count + 1，delta 限制在 -1/0/1。",
+        "179": "模型超时或返回非法 JSON 时兜底判为未通过，wrong_count + 1，保证流程不卡死。"
       }
     },
     "llm_chat_json": {
@@ -421,32 +422,33 @@
     "main_app": {
       "summary": "全局 HTTP 中间件：为每个请求生成/透传 request_id，记录路由耗时并输出结构化访问日志。",
       "lines": {
-        "94": "优先复用前端传入的 X-Request-ID，否则生成 uuid，挂在 request.state 上供路由和追踪读取。",
-        "96": "call_next(request) 把请求交给后续中间件与命中的 APIRouter。",
-        "97": "计算整个请求在应用内的耗时（毫秒）。",
-        "99": "record_request 记录方法、路由模板、状态码与耗时，供管理后台系统健康页统计。",
-        "119": "把同一个 request_id 写进响应头 X-Request-ID，前端报错时可凭它直接检索后端日志。"
+        "128": "优先复用前端传入的 X-Request-ID，否则生成 uuid，挂在 request.state 上供路由和追踪读取。",
+        "130": "call_next(request) 把请求交给后续中间件与命中的 APIRouter。",
+        "131": "计算整个请求在应用内的耗时（毫秒）。",
+        "133": "record_request 记录方法、路由模板、状态码与耗时，供管理后台系统健康页统计。",
+        "136": "把同一个 request_id 写进响应头 X-Request-ID，前端报错时可凭它直接检索后端日志。"
       }
     },
     "graph_status": {
-      "summary": "图谱节点状态更新：幂等快照拦截 → 确认节点归属 → 单事务更新状态、进度、历史与已掌握知识。",
+      "summary": "图谱节点状态更新：幂等快照拦截 → 解析原始/存储节点 ID → 确认归属 → 单事务更新状态、进度、历史与已掌握知识。",
       "lines": {
-        "152": "若 Idempotency-Key 已有缓存响应，直接返回首次快照，防止网络重试重复记历史。",
-        "155": "确认该节点确实属于当前计划，避免跨计划篡改节点。",
-        "160": "节点不存在时返回 404 NODE_NOT_FOUND。",
-        "163": "开启 transaction(db)：接下来的多条 UPDATE/INSERT 要么全部提交，要么整体回滚。",
-        "168": "_refresh_plan_progress 重新统计未跳过节点中的 learned 数量，写回 plans.progress/total。",
-        "169": "向 learning_sessions 插入一条学习行为记录，供 AI 推荐下一节点使用。",
-        "182": "若标记为 learned，把节点名称追加到 user_profiles.mastered_knowledge。"
+        "153": "若 Idempotency-Key 已有缓存响应，直接返回首次快照，防止网络重试重复记历史。",
+        "159": "确认该节点确实属于当前计划，避免跨计划篡改节点。",
+        "160": "resolve_stored_node_id 同时接受原始 n1 与数据库 plan_id_n1，写入始终使用真实存储 ID。",
+        "164": "节点不存在时返回 404 NODE_NOT_FOUND。",
+        "167": "开启 transaction(db)：接下来的多条 UPDATE/INSERT 要么全部提交，要么整体回滚。",
+        "172": "_refresh_plan_progress 重新统计未跳过节点中的 learned 数量，写回 plans.progress/total。",
+        "173": "向 learning_sessions 插入一条学习行为记录，供 AI 推荐下一节点使用。",
+        "186": "若标记为 learned，把节点名称追加到 user_profiles.mastered_knowledge。"
       }
     },
     "ai_facade": {
-      "summary": "AI 统一门面：对外提供解析/生成/聊天入口，内部按首次访问惰性创建图谱流水线与聊天子服务。",
+      "summary": "AI 统一门面：对外提供解析/生成/聊天入口；Graph 默认走 legacy 流水线，也可注入 nextloop facade。",
       "lines": {
-        "42": "获取统一的 UnifiedLLMClient 单例（内部 Provider 采用惰性 SDK 初始化）。",
-        "43": "获取 SearchService 单例，用于资源推荐与联网聊天。",
-        "46": "_graph 属性首次访问时才构造 GraphGenerationPipeline 并缓存。",
-        "54": "_chat 属性首次访问时才构造 ContextualChatService 并缓存。"
+        "47": "获取统一的 UnifiedLLMClient 单例（内部 Provider 采用惰性 SDK 初始化）。",
+        "48": "获取 SearchService 单例，用于资源推荐与联网聊天。",
+        "52": "_graph 属性首次访问时才构造 GraphGenerationPipeline 并缓存。",
+        "60": "_chat 属性首次访问时才构造 ContextualChatService 并缓存。"
       }
     }
   },
@@ -514,7 +516,7 @@
           "code": [
             "main_app"
           ],
-          "loc": "ConceptTree/backend/main.py:90",
+          "loc": "ConceptTree/backend/main.py:107",
           "recv": "所有 /api/* HTTP 请求。",
           "act": "生成 request_id、写入安全响应头；把数据库/校验异常统一转为 {success:false, error:{code,message}}。",
           "next": "按 URL 前缀分发给 routers/ 下 9 个路由文件。",
@@ -587,7 +589,7 @@
           ],
           "loc": "ConceptTree/backend/services/ai_service.py:36",
           "recv": "学习目标、用户画像、聊天消息。",
-          "act": "经 AIService 门面调用图谱流水线或上下文聊天服务，读取 JSON Prompt 并请求大模型。",
+          "act": "经 AIService 门面调用 legacy 图谱流水线或 nextloop facade，读取 JSON Prompt 并请求大模型。",
           "next": "点击进入 AI 生成子链路 ›",
           "term": "门面（Facade）：对外只暴露 AIService 一个入口，隐藏内部多个子模块。",
           "diffs": [
@@ -636,7 +638,7 @@
           ],
           "loc": "ConceptTree/backend/services/graph_nodes.py:17",
           "recv": "计划 ID、节点字段、推荐上下文。",
-          "act": "统一提供 get_owned_plan 归属校验、截止日解析、进度重算与推荐规则兜底。",
+          "act": "统一提供 get_owned_plan 归属校验、原始/存储节点 ID 解析、截止日解析、进度重算与推荐规则兜底。",
           "next": "供 plans / graph / notes / ai 路由复用。",
           "term": "领域服务：把多个接口共用的业务规则收在一处，避免路由重复校验。",
           "diffs": [
@@ -1014,7 +1016,7 @@
             "stream_message",
             "persist_session"
           ],
-          "loc": "services/deep_learn/service.py:311",
+          "loc": "services/deep_learn/service.py:330",
           "recv": "SessionState, node_meta, content / command",
           "act": "问状态机拿 Decision → 持久化对话 → 派发给对应 Flow → finally 发 done。",
           "next": "TeachingFlow / AssessmentFlow / TestFlow",
@@ -1115,7 +1117,7 @@
           ],
           "loc": "services/deep_learn/assessment_flow.py:152",
           "recv": "_LessonContext + user_answer",
-          "act": "切 EVALUATING → 判题 Agent → 合并弱点/难度/连错数 → 分支指令或重讲。",
+          "act": "切 EVALUATING → 用稳定 operation 调判题 Agent → 合并弱点/难度/连错数 → 分支指令或重讲。",
           "next": "点击进入 L3 作答流程 ›",
           "term": "五维状态：state、concepts_status、wrong_count、weak_points、difficulty。",
           "diffs": [
@@ -1183,10 +1185,10 @@
             "stream_message"
           ],
           "hl": [
-            344,
-            345
+            363,
+            364
           ],
-          "loc": "services/deep_learn/service.py:344",
+          "loc": "services/deep_learn/service.py:363",
           "recv": "各 Flow yield 出的事件字典。",
           "act": "编码为 data: {...}\\n\\n，由外层 finally 统一发送 done。",
           "next": "浏览器 useDeepLearnSession。",
@@ -1463,10 +1465,10 @@
             "state_machine"
           ],
           "hl": [
-            320,
-            321
+            339,
+            340
           ],
-          "loc": "services/deep_learn/service.py:320",
+          "loc": "services/deep_learn/service.py:339",
           "recv": "session.state = \"QUESTIONING\"。",
           "act": "decide_on_user_message 返回 Decision(EVALUATING, assess_per_question)；否则发 INVALID_STATE。",
           "next": "放行 → 追加对话到滑动窗口。",
@@ -1490,10 +1492,10 @@
             "persist_session"
           ],
           "hl": [
-            322,
-            326
+            341,
+            345
           ],
-          "loc": "services/deep_learn/service.py:322",
+          "loc": "services/deep_learn/service.py:341",
           "recv": "已有 8 条对话 + 新 user 回答。",
           "act": "拼接后切片 [-8:] 保持 8 条，_persist_session 先 UPDATE 写库再更新内存。",
           "next": "AssessmentFlow.run(ctx, content)。",
@@ -1511,18 +1513,18 @@
           "w": 176,
           "h": 84,
           "title": "判题 Agent",
-          "sub": "本地启发式拦截\n→ chat_json 判题",
+          "sub": "本地启发式拦截\n→ legacy / nextloop 判题",
           "tone": "svc",
           "code": [
             "agent_judge",
             "assessment_run"
           ],
           "hl": [
-            116,
-            138,
-            145
+            119,
+            141,
+            171
           ],
-          "loc": "agents/assessment_per_question.py:105",
+          "loc": "agents/assessment_per_question.py:107",
           "recv": "concept=\"链式法则\", answer, prev_wrong_count=1。",
           "act": "先拦截过短/抄题；调 LLM（temp=0.3）；normalize 将 quality_score<0.65 判错，wrong_count=2。",
           "next": "返回 AssessmentPerQuestionOutput。",
@@ -1715,10 +1717,10 @@
           ],
           "hl": [
             304,
-            344,
-            345
+            363,
+            364
           ],
-          "loc": "routers/deep_learn.py:155 · service.py:344",
+          "loc": "routers/deep_learn.py:155 · service.py:363",
           "recv": "各 Flow yield 出的事件字典。",
           "act": "编码为 data: {...}\\n\\n，追踪耗时写 session_trace_events，外层 finally 统一发 done。",
           "next": "浏览器 useDeepLearnSession。",
@@ -1895,9 +1897,9 @@
           "label": "状态与窗口",
           "animate": "queue",
           "hl": [
-            320,
-            322,
-            326
+            339,
+            341,
+            345
           ]
         },
         {
@@ -1921,9 +1923,9 @@
           ],
           "label": "LLM 判题",
           "hl": [
-            116,
-            138,
-            145
+            119,
+            141,
+            171
           ]
         },
         {
@@ -2261,7 +2263,7 @@
           "code": [
             "graph_status"
           ],
-          "loc": "routers/graph.py:177",
+          "loc": "routers/graph.py:181",
           "recv": "校验通过的节点与状态",
           "act": "同一事务更新节点、重算进度、记学习历史、同步已掌握知识并保存幂等快照。",
           "next": "COMMIT → 返回最新进度 JSON",
@@ -2282,7 +2284,7 @@
           "code": [
             "graph_status"
           ],
-          "loc": "routers/graph.py:160",
+          "loc": "routers/graph.py:164",
           "recv": "Idempotency-Key",
           "act": "命中则直接返回首次响应快照。",
           "next": "未命中 → 进入事务",

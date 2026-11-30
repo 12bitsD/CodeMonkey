@@ -25,6 +25,22 @@ export const authApi = {
   logout: async () => {
     await fetchApi("/auth/logout", { method: "POST" }).catch(() => undefined);
   },
+  forgotPassword: async (email) => {
+    return await fetchApi("/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+  },
+  resetPassword: async (token, newPassword, confirmPassword) => {
+    return await fetchApi("/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({
+        token,
+        new_password: newPassword,
+        confirm_password: confirmPassword,
+      }),
+    });
+  },
 };
 
 // ─── 用户画像 API (Real Backend) ───
@@ -71,9 +87,14 @@ export const plansApi = {
     reminderEnabled = false,
     reminderTime = null,
     reminderTimezone = null,
-  }) => {
+    idempotencyKey = null,
+  }, options = {}) => {
+    const operationKey = options.idempotencyKey || idempotencyKey;
     return await fetchApi("/plans", {
       method: "POST",
+      headers: operationKey
+        ? { "Idempotency-Key": operationKey }
+        : {},
       body: JSON.stringify({
         title,
         originalInput,

@@ -19,7 +19,7 @@ const OUTLINE_KIND_KEYS = {
 const HEADING_LINE =
   /^(#{1,4}\s+|[一二三四五六七八九十]+[、.]\s*|\d+[.、]\s*)/;
 
-function AssessmentCard({ data }) {
+function AssessmentCard({ data, feedbackLabel }) {
   return (
     <div
       className={`rounded-xl border px-4 py-3 text-sm ${
@@ -28,8 +28,14 @@ function AssessmentCard({ data }) {
           : "border-red-200 bg-red-50"
       }`}
     >
+      {feedbackLabel && (
+        <div className="mb-1 text-xs font-medium text-zinc-500">
+          {feedbackLabel}
+        </div>
+      )}
       <div className="font-medium mb-1">
-        {data.is_correct ? "✅" : "❌"} {data.explanation}
+        <span aria-hidden="true">{data.is_correct ? "✅" : "❌"}</span>{" "}
+        <span>{data.explanation}</span>
       </div>
       {data.feedback && <div className="text-zinc-600">{data.feedback}</div>}
     </div>
@@ -85,11 +91,23 @@ function getOutlineTitle(msg, index, t) {
   return getTextOutlineTitle(msg.content);
 }
 
-function TextMessageBody({ msg, isStreaming }) {
+function TextMessageBody({ msg, isStreaming, t }) {
   const pending = isStreaming && !msg.content;
-  const widthClass = pending
-    ? "w-full min-w-[min(440px,100%)]"
-    : "w-fit min-w-[min(360px,100%)]";
+  if (pending) {
+    return (
+      <div className="deep-tutor-message w-full rounded-xl border border-black/[0.08] bg-[#fbfbfa] px-4 py-3">
+        <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-teal-500">
+          {t("deep.mentor")}
+        </div>
+        <div className="deep-pending-lines space-y-2">
+          <div className="h-3 w-3/4 animate-pulse rounded-full bg-teal-100" />
+          <div className="h-3 w-full animate-pulse rounded-full bg-zinc-100" />
+          <div className="h-3 w-4/5 animate-pulse rounded-full bg-zinc-100" />
+        </div>
+      </div>
+    );
+  }
+  const widthClass = "w-fit min-w-[min(360px,100%)]";
   return (
     <div className="min-w-0 w-full max-w-[85%]">
       <ChatMarkdownMessage
@@ -167,7 +185,9 @@ const MESSAGE_VIEWS = {
     />
   ),
   questions: ({ msg }) => <QuestionsCard items={msg.content} />,
-  assessment: ({ msg }) => <AssessmentCard data={msg.content} />,
+  assessment: ({ msg, feedbackLabel }) => (
+    <AssessmentCard data={msg.content} feedbackLabel={feedbackLabel} />
+  ),
 };
 
 const MESSAGE_WRAPPERS = {
@@ -208,7 +228,15 @@ function ChatMessageItem({ msg, registerRef, ...viewProps }) {
   );
 }
 
-function composerPlaceholder({ isStreaming, canSendMessage, t }) {
+function composerPlaceholder({
+  isStreaming,
+  isGeneratingNote,
+  canSendMessage,
+  t,
+}) {
+  if (isGeneratingNote) {
+    return t("deep.noteGenerating");
+  }
   if (isStreaming) {
     return t("deep.input.thinking");
   }
@@ -222,6 +250,7 @@ function ChatComposer({
   input,
   setInput,
   isStreaming,
+  isGeneratingNote = false,
   canSendMessage,
   uiFlags,
   onSubmit,
@@ -235,7 +264,12 @@ function ChatComposer({
       onSubmit();
     }
   };
-  const placeholder = composerPlaceholder({ isStreaming, canSendMessage, t });
+  const placeholder = composerPlaceholder({
+    isStreaming,
+    isGeneratingNote,
+    canSendMessage,
+    t,
+  });
 
   return (
     <div
@@ -277,7 +311,7 @@ function ChatComposer({
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
-          disabled={isStreaming || !canSendMessage}
+          disabled={isStreaming || isGeneratingNote || !canSendMessage}
           placeholder={placeholder}
           rows={2}
           className={
@@ -287,7 +321,9 @@ function ChatComposer({
         />
         <button
           onClick={onSubmit}
-          disabled={isStreaming || !canSendMessage || !input.trim()}
+          disabled={
+            isStreaming || isGeneratingNote || !canSendMessage || !input.trim()
+          }
           className={
             "self-end rounded-lg bg-[#202020] p-2.5 text-white " +
             "transition-[background-color,transform] duration-150 " +
@@ -305,6 +341,8 @@ function ChatComposer({
 export default function DeepLearnChat({
   messages,
   isStreaming,
+  isGeneratingNote = false,
+  progressLabel = null,
   canSendMessage = true,
   uiFlags,
   onSendMessage,
@@ -353,7 +391,7 @@ export default function DeepLearnChat({
 
   const handleSubmit = () => {
     const text = input.trim();
-    if (!text || isStreaming || !canSendMessage) {
+    if (!text || isStreaming || isGeneratingNote || !canSendMessage) {
       return;
     }
     setInput("");
@@ -410,6 +448,24 @@ export default function DeepLearnChat({
           )}
         </div>
       )}
+      {progressLabel && (
+        <div className="px-4 pt-3 text-xs font-medium text-zinc-500 sm:px-6">
+          {progressLabel}
+        </div>
+      )}
+      {isGeneratingNote && (
+        <div
+          role="status"
+          className="mx-4 mt-3 rounded-xl border border-teal-100 bg-teal-50/60 px-4 py-3 sm:mx-6"
+        >
+          <p className="text-sm font-medium text-teal-800">
+            {t("deep.noteGenerating")}
+          </p>
+          <p className="mt-1 text-xs text-teal-700">
+            {t("deep.noteGeneratingHelp")}
+          </p>
+        </div>
+      )}
       <div
         ref={scrollAreaRef}
         data-testid="deep-learn-scroll-area"
@@ -418,23 +474,33 @@ export default function DeepLearnChat({
           "overflow-y-auto px-4 py-4 sm:px-6"
         }
       >
-        {messages.map((msg) => (
-          <div key={msg.id} className="contents">
-            <ChatMessageItem
-              msg={msg}
-              isStreaming={isStreaming}
-              registerRef={(el) => {
-                if (el) {
-                  messageRefs.current.set(msg.id, el);
+        {messages.map((msg, index) => {
+          const feedbackCount = messages
+            .slice(0, index + 1)
+            .filter((item) => item.kind === "assessment").length;
+          return (
+            <div key={msg.id} className="contents">
+              <ChatMessageItem
+                msg={msg}
+                isStreaming={isStreaming}
+                feedbackLabel={
+                  msg.kind === "assessment"
+                    ? t("deep.outline.feedback", { count: feedbackCount })
+                    : null
                 }
-              }}
-              onPinImage={onPinImage}
-              onGenerateIllustration={onGenerateIllustration}
-              t={t}
-            />
-          </div>
-        ))}
-        {isStreaming && !hasPendingAssistant && (
+                registerRef={(el) => {
+                  if (el) {
+                    messageRefs.current.set(msg.id, el);
+                  }
+                }}
+                onPinImage={onPinImage}
+                onGenerateIllustration={onGenerateIllustration}
+                t={t}
+              />
+            </div>
+          );
+        })}
+        {isStreaming && !hasPendingAssistant && !isGeneratingNote && (
           <div className="flex justify-start">
             <div
               className={
@@ -477,6 +543,7 @@ export default function DeepLearnChat({
         input={input}
         setInput={setInput}
         isStreaming={isStreaming}
+        isGeneratingNote={isGeneratingNote}
         canSendMessage={canSendMessage}
         uiFlags={uiFlags}
         onSubmit={handleSubmit}

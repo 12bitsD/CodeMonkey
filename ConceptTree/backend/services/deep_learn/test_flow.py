@@ -141,6 +141,11 @@ class TestFlow:
                 concepts_skipped=ctx.concepts_by_status(CONCEPT_SKIPPED),
                 weak_points=session.weak_points,
                 language=ctx.language,
+                operation_id=(
+                    f"{session.id}:readiness:"
+                    f"{len(ctx.concepts_by_status(CONCEPT_DONE))}:"
+                    f"{len(ctx.concepts_by_status(CONCEPT_SKIPPED))}"
+                ),
             )
         except _AGENT_ERRORS as error:
             logger.error("run_readiness raised: %s", error)
@@ -180,6 +185,7 @@ class TestFlow:
                 node_name=ctx.node_name,
                 node_why=ctx.node_meta.get("node_why", ""),
                 language=ctx.language,
+                operation_id=f"{session.id}:completion-note",
             )
             return self._store_note(ctx, note_output.content)
         except (*_AGENT_ERRORS, RuntimeError):
@@ -230,6 +236,9 @@ class TestFlow:
                 test_qa_pairs=session.test_results,
                 weak_points=session.weak_points,
                 language=ctx.language,
+                operation_id=(
+                    f"{session.id}:final-judge:{len(session.test_results)}"
+                ),
             )
         except _AGENT_ERRORS as error:
             logger.error("run_final_judge raised: %s", error)

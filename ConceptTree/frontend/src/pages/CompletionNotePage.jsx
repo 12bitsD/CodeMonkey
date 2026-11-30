@@ -115,7 +115,7 @@ export default function CompletionNotePage() {
   const { language, t } = useLanguage();
   const { note, loading, error } = useCompletionNote(noteId, t);
   const contentRef = useRef(null);
-  const goBack = () => navigate(`/deep-learn/${planId}/${nodeId}`);
+  const goBack = () => navigate(`/graph/${planId}`);
 
   if (loading) {
     return (

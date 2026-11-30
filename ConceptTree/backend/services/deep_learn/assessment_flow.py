@@ -173,6 +173,13 @@ class AssessmentFlow:
                 prev_wrong_count=session.wrong_count_current,
                 weak_points=session.weak_points,
                 language=ctx.language,
+                operation_id=(
+                    f"{session.id}:test-assessment:{q_idx}:"
+                    f"{session.wrong_count_current}"
+                    if is_test
+                    else f"{session.id}:assessment:{session.current_concept_index}:"
+                    f"{session.wrong_count_current}"
+                ),
             )
         except _AGENT_ERRORS as error:
             logger.error("AssessmentPerQuestionAgent raised: %s", error)

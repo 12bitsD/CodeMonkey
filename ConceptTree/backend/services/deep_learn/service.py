@@ -8,6 +8,8 @@ from uuid import uuid4
 from fastapi import BackgroundTasks
 
 from database import DbSession, get_db_context
+from config import settings
+from services.agent_runtime.executor import execute_nextloop_agent
 from models_deep_learn import (
     DeepLearnCommand,
     DeepLearnState,
@@ -30,7 +32,7 @@ from services.deep_learn.lesson_context import (
 from services.deep_learn.localization import NodeLocalizer
 from services.deep_learn.memory.context_builder import build_memory_context
 from services.deep_learn.memory.update_service import MemoryUpdateService
-from services.deep_learn.notes_repo import save_completion_note
+from services.deep_learn.notes_repo import save_completion_note, save_user_note
 from services.deep_learn.session_repo import (
     abandon_session,
     append_recent_turn,
@@ -105,12 +107,18 @@ def _enter_session_state(
 class DeepLearnService:
     """Facade coordinating localization, teaching, assessment, and commands."""
 
-    def __init__(self) -> None:
+    def __init__(self, agent_executor=None) -> None:
+        if agent_executor is None and settings.AGENT_RUNTIME == "nextloop":
+            agent_executor = execute_nextloop_agent
         self.teaching_agent = TeachingAgent()
         self.visual_decision = VisualDecisionAgent()
-        self.assessment_per_q = AssessmentPerQuestionAgent()
-        self.assessment_overall = AssessmentOverallAgent()
-        self.note_generator = NoteGeneratorAgent()
+        self.assessment_per_q = AssessmentPerQuestionAgent(
+            executor=agent_executor
+        )
+        self.assessment_overall = AssessmentOverallAgent(
+            executor=agent_executor
+        )
+        self.note_generator = NoteGeneratorAgent(executor=agent_executor)
         self.memory_builder = build_memory_context
         self.memory_updater = MemoryUpdateService()
         self._localizer = NodeLocalizer(lambda: get_llm_client())
@@ -150,13 +158,23 @@ class DeepLearnService:
 
     def _store_note(self, ctx: _LessonContext, content: str) -> Optional[str]:
         with get_db_context() as db:
-            return save_completion_note(
+            note_id = save_completion_note(
                 db,
                 user_id=ctx.session.user_id,
                 node_id=ctx.session.node_id,
                 session_id=ctx.session.id,
                 content=content,
             )
+            if note_id:
+                save_user_note(
+                    db,
+                    user_id=ctx.session.user_id,
+                    plan_id=ctx.session.plan_id,
+                    node_id=ctx.session.node_id,
+                    content=content,
+                    operation_id=f"{ctx.session.id}:completion-note",
+                )
+            return note_id
 
     def _complete_node_and_session(self, node_id: str) -> None:
         with get_db_context() as db:
@@ -208,6 +226,7 @@ class DeepLearnService:
             user_id=session.user_id,
             session_id=session.id,
             image_bytes=image_bytes,
+            operation_id=f"{session.id}:image:{offer_id}",
         )
         if not url:
             raise RuntimeError("illustration storage returned no URL")

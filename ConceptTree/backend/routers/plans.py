@@ -3,7 +3,7 @@ from typing import Optional
 import json
 import uuid
 
-from fastapi import APIRouter, Body, Depends
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query
 
 from database import get_db, transaction
 from models import (
@@ -17,6 +17,7 @@ from models import (
 )
 from services.graph_nodes import get_owned_plan
 from utils.auth import get_current_user_id
+from utils.idempotency import get_idempotent_response, store_idempotent_response
 from utils.schema_guard import LazySchemaGuard
 
 # bits:allow(BCS011): FastAPI 路由注册表
@@ -96,14 +97,28 @@ def _fetch_plan_row(db, plan_id: str):
     responses={500: {"model": ErrorResponse}},
 )
 def list_plans(
-    current_user_id: str = Depends(get_current_user_id), db=Depends(get_db)
+    status: Optional[str] = Query(default=None),
+    current_user_id: str = Depends(get_current_user_id),
+    db=Depends(get_db),
 ):
     _PLAN_SCHEMA_GUARD.ensure(db)
-    plans = db.execute(
-        "SELECT * FROM plans WHERE user_id = ? "
-        "ORDER BY last_access_at DESC, created_at DESC",
-        (current_user_id,),
-    ).fetchall()
+    if status is not None and status not in {"active", "paused", "archived"}:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "INVALID_PLAN_STATUS", "message": "Invalid status"},
+        )
+    if status is None:
+        plans = db.execute(
+            "SELECT * FROM plans WHERE user_id = ? "
+            "ORDER BY last_access_at DESC, created_at DESC",
+            (current_user_id,),
+        ).fetchall()
+    else:
+        plans = db.execute(
+            "SELECT * FROM plans WHERE user_id = ? AND status = ? "
+            "ORDER BY last_access_at DESC, created_at DESC",
+            (current_user_id, status),
+        ).fetchall()
     return {"success": True, "data": [_serialize_plan(p) for p in plans]}
 
 
@@ -206,10 +221,20 @@ def _insert_plan_edges(db, *, plan_id: str, edges, node_map) -> None:
 )
 def create_plan(
     request: PlanCreateRequest,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     current_user_id: str = Depends(get_current_user_id),
     db=Depends(get_db),
 ):
     _PLAN_SCHEMA_GUARD.ensure(db)
+    endpoint = "POST /api/plans"
+    cached_response = get_idempotent_response(
+        db,
+        user_id=current_user_id,
+        endpoint=endpoint,
+        key=idempotency_key,
+    )
+    if cached_response:
+        return cached_response
     plan_id = str(uuid.uuid4())
     now = datetime.now(timezone.utc)
     node_map = {node.id: f"{plan_id}_{node.id}" for node in request.nodes}
@@ -229,7 +254,16 @@ def create_plan(
             db, plan_id=plan_id, edges=request.edges, node_map=node_map
         )
     plan = _fetch_plan_row(db, plan_id)
-    return {"success": True, "data": _serialize_plan(plan)}
+    response = {"success": True, "data": _serialize_plan(plan)}
+    store_idempotent_response(
+        db,
+        user_id=current_user_id,
+        endpoint=endpoint,
+        key=idempotency_key,
+        response=response,
+    )
+    db.commit()
+    return response
 
 
 _PLAN_UPDATE_FIELD_MAP = {
@@ -319,6 +353,17 @@ def archive_plan(
     current_user_id: str = Depends(get_current_user_id),
     db=Depends(get_db),
 ):
+    existing = get_owned_plan(
+        db, plan_id=plan_id, current_user_id=current_user_id, columns="*"
+    )
+    if existing["status"] == "archived":
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "ALREADY_ARCHIVED",
+                "message": "Plan is already archived",
+            },
+        )
     plan = _update_plan_status(
         db,
         plan_id=plan_id,
@@ -355,6 +400,14 @@ def restore_plan(
     current_user_id: str = Depends(get_current_user_id),
     db=Depends(get_db),
 ):
+    existing = get_owned_plan(
+        db, plan_id=plan_id, current_user_id=current_user_id, columns="*"
+    )
+    if existing["status"] == "active":
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "ALREADY_ACTIVE", "message": "Plan is already active"},
+        )
     return _set_plan_state(
         plan_id, status="active", current_user_id=current_user_id, db=db
     )

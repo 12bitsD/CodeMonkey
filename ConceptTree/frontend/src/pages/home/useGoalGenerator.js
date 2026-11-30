@@ -1,12 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { usePlanContext } from "../../contexts/PlanContext";
 import { useToast } from "../../contexts/ToastContext";
-import { aiApi, graphApi } from "../../services/api";
+import { aiApi } from "../../services/api";
 import { calculateLayout } from "../../utils/layoutEngine";
-import { ZH_CN_LOCALE } from "./homeUtils";
 
 const ANALYSIS_STEP_INTERVAL_MS = 900;
 
@@ -43,6 +42,25 @@ export function useGoalGenerator() {
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [parsedGoal, setParsedGoal] = useState(null);
   const [learningPurpose, setLearningPurpose] = useState("apply");
+  const generationOperationRef = useRef(null);
+  const generationRecoveryRef = useRef({ lastEventId: 0, graphState: null });
+
+  const resetGeneration = () => {
+    generationOperationRef.current = null;
+    generationRecoveryRef.current = { lastEventId: 0, graphState: null };
+  };
+
+  const setGoalInput = (value) => {
+    setInputText(value);
+    resetGeneration();
+  };
+
+  const changeLearningPurpose = (value) => {
+    if (value !== learningPurpose) {
+      resetGeneration();
+    }
+    setLearningPurpose(value);
+  };
 
   const redirectToLogin = async (message) => {
     if (message) {
@@ -94,32 +112,36 @@ export function useGoalGenerator() {
     setStreamProgress(null);
 
     try {
-      const onProgress = (evt) => {
-        if (evt.type === "node") {
-          setStreamProgress({
-            received: evt.received,
-            total: evt.total || 0,
-          });
-        }
-      };
-      const args = [
+      if (!generationOperationRef.current) {
+        generationOperationRef.current = crypto.randomUUID();
+      }
+      const operationId = generationOperationRef.current;
+      const result = await aiApi.generateV2(
         inputText,
         interpretation,
-        userProfile,
         learningPurpose,
-        onProgress,
-      ];
-      if (language !== ZH_CN_LOCALE) {
-        args.push(language);
-      }
-      const result = await graphApi.generate(...args);
+        userProfile,
+        {
+          onEvent: (_event, graphState, lastEventId) => {
+            generationRecoveryRef.current = { lastEventId, graphState };
+            setStreamProgress({
+              received: graphState.received,
+              total: graphState.nodes.length,
+            });
+          },
+        },
+        language,
+        { operationId, ...generationRecoveryRef.current },
+      );
       const title = parsedGoal?.title?.trim() || interpretation;
       const graphResult = buildGraphResult(result, title, interpretation);
       const newPlan = await actions.createPlan(
         inputText,
         graphResult,
         learningPurpose,
+        { idempotencyKey: operationId },
       );
+      resetGeneration();
       navigate(`/graph/${newPlan.id}`);
       setInputText("");
     } catch (error) {
@@ -136,7 +158,7 @@ export function useGoalGenerator() {
 
   return {
     inputText,
-    setInputText,
+    setInputText: setGoalInput,
     isAnalyzing,
     analysisStep,
     isGenerating,
@@ -145,7 +167,7 @@ export function useGoalGenerator() {
     setShowConfirmModal,
     parsedGoal,
     learningPurpose,
-    setLearningPurpose,
+    setLearningPurpose: changeLearningPurpose,
     startAnalysis,
     confirmGeneration,
   };

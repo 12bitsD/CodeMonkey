@@ -50,6 +50,7 @@ function ChatPane({ sessionState, noteHref, onBack }) {
         <DeepLearnChat
           messages={sessionState.messages}
           isStreaming={sessionState.isStreaming}
+          isGeneratingNote={sessionState.isGeneratingNote}
           canSendMessage={sessionState.canSendMessage}
           uiFlags={sessionState.uiFlags}
           onSendMessage={sessionState.sendMessage}

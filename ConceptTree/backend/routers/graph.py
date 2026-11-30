@@ -43,6 +43,7 @@ from services.graph_nodes import (
     _row_get,
     _serialize_graph_node,
     get_owned_plan,
+    resolve_stored_node_id,
 )
 from utils.schema_guard import LazySchemaGuard
 
@@ -152,9 +153,12 @@ def update_node_status(
     if cached_response:
         return cached_response
 
+    stored_node_id = resolve_stored_node_id(
+        db, plan_id=plan_id, node_id=node_id
+    )
     node = db.execute(
         "SELECT name FROM nodes WHERE id = ? AND plan_id = ?",
-        (node_id, plan_id),
+        (stored_node_id, plan_id),
     ).fetchone()
     if not node:
         raise _http_error(404, NODE_NOT_FOUND, "Node not found")
@@ -163,7 +167,7 @@ def update_node_status(
     with transaction(db):
         db.execute(
             "UPDATE nodes SET status = ? WHERE id = ? AND plan_id = ?",
-            (status_value, node_id, plan_id),
+            (status_value, stored_node_id, plan_id),
         )
         progress, total = _refresh_plan_progress(db, plan_id)
         db.execute(
@@ -174,7 +178,7 @@ def update_node_status(
                 str(uuid.uuid4()),
                 current_user_id,
                 plan_id,
-                node_id,
+                stored_node_id,
                 node["name"],
                 status_value,
             ),
@@ -221,7 +225,9 @@ def update_node_position(
     with transaction(db):
         result = db.execute(
             "UPDATE nodes SET x = ?, y = ? WHERE id = ? AND plan_id = ?",
-            (req.x, req.y, node_id, plan_id),
+            (req.x, req.y, resolve_stored_node_id(
+                db, plan_id=plan_id, node_id=node_id
+            ), plan_id),
         )
     if result.rowcount == 0:
         raise _http_error(404, NODE_NOT_FOUND, "Node not found")
@@ -256,7 +262,9 @@ def update_nodes_positions(
                 continue
             result = db.execute(
                 "UPDATE nodes SET x = ?, y = ? WHERE id = ? AND plan_id = ?",
-                (x, y, node_id, plan_id),
+                (x, y, resolve_stored_node_id(
+                    db, plan_id=plan_id, node_id=node_id
+                ), plan_id),
             )
             updated += result.rowcount
     return {"success": True, "data": {"updated": updated}}
@@ -510,7 +518,9 @@ def apply_changes(
         for node_id in req.remove:
             db.execute(
                 "DELETE FROM nodes WHERE id = ? AND plan_id = ?",
-                (node_id, plan_id),
+                (resolve_stored_node_id(
+                    db, plan_id=plan_id, node_id=node_id
+                ), plan_id),
             )
         for node_name in req.add:
             new_id = f"n_{uuid.uuid4().hex[:10]}"

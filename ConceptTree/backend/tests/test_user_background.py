@@ -89,7 +89,7 @@ def test_clarify_goal_endpoint_success(client, auth_headers_a, monkeypatch):
     from services.ai_service import AIService
     from models import ClarifyGoalResponse, ClarifyGoalAIResult
 
-    async def mock_clarify(self, original_goal, new_goal, existing_nodes=None):
+    async def mock_clarify(self, original_goal, new_goal, existing_nodes=None, language="en-US"):
         return ClarifyGoalAIResult(
             success=True,
             data=ClarifyGoalResponse(

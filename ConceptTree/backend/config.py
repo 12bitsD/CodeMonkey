@@ -60,7 +60,6 @@ class Settings:
     )
     JWT_ALGORITHM: str = _get_env("JWT_ALGORITHM", "HS256")
     JWT_EXPIRE_DAYS: int = int(_get_env("JWT_EXPIRE_DAYS", "7"))
-    ADMIN_USER_IDS_RAW: str = _get_env("ADMIN_USER_IDS", "")
 
     ADMIN_SESSION_TTL_MINUTES: int = int(
         _get_env("ADMIN_SESSION_TTL_MINUTES", "30")
@@ -122,6 +121,20 @@ class Settings:
     SUPABASE_SERVICE_ROLE_KEY: str = _get_env("SUPABASE_SERVICE_ROLE_KEY", "")
     BACKEND_PUBLIC_BASE_URL: str = _get_env(
         "BACKEND_PUBLIC_BASE_URL", "http://127.0.0.1:8000"
+    )
+    AGENT_RUNTIME: str = _get_env("AGENT_RUNTIME", "legacy")
+    GRAPH_RUNTIME_STATE_DIR: str = _get_env(
+        "GRAPH_RUNTIME_STATE_DIR", "/tmp/learningmaster-graph-runtime"
+    )
+    SMTP_HOST: str = _get_env("SMTP_HOST", "")
+    SMTP_PORT: int = int(_get_env("SMTP_PORT", "465"))
+    SMTP_USERNAME: str = _get_env("SMTP_USERNAME", "")
+    SMTP_PASSWORD: str = _get_env("SMTP_PASSWORD", "")
+    SMTP_USE_TLS: bool = _get_bool_env("SMTP_USE_TLS", default=True)
+    MAIL_FROM: str = _get_env("MAIL_FROM", "")
+    PASSWORD_RESET_BASE_URL: str = _get_env(
+        "PASSWORD_RESET_BASE_URL",
+        "https://codemonkey666.space/reset-password",
     )
 
 

@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import json
 from typing import Any, AsyncGenerator, Optional
+from uuid import uuid4
+
+from config import settings
 
 from models import (
     ClarifyGoalAIResult,
@@ -15,6 +18,8 @@ from models import (
     RecommendNextResponse,
 )
 from services.ai_chat import ChatSession, ContextualChatService
+from services.graph_generation.facade import GraphGenerationFacade
+from services.graph_generation.runtime_factory import create_nextloop_orchestrator
 from services.ai_graph_pipeline import GraphGenSpec, GraphGenerationPipeline
 from services.ai_prompts import (
     EN_US,
@@ -38,9 +43,10 @@ __all__ = [
 class AIService:
     """AI service for learning goal parsing and graph generation"""
 
-    def __init__(self):
+    def __init__(self, graph_facade: Optional[GraphGenerationFacade] = None):
         self.llm_client = get_llm_client()
         self.search_service = get_search_service()
+        self.graph_facade = graph_facade
 
     @property
     def _graph(self) -> GraphGenerationPipeline:
@@ -126,6 +132,12 @@ class AIService:
         )
         return await self._graph.generate_graph(spec)
 
+    def prepare_graph_run(
+        self, run_id: str, user_id: str, *, create: bool
+    ) -> None:
+        if self.graph_facade is not None:
+            self.graph_facade.prepare_run(run_id, user_id, create=create)
+
     async def generate_graph_v2_stream(
         self,
         *,
@@ -134,6 +146,9 @@ class AIService:
         user_background: Optional[dict],
         learning_purpose: str,
         language: str = EN_US,
+        run_id: Optional[str] = None,
+        resume: bool = False,
+        last_event_id: int = 0,
     ) -> AsyncGenerator[str, None]:
         """Multi-agent graph generation, yielding SSE-formatted strings."""
         spec = GraphGenSpec(
@@ -143,7 +158,21 @@ class AIService:
             learning_purpose=learning_purpose,
             language=language,
         )
-        async for event in self._graph.generate_v2_stream(spec):
+        if self.graph_facade is None:
+            async for event in self._graph.generate_v2_stream(spec):
+                yield event
+            return
+        async for event in self.graph_facade.generate_graph_v2_stream(
+            legacy_generate=lambda: self._graph.generate_v2_stream(spec),
+            goal=interpretation,
+            run_id=run_id or f"graph-{uuid4().hex}",
+            original_input=original_input,
+            user_background=user_background,
+            learning_purpose=learning_purpose,
+            language=language,
+            resume=resume,
+            last_event_id=last_event_id,
+        ):
             yield event
 
     @_translate_ai_errors(ClarifyGoalAIResult, "clarify goal")
@@ -282,7 +311,13 @@ class _AIServiceRegistry:
 
     def get(self) -> AIService:
         if self._service is None:
-            self._service = AIService()
+            facade = None
+            if settings.AGENT_RUNTIME == "nextloop":
+                facade = GraphGenerationFacade(
+                    runtime="nextloop",
+                    nextloop_factory=create_nextloop_orchestrator,
+                )
+            self._service = AIService(graph_facade=facade)
         return self._service
 
 

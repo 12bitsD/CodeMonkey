@@ -60,8 +60,9 @@ def _summarize_turns(
 
 
 class NoteGeneratorAgent:
-    def __init__(self) -> None:
+    def __init__(self, executor=None) -> None:
         self.llm_client = get_llm_client()
+        self.executor = executor
 
     async def generate(
         self,
@@ -70,6 +71,7 @@ class NoteGeneratorAgent:
         node_name: str,
         node_why: str,
         language: str = ZH_CN,
+        operation_id: str | None = None,
     ) -> NoteGeneratorOutput:
         concepts_covered = [
             session.what_list[i]
@@ -89,12 +91,35 @@ class NoteGeneratorAgent:
             LLMMessage(role="system", content=sys_prompt),
             LLMMessage(role="user", content=user_prompt),
         ]
-        response = await self.llm_client.chat(
-            messages=messages,
-            temperature=model_params.get("temperature", 0.7),
-            max_tokens=model_params.get("max_tokens", 2000),
-        )
-        content = response.content.strip() if response.content else ""
+        if self.executor is not None:
+            from services.agent_runtime.engine import AgentExecutionRequest
+
+            operation_id = operation_id or f"{session.id}:completion-note"
+            response_content = await self.executor(
+                AgentExecutionRequest(
+                    session_id=f"deep-learn:{operation_id}",
+                    operation_id=operation_id,
+                    agent_role="note_generator",
+                    input=user_prompt,
+                    system_prompt=sys_prompt,
+                    temperature=model_params.get("temperature", 0.7),
+                    max_tokens=model_params.get("max_tokens", 2000),
+                    json_mode=False,
+                    input_refs={
+                        "kind": "deep_learn_session",
+                        "id": session.id,
+                        "version": len(session.recent_turns),
+                    },
+                )
+            )
+        else:
+            response = await self.llm_client.chat(
+                messages=messages,
+                temperature=model_params.get("temperature", 0.7),
+                max_tokens=model_params.get("max_tokens", 2000),
+            )
+            response_content = response.content
+        content = response_content.strip() if response_content else ""
         if content:
             return NoteGeneratorOutput(content=content)
         if language == ZH_CN:

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import hashlib
 import re
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -94,8 +95,9 @@ def _heuristic_rejection(
 
 
 class AssessmentPerQuestionAgent:
-    def __init__(self) -> None:
+    def __init__(self, executor=None) -> None:
         self._system_prompt: str | None = None
+        self.executor = executor
 
     def _get_system_prompt(self) -> str:
         if self._system_prompt is None:
@@ -111,6 +113,7 @@ class AssessmentPerQuestionAgent:
         prev_wrong_count: int,
         weak_points: list[str],
         language: str = ZH_CN,
+        operation_id: str | None = None,
     ) -> AssessmentPerQuestionOutput:
         is_chinese = language == ZH_CN
         if _looks_too_thin(user_answer) or _looks_like_question_copy(
@@ -135,12 +138,35 @@ class AssessmentPerQuestionAgent:
             f"[已记录弱点] {weak_points}"
         )
         try:
-            raw = await get_llm_client().chat_json(
-                system_prompt=system_prompt,
-                user_prompt=user_prompt,
-                temperature=0.3,
-                max_tokens=800,
-            )
+            if self.executor is not None:
+                from services.agent_runtime.engine import AgentExecutionRequest
+
+                digest = hashlib.sha256(user_prompt.encode("utf-8")).hexdigest()[:16]
+                operation_id = f"{operation_id or 'assessment'}:{digest}"
+                response = await self.executor(
+                    AgentExecutionRequest(
+                        session_id=f"deep-learn:{operation_id}",
+                        operation_id=operation_id,
+                        agent_role="assessment_per_question",
+                        input=user_prompt,
+                        system_prompt=system_prompt,
+                        temperature=0.3,
+                        max_tokens=800,
+                        input_refs={
+                            "kind": "assessment_answer",
+                            "id": operation_id,
+                            "version": prev_wrong_count,
+                        },
+                    )
+                )
+                raw = json.loads(response)
+            else:
+                raw = await get_llm_client().chat_json(
+                    system_prompt=system_prompt,
+                    user_prompt=user_prompt,
+                    temperature=0.3,
+                    max_tokens=800,
+                )
             output = AssessmentPerQuestionOutput(**raw)
             return output.normalize(prev_wrong_count=prev_wrong_count)
         except (LLMServiceError, ValueError, TypeError) as e:

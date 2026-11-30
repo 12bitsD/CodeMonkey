@@ -110,6 +110,8 @@ class CreateSessionData(BaseModel):
     concepts_status: dict[str, str]
     weak_points: list[str]
     current_concept_index: int
+    test_current_index: int
+    test_total: int
     recent_turns: list[dict]
 
 

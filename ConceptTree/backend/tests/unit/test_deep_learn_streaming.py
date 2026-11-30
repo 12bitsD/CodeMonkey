@@ -466,3 +466,49 @@ async def test_last_concept_correct_enters_test_confirmation_without_gate(
     )
     assert not any('"type": "show_commands"' in event for event in events)
     assert any(update.get("state") == "CONFIRMING_TEST" for update in updates)
+
+
+@pytest.mark.asyncio
+async def test_question_events_include_learning_and_quiz_progress(monkeypatch):
+    class FakeDbContext:
+        def __enter__(self):
+            return object()
+
+        def __exit__(self, *_args):
+            return False
+
+    service = DeepLearnService()
+
+    async def fake_stream_run(**_kwargs):
+        yield {"type": "content", "text": "核心讲解"}
+        yield {
+            "type": "done",
+            "output": TeachingOutput(content="核心讲解", questions=["诊断题"]),
+        }
+
+    monkeypatch.setattr(service_module, "get_db_context", lambda: FakeDbContext())
+    monkeypatch.setattr(service_module, "update_session", lambda *_args, **_kwargs: None)
+    service.teaching_agent.stream_run = fake_stream_run
+    session = _session()
+    concept_events = await _collect(service._run_teach(
+        session,
+        {"node_name": "节点", "node_why": "", "what_list": ["概念"]},
+        mode="normal",
+    ))
+    concept_question = next(event for event in concept_events if '"type": "questions"' in event)
+    assert '"stage": "concept"' in concept_question
+    assert '"index": 0' in concept_question
+    assert '"total": 1' in concept_question
+
+    async def fake_questions(*_args, **_kwargs):
+        return ["题一", "题二", "题三"]
+
+    monkeypatch.setattr(service_module, "_generate_test_questions", fake_questions)
+    quiz_events = await _collect(service._run_generate_test(
+        _session("CONFIRMING_TEST"),
+        {"node_name": "节点", "node_why": "", "what_list": ["概念"]},
+    ))
+    quiz_question = next(event for event in quiz_events if '"type": "questions"' in event)
+    assert '"stage": "test"' in quiz_question
+    assert '"index": 0' in quiz_question
+    assert '"total": 3' in quiz_question

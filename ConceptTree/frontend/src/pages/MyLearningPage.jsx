@@ -2,6 +2,7 @@ import { createElement, useMemo, useState } from "react";
 import { Archive, BarChart3, BookOpen, User } from "lucide-react";
 import WorkspaceShell from "../components/common/WorkspaceShell";
 import { useLanguage } from "../contexts/LanguageContext";
+import { useNoteContext } from "../contexts/NoteContext";
 import NotesTab from "./my-learning/NotesTab";
 import PlansTab from "./my-learning/PlansTab";
 import ProfileTab from "./my-learning/ProfileTab";
@@ -52,9 +53,16 @@ function LearningTabs({ tabs, activeTab, onSelect }) {
 
 export default function MyLearningPage() {
   const { t } = useLanguage();
+  const { actions: noteActions } = useNoteContext();
   const [activeTab, setActiveTab] = useState("profile");
   const tabs = useMemo(() => getTabs(t), [t]);
   const activePanel = TAB_COMPONENTS[activeTab] || ProfileTab;
+  const selectTab = (tab) => {
+    setActiveTab(tab);
+    if (tab === "notes") {
+      noteActions.refreshNotes();
+    }
+  };
 
   return (
     <WorkspaceShell active="learning">
@@ -66,7 +74,7 @@ export default function MyLearningPage() {
           <LearningTabs
             tabs={tabs}
             activeTab={activeTab}
-            onSelect={setActiveTab}
+            onSelect={selectTab}
           />
           <div className="min-h-[600px] flex-1 py-2">
             {createElement(activePanel)}

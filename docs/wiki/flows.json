@@ -64,7 +64,7 @@
           "code": [
             "main_app"
           ],
-          "loc": "ConceptTree/backend/main.py:90",
+          "loc": "ConceptTree/backend/main.py:107",
           "recv": "所有 /api/* HTTP 请求。",
           "act": "生成 request_id、写入安全响应头；把数据库/校验异常统一转为 {success:false, error:{code,message}}。",
           "next": "按 URL 前缀分发给 routers/ 下 9 个路由文件。",
@@ -137,7 +137,7 @@
           ],
           "loc": "ConceptTree/backend/services/ai_service.py:36",
           "recv": "学习目标、用户画像、聊天消息。",
-          "act": "经 AIService 门面调用图谱流水线或上下文聊天服务，读取 JSON Prompt 并请求大模型。",
+          "act": "经 AIService 门面调用 legacy 图谱流水线或 nextloop facade，读取 JSON Prompt 并请求大模型。",
           "next": "点击进入 AI 生成子链路 ›",
           "term": "门面（Facade）：对外只暴露 AIService 一个入口，隐藏内部多个子模块。",
           "diffs": [
@@ -186,7 +186,7 @@
           ],
           "loc": "ConceptTree/backend/services/graph_nodes.py:17",
           "recv": "计划 ID、节点字段、推荐上下文。",
-          "act": "统一提供 get_owned_plan 归属校验、截止日解析、进度重算与推荐规则兜底。",
+          "act": "统一提供 get_owned_plan 归属校验、原始/存储节点 ID 解析、截止日解析、进度重算与推荐规则兜底。",
           "next": "供 plans / graph / notes / ai 路由复用。",
           "term": "领域服务：把多个接口共用的业务规则收在一处，避免路由重复校验。",
           "diffs": [
@@ -564,7 +564,7 @@
             "stream_message",
             "persist_session"
           ],
-          "loc": "services/deep_learn/service.py:311",
+          "loc": "services/deep_learn/service.py:330",
           "recv": "SessionState, node_meta, content / command",
           "act": "问状态机拿 Decision → 持久化对话 → 派发给对应 Flow → finally 发 done。",
           "next": "TeachingFlow / AssessmentFlow / TestFlow",
@@ -665,7 +665,7 @@
           ],
           "loc": "services/deep_learn/assessment_flow.py:152",
           "recv": "_LessonContext + user_answer",
-          "act": "切 EVALUATING → 判题 Agent → 合并弱点/难度/连错数 → 分支指令或重讲。",
+          "act": "切 EVALUATING → 用稳定 operation 调判题 Agent → 合并弱点/难度/连错数 → 分支指令或重讲。",
           "next": "点击进入 L3 作答流程 ›",
           "term": "五维状态：state、concepts_status、wrong_count、weak_points、difficulty。",
           "diffs": [
@@ -733,10 +733,10 @@
             "stream_message"
           ],
           "hl": [
-            344,
-            345
+            363,
+            364
           ],
-          "loc": "services/deep_learn/service.py:344",
+          "loc": "services/deep_learn/service.py:363",
           "recv": "各 Flow yield 出的事件字典。",
           "act": "编码为 data: {...}\\n\\n，由外层 finally 统一发送 done。",
           "next": "浏览器 useDeepLearnSession。",
@@ -1013,10 +1013,10 @@
             "state_machine"
           ],
           "hl": [
-            320,
-            321
+            339,
+            340
           ],
-          "loc": "services/deep_learn/service.py:320",
+          "loc": "services/deep_learn/service.py:339",
           "recv": "session.state = \"QUESTIONING\"。",
           "act": "decide_on_user_message 返回 Decision(EVALUATING, assess_per_question)；否则发 INVALID_STATE。",
           "next": "放行 → 追加对话到滑动窗口。",
@@ -1040,10 +1040,10 @@
             "persist_session"
           ],
           "hl": [
-            322,
-            326
+            341,
+            345
           ],
-          "loc": "services/deep_learn/service.py:322",
+          "loc": "services/deep_learn/service.py:341",
           "recv": "已有 8 条对话 + 新 user 回答。",
           "act": "拼接后切片 [-8:] 保持 8 条，_persist_session 先 UPDATE 写库再更新内存。",
           "next": "AssessmentFlow.run(ctx, content)。",
@@ -1061,18 +1061,18 @@
           "w": 176,
           "h": 84,
           "title": "判题 Agent",
-          "sub": "本地启发式拦截\n→ chat_json 判题",
+          "sub": "本地启发式拦截\n→ legacy / nextloop 判题",
           "tone": "svc",
           "code": [
             "agent_judge",
             "assessment_run"
           ],
           "hl": [
-            116,
-            138,
-            145
+            119,
+            141,
+            171
           ],
-          "loc": "agents/assessment_per_question.py:105",
+          "loc": "agents/assessment_per_question.py:107",
           "recv": "concept=\"链式法则\", answer, prev_wrong_count=1。",
           "act": "先拦截过短/抄题；调 LLM（temp=0.3）；normalize 将 quality_score<0.65 判错，wrong_count=2。",
           "next": "返回 AssessmentPerQuestionOutput。",
@@ -1265,10 +1265,10 @@
           ],
           "hl": [
             304,
-            344,
-            345
+            363,
+            364
           ],
-          "loc": "routers/deep_learn.py:155 · service.py:344",
+          "loc": "routers/deep_learn.py:155 · service.py:363",
           "recv": "各 Flow yield 出的事件字典。",
           "act": "编码为 data: {...}\\n\\n，追踪耗时写 session_trace_events，外层 finally 统一发 done。",
           "next": "浏览器 useDeepLearnSession。",
@@ -1445,9 +1445,9 @@
           "label": "状态与窗口",
           "animate": "queue",
           "hl": [
-            320,
-            322,
-            326
+            339,
+            341,
+            345
           ]
         },
         {
@@ -1471,9 +1471,9 @@
           ],
           "label": "LLM 判题",
           "hl": [
-            116,
-            138,
-            145
+            119,
+            141,
+            171
           ]
         },
         {
@@ -1811,7 +1811,7 @@
           "code": [
             "graph_status"
           ],
-          "loc": "routers/graph.py:177",
+          "loc": "routers/graph.py:181",
           "recv": "校验通过的节点与状态",
           "act": "同一事务更新节点、重算进度、记学习历史、同步已掌握知识并保存幂等快照。",
           "next": "COMMIT → 返回最新进度 JSON",
@@ -1832,7 +1832,7 @@
           "code": [
             "graph_status"
           ],
-          "loc": "routers/graph.py:160",
+          "loc": "routers/graph.py:164",
           "recv": "Idempotency-Key",
           "act": "命中则直接返回首次响应快照。",
           "next": "未命中 → 进入事务",

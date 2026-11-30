@@ -26,6 +26,8 @@ from services.admin.analytics import (
 )
 from services.admin.audit import record_admin_read
 from services.admin.tracing import list_session_trace
+from services.prompt_lab import PromptLabRunRequest, PromptLabService
+from services.agent_runtime.artifact_store import ExecutionConflictError
 from utils.auth import add_token_to_blacklist, get_current_user_id
 from utils.limiter import limiter
 from utils.observability import get_metrics_snapshot
@@ -320,3 +322,33 @@ def admin_system_health(
         request_id=_audit_request_id(request),
     )
     return {"success": True, "data": data}
+
+
+@router.post("/prompt-lab/run")
+async def run_prompt_lab(
+    request: Request,
+    payload: PromptLabRunRequest,
+    admin_user_id: str = Depends(require_admin),
+    db: DbSession = Depends(get_db),
+):
+    try:
+        result = await PromptLabService().run(payload)
+    except ExecutionConflictError as error:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "PROMPT_LAB_CONFLICT", "message": str(error)},
+        ) from error
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "PROMPT_LAB_INVALID_OUTPUT", "message": str(error)},
+        ) from error
+    record_admin_read(
+        db,
+        admin_user_id=admin_user_id,
+        action="prompt_lab.run",
+        resource_type="prompt_lab",
+        resource_id=result["operationId"],
+        request_id=_audit_request_id(request),
+    )
+    return {"success": True, "data": result}

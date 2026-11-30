@@ -204,3 +204,11 @@ def _record_mastered_knowledge(
             "UPDATE user_profiles SET mastered_knowledge = ? WHERE user_id = ?",
             (mastered, user_id),
         )
+
+
+def resolve_stored_node_id(db: Any, *, plan_id: str, node_id: str) -> str:
+    exact = db.execute(
+        "SELECT id FROM nodes WHERE id = ? AND plan_id = ?",
+        (node_id, plan_id),
+    ).fetchone()
+    return node_id if exact else f"{plan_id}_{node_id}"

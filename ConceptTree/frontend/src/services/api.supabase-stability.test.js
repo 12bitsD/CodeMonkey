@@ -49,6 +49,19 @@ describe("API recoverable error contract", () => {
     await expect(plansApi.list()).rejects.toBeInstanceOf(ApiError);
   });
 
+  it("shows a useful message for legacy rate limit responses", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      status: 429,
+      text: async () => JSON.stringify({ detail: "Rate limit exceeded: 5 per 15 minute" }),
+    }));
+
+    await expect(plansApi.list()).rejects.toMatchObject({
+      message: "尝试次数过多，请稍后再试",
+      code: "RATE_LIMITED",
+      status: 429,
+    });
+  });
+
   it("marks bad request data errors as non-recoverable", async () => {
     vi.stubGlobal(
       "fetch",
@@ -96,6 +109,25 @@ describe("API recoverable error contract", () => {
 
     const [, options] = fetch.mock.calls[0];
     expect(options.headers["Idempotency-Key"]).toBe("note-key");
+  });
+
+  it("sends idempotency key for plan creation", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      status: 200,
+      text: async () => JSON.stringify({ success: true, data: { id: "plan_1" } }),
+    }));
+
+    await plansApi.create({
+      title: "Plan",
+      originalInput: "Plan",
+      targetNodeId: "n1",
+      nodes: [],
+      edges: [],
+      idempotencyKey: "graph-run-1",
+    });
+
+    const [, options] = fetch.mock.calls[0];
+    expect(options.headers["Idempotency-Key"]).toBe("graph-run-1");
   });
 
   it("sends idempotency key for node status updates", async () => {

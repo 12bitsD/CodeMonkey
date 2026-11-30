@@ -54,15 +54,15 @@ export async function* iterateSseEvents(response) {
 export const postSseRequest = async (
   endpoint,
   body,
-  { signal, errorMessage } = {},
+  { signal, errorMessage, headers = {}, allowStatuses = [] } = {},
 ) => {
   const res = await fetch(buildApiUrl(endpoint), {
     method: "POST",
-    headers: buildAuthHeaders({ json: true }),
+    headers: { ...buildAuthHeaders({ json: true }), ...headers },
     body: JSON.stringify(body),
     signal,
   });
-  if (!res.ok) {
+  if (!res.ok && !allowStatuses.includes(res.status)) {
     const detail = errorMessage || "request failed";
     throw new Error(`HTTP ${res.status}: ${detail}`);
   }

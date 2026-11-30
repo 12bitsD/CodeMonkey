@@ -22,6 +22,16 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str
+    confirm_password: str
+
+
 class UpdateProfileRequest(BaseModel):
     occupation: Optional[str] = None
     education: Optional[str] = None

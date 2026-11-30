@@ -3,6 +3,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { plansApi, userProfileApi } from "../services/api";
@@ -44,7 +45,7 @@ const commitPlans = (updater) => (prev) => {
   return next;
 };
 
-const createPlanActions = (setPlans, setUserProfile, toast) => {
+const createPlanActions = (setPlans, setUserProfile, toast, profileRevisionRef) => {
   const runPlanAction = async (request, errorMessage, applyLocal) => {
     try {
       const result = await request();
@@ -70,8 +71,9 @@ const createPlanActions = (setPlans, setUserProfile, toast) => {
       graphResult,
       learningPurpose = "apply",
       metadata = {},
-    ) =>
-      runPlanAction(
+    ) => {
+      const { idempotencyKey, ...planMetadata } = metadata;
+      return runPlanAction(
         () =>
           plansApi.create({
             title: graphResult.title || graphResult.interpretation || input,
@@ -80,11 +82,12 @@ const createPlanActions = (setPlans, setUserProfile, toast) => {
             nodes: graphResult.nodes,
             edges: graphResult.edges,
             learning_purpose: learningPurpose,
-            ...metadata,
-          }),
+            ...planMetadata,
+          }, { idempotencyKey }),
         "创建学习计划失败",
         (prev, newPlan) => [newPlan, ...prev],
-      ),
+      );
+    },
     updatePlan: (id, data) =>
       transitionPlan(() => plansApi.update(id, data), "更新学习计划失败"),
     archivePlan: (id, reason = "manual") =>
@@ -114,9 +117,13 @@ const createPlanActions = (setPlans, setUserProfile, toast) => {
       // Plan summaries refresh progress via updatePlanProgress elsewhere.
     },
     async setUserProfile(newProfile) {
+      setUserProfile(newProfile);
+      const revision = ++profileRevisionRef.current;
       try {
         const updated = await userProfileApi.update(newProfile);
-        setUserProfile(updated);
+        if (profileRevisionRef.current === revision) {
+          setUserProfile(updated);
+        }
         return updated;
       } catch (error) {
         toast.error("更新用户资料失败");
@@ -134,6 +141,7 @@ export const PlanProvider = ({ children }) => {
   const [plans, setPlans] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
+  const profileRevisionRef = useRef(0);
 
   useEffect(() => {
     const loadPlanData = async () => {
@@ -183,7 +191,7 @@ export const PlanProvider = ({ children }) => {
   }, [authLoading, isAuthenticated, toast]);
 
   const actions = useMemo(
-    () => createPlanActions(setPlans, setUserProfile, toast),
+    () => createPlanActions(setPlans, setUserProfile, toast, profileRevisionRef),
     [toast],
   );
   const value = useMemo(

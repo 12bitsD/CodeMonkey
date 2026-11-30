@@ -6,6 +6,7 @@ import { ToastProvider } from "./contexts/ToastContext";
 import { LanguageProvider } from "./contexts/LanguageContext";
 import { GraphPage, HomePage, MyLearningPage } from "./pages";
 import AuthPage from "./pages/AuthPage";
+import PasswordResetPage from "./pages/PasswordResetPage";
 import DeepLearnPage from "./pages/DeepLearnPage";
 import CompletionNotePage from "./pages/CompletionNotePage";
 import ProtectedRoute from "./components/common/ProtectedRoute";
@@ -29,6 +30,8 @@ const PublicApplication = () => (
     <DataSyncStatusBanner />
     <Routes>
       <Route path="/auth" element={<AuthPage />} />
+      <Route path="/forgot-password" element={<PasswordResetPage />} />
+      <Route path="/reset-password" element={<PasswordResetPage />} />
       <Route path="/" element={<HomePage />} />
       <Route path="/graph/:planId" element={withProtection(<GraphPage />)} />
       <Route

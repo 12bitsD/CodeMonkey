@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import LanguageToggle from "../components/common/LanguageToggle";
 import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../contexts/LanguageContext";
@@ -188,6 +188,16 @@ const AuthForm = ({ form, t }) => {
       >
         {submitLabel}
       </button>
+      {form.mode === "login" && (
+        <div className="text-right text-sm">
+          <Link
+            to="/forgot-password"
+            className="font-medium text-zinc-500 hover:text-zinc-900"
+          >
+            {t("auth.forgotTitle")}
+          </Link>
+        </div>
+      )}
     </form>
   );
 };
