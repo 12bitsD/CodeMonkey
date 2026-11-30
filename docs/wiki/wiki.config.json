@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "title": "ConceptTree 后端架构拆解",
+  "subtitle": "从全局分层逐层点击进入子系统、运行流程与真实代码；点击连线查看模块间传递的数据契约。",
+  "main_flow_label": "▶ 演示主链路：深学作答",
+  "main_flow_summary": "`POST /api/deep-learn/sessions/{session_id}/message`（深学提交作答 → 判题 → 更新五维状态 → 连错 2 次自动重讲 → SSE 返回）。",
+  "entry_level": "root",
+  "level_order": [
+    "root",
+    "deeplearn",
+    "answer-flow",
+    "ai",
+    "graph"
+  ],
+  "export_name": "concepttree-backend-architecture"
+}

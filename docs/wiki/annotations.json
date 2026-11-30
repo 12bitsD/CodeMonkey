@@ -1,0 +1,186 @@
+{
+  "version": 1,
+  "annotations": {
+    "router_message": {
+      "summary": "深学作答路由：鉴权 → 读会话与节点 → 启动判题异步流 → 包装成带调用链记录的 SSE 响应。",
+      "lines": {
+        "296": "Depends 在进函数前先校验 JWT 并解析出 user_id；未带有效 Token 直接返回 401。",
+        "298": "按 session_id + user_id 查 deep_learn_sessions，查不到返回 404，防止越权访问他人会话。",
+        "299": "读取 nodes 的 name/why/what；若界面为英文则调 NodeLocalizer 翻译概念列表，中文直接用原值。",
+        "300": "获取惰性单例 DeepLearnService，创建 stream_message 异步生成器（调用时暂未执行，迭代时才运行）。",
+        "304": "透传 FastAPI BackgroundTasks，供测试通过后的情景/程序记忆后台聚合使用。",
+        "307": "StreamingResponse 以 text/event-stream 持续把生成器 yield 的字符串推给浏览器。",
+        "308": "_traced_sse_stream 包裹原始流：每帧检查客户端是否断连，结束时把耗时与状态写入 session_trace_events。"
+      }
+    },
+    "owned_session": {
+      "summary": "会话归属校验与节点元数据加载：在 SQL 层限定 user_id，一次查询同时完成存在性与越权检查。",
+      "lines": {
+        "128": "接收路径里的 session_id 与 JWT 解析出的 user_id。",
+        "131": "执行 SELECT * FROM deep_learn_sessions WHERE id=? AND user_id=?，非本人会话同样返回空。",
+        "132": "未查到记录时抛出 404 NOT_FOUND，不暴露会话是否属于别人。",
+        "140": "根据会话语言准备节点名称、学习原因和 what_list 概念列表。",
+        "141": "另起一个短连接读取 nodes 表的 name, why, what 三列。",
+        "144": "交给 NodeLocalizer：zh-CN 直接返回原文，en-US 调 LLM 翻译并做进程内缓存。"
+      }
+    },
+    "stream_message": {
+      "summary": "深学协调者入口：先问状态机是否允许作答 → 持久化滑动窗口 → 转发给评估流 → finally 统一发 done。",
+      "lines": {
+        "320": "纯函数 decide_on_user_message(session.state) 只根据当前状态算出 Decision，不碰数据库。",
+        "321": "只有 QUESTIONING（或 TESTING）状态才返回 assess_per_question；其余状态走 else 拒绝。",
+        "322": "把用户回答追加到 recent_turns 末尾，再用 [-8:] 截断，保持最多 8 条对话窗口。",
+        "326": "_persist_session 先执行 UPDATE deep_learn_sessions 提交，再把 new_turns 同步到内存 session 对象。",
+        "327": "把上下文与学生回答交给 AssessmentFlow.run，逐事件向外 yield。",
+        "331": "通过 session.state == TESTING 区分是单概念问答还是综合测试作答。",
+        "337": "状态非法（如正在讲课中）时返回 INVALID_STATE 错误帧，且不会写入对话记录。",
+        "344": "无论成功、业务拒绝还是异常，finally 都保证最后发送一帧 done，让前端结束 loading。"
+      }
+    },
+    "persist_session": {
+      "summary": "统一落库顺序：数据库提交成功后，才修改内存中的 SessionState，避免库与内存状态不一致。",
+      "lines": {
+        "72": "通过 get_db_context 从连接池借出一个连接。",
+        "73": "update_session 按字段白名单拼 UPDATE 并 commit；若抛错，下面的内存修改不会执行。",
+        "74": "数据库已提交，将相同字段逐个 setattr 到当前请求的内存 session 上，供后续 Flow 直接读取。"
+      }
+    },
+    "state_machine": {
+      "summary": "纯函数状态机：输入当前状态与判题结果，输出冻结的 Decision（下一状态、动作、讲课模式）。",
+      "lines": {
+        "87": "单概念讲完课等待回答时，状态为 QUESTIONING。",
+        "88": "收到回答后进入 EVALUATING，动作设为 assess_per_question。",
+        "89": "若当前处于综合测试 TESTING，则进入 EVALUATING_TEST，但同样走判题动作。",
+        "96": "其他状态不允许发普通消息，返回 wait_user，由上层转为 INVALID_STATE。",
+        "107": "判题完成后，区分单概念评估（EVALUATING）与综合测试评估。",
+        "108": "答错且累计错误次数达到阈值 PROBE_STUCK_WRONG_COUNT(2) 时，触发自动重讲。",
+        "112": "teach_mode 设为 probe_stuck，TeachingFlow 会据此让模型换角度针对性讲解卡点。",
+        "114": "答对或仅错 1 次时进入 AWAITING_COMMAND，由学生选择继续、展开、重讲或跳过。"
+      }
+    },
+    "assessment_run": {
+      "summary": "单题评估主流程：切评估态 → 调判题 Agent → 推判题反馈帧 → 计算学习者状态增量 → 进入分支推进。",
+      "lines": {
+        "156": "先把状态从 QUESTIONING 切到 EVALUATING（写库并推送 state_change 帧）。",
+        "159": "取出当前正在学习的概念名称作为本题考查点。",
+        "169": "调用 AssessmentPerQuestionAgent，传入概念、学生回答、历史连错数与已知弱点。",
+        "182": "第一时间把判题结果（对错、讲解、反馈）作为 assessment 帧推给前端。",
+        "188": "_AssessmentUpdate.from_result 计算合并去重后的弱点列表与钳制后的难度等级。",
+        "198": "同步更新内存中的 wrong_count_current，供下一步分支判断使用。",
+        "199": "进入 _advance_concept_step，处理答对推进或答错分支。"
+      }
+    },
+    "assessment_branch": {
+      "summary": "判题后的分支执行：答对标记完成；答错更新为 failed，连错 2 次自动调 TeachingFlow 重讲，否则展示指令。",
+      "lines": {
+        "112": "is_correct=True 时走 _handle_correct_concept：标记 done，若全部概念完成则进入就绪评估。",
+        "119": "答错时询问状态机：根据 result.wrong_count 决定是重讲还是给指令。",
+        "124": "若决策为 probe_stuck（连错 2 次），触发长期记忆事件。",
+        "125": "向 MemoryUpdateService 发送 concept_failed_twice，将该概念写入长期薄弱列表。",
+        "127": "_apply_concept_outcome 将概念状态、连错数、弱点、难度打包成一次 UPDATE 写库。",
+        "131": "当前概念状态设为 CONCEPT_FAILED（前端概念列表对应项变红）。",
+        "138": "向前端推送 concept_update 帧，实时更新概念进度 UI。",
+        "139": "decision.action == 'teach' 时，立即进入自动重讲分支。",
+        "140": "通过协调者持有的 _teach 调用 TeachingFlow，以 probe_stuck 模式流式重讲。",
+        "149": "未达到重讲阈值时，只推送 continue / expand / skip / reteach 四个指令按钮。"
+      }
+    },
+    "assessment_update": {
+      "summary": "学习者状态增量计算（纯函数）：弱点保序去重合并，难度按 delta 调整后钳制在 [1, 5]。",
+      "lines": {
+        "99": "dict.fromkeys([*旧弱点, *新弱点]) 保留原顺序并自动去除重复弱点。",
+        "102": "用 max(1, min(5, 当前难度 + delta)) 把难度钳制在 1 到 5 之间，防止越界。",
+        "108": "返回冻结的 _AssessmentUpdate（仅包含弱点列表与难度两个派生值）。"
+      }
+    },
+    "update_outcome": {
+      "summary": "把一次判题产生的概念状态、连错数、弱点、难度打包成一个 fields 字典，合并为单次 UPDATE 写库。",
+      "lines": {
+        "126": "浅拷贝 concepts_status 字典，只覆盖当前概念下标对应的状态。",
+        "130": "将连错数、概念状态、弱点、难度装进同一个 fields 字典，合并为一条 UPDATE。",
+        "138": "通过 persist（即 _persist_session）一次提交数据库并同步内存。"
+      }
+    },
+    "agent_judge": {
+      "summary": "单题判题 Agent：先本地启发式拦截敷衍回答，再调 LLM JSON 模式判题，最后校准分数与连错计数。",
+      "lines": {
+        "116": "不调模型先做两道检查：回答过短（_looks_too_thin）或直接照抄题目（_looks_like_question_copy）。",
+        "119": "命中拦截时直接返回本地生成的拒绝反馈，省去一次 LLM 调用，wrong_count 照常 +1。",
+        "125": "加载 deep_learn_assessment_per_question.json，并追加中英文输出与保持 JSON 键名不变的指令。",
+        "138": "调用 UnifiedLLMClient.chat_json，temperature=0.3 降低判题随机性，max_tokens=800。",
+        "144": "用 Pydantic 把模型返回的 dict 校验为 AssessmentPerQuestionOutput。",
+        "145": "normalize 校准：quality_score < 0.65 强制判错，wrong_count = prev_wrong_count + 1，delta 限制在 -1/0/1。",
+        "153": "模型超时或返回非法 JSON 时兜底判为未通过，wrong_count + 1，保证流程不卡死。"
+      }
+    },
+    "llm_chat_json": {
+      "summary": "JSON 模式模型调用：强制模型返回 JSON Object，并统一把解析失败转成 LLMServiceError。",
+      "lines": {
+        "444": "底层调用 self.chat，进入统一的 Provider 选择、超时与重试逻辑。",
+        "447": "传入 response_format={'type': 'json_object'}，要求兼容模型只输出合法 JSON。",
+        "453": "json.loads(..., strict=False) 兼容模型输出中的换行符，返回 Python dict。",
+        "454": "若模型仍输出了非 JSON 文本，包装成 LLMServiceError 交给上层 Agent 兜底。"
+      }
+    },
+    "teaching_run": {
+      "summary": "讲课执行流：切 TEACHING → 流式调用 TeachingAgent → 边收边推 chunk → 结束后出题、落库与视觉决策。",
+      "lines": {
+        "104": "将状态切到 TEACHING 并推送 state_change 帧。",
+        "108": "推送 assistant_start，前端据此新建一条空白的 AI 消息气泡。",
+        "112": "调用 TeachingAgent.stream_run，传入当前概念、难度、弱点、最近 8 条对话与三类记忆上下文。",
+        "118": "使用刚刚更新后的 difficulty_level（答错降难度后，重讲会自动用更浅的粒度）。",
+        "122": "实时构建长期/情景/程序记忆摘要，让重讲针对该学生的历史薄弱点。",
+        "125": "模型每产出一段 content 事件，立即累加到 streamed_content。",
+        "128": "同时把该段文本编码为 SSE chunk 帧推给前端，实现逐句显示。",
+        "138": "流结束后进入 _emit_post_teaching：检查问题、_enter_questioning 落库、视觉决策与笔记建议。"
+      }
+    },
+    "memory_fire": {
+      "summary": "概念级长期记忆写入：答对记入已掌握列表，连错 2 次记入或累加薄弱概念次数。",
+      "lines": {
+        "68": "单概念通过时调用 repo.add_mastered_concept。",
+        "72": "连错 2 次（concept_failed_twice）时调用 repo.upsert_weak_concept。",
+        "73": "若该概念已在 weak_concepts 中则 occurrences + 1，否则追加新记录，写入 user_learning_profile。"
+      }
+    },
+    "db_session": {
+      "summary": "两种连接获取方式：get_db 供 FastAPI Depends 按请求注入；get_db_context 供服务层 with 块独立使用。",
+      "lines": {
+        "230": "从 _ConnectionPoolRegistry 管理的连接池借出一个连接，包成 DbSession。",
+        "234": "请求结束（或抛异常）时 close() 将连接归还连接池，而不是真正断开 TCP。",
+        "239": "get_db_context 与 get_db 使用同一个池，服务层可脱离请求生命周期独立开事务。"
+      }
+    },
+    "main_app": {
+      "summary": "全局 HTTP 中间件：为每个请求生成/透传 request_id，记录路由耗时并输出结构化访问日志。",
+      "lines": {
+        "94": "优先复用前端传入的 X-Request-ID，否则生成 uuid，挂在 request.state 上供路由和追踪读取。",
+        "96": "call_next(request) 把请求交给后续中间件与命中的 APIRouter。",
+        "97": "计算整个请求在应用内的耗时（毫秒）。",
+        "99": "record_request 记录方法、路由模板、状态码与耗时，供管理后台系统健康页统计。",
+        "119": "把同一个 request_id 写进响应头 X-Request-ID，前端报错时可凭它直接检索后端日志。"
+      }
+    },
+    "graph_status": {
+      "summary": "图谱节点状态更新：幂等快照拦截 → 确认节点归属 → 单事务更新状态、进度、历史与已掌握知识。",
+      "lines": {
+        "152": "若 Idempotency-Key 已有缓存响应，直接返回首次快照，防止网络重试重复记历史。",
+        "155": "确认该节点确实属于当前计划，避免跨计划篡改节点。",
+        "160": "节点不存在时返回 404 NODE_NOT_FOUND。",
+        "163": "开启 transaction(db)：接下来的多条 UPDATE/INSERT 要么全部提交，要么整体回滚。",
+        "168": "_refresh_plan_progress 重新统计未跳过节点中的 learned 数量，写回 plans.progress/total。",
+        "169": "向 learning_sessions 插入一条学习行为记录，供 AI 推荐下一节点使用。",
+        "182": "若标记为 learned，把节点名称追加到 user_profiles.mastered_knowledge。"
+      }
+    },
+    "ai_facade": {
+      "summary": "AI 统一门面：对外提供解析/生成/聊天入口，内部按首次访问惰性创建图谱流水线与聊天子服务。",
+      "lines": {
+        "42": "获取统一的 UnifiedLLMClient 单例（内部 Provider 采用惰性 SDK 初始化）。",
+        "43": "获取 SearchService 单例，用于资源推荐与联网聊天。",
+        "46": "_graph 属性首次访问时才构造 GraphGenerationPipeline 并缓存。",
+        "54": "_chat 属性首次访问时才构造 ContextualChatService 并缓存。"
+      }
+    }
+  }
+}
