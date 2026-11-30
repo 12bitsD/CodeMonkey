@@ -1,7 +1,7 @@
 # ConceptTree 后端架构拆解（Human-in-Code Wiki）
 
-> 主业务链路：`POST /api/deep-learn/sessions/{session_id}/message`
-> 由 `wiki_sync.py sync` 生成，与当前源码哈希绑定。
+> 主业务链路：`POST /api/deep-learn/sessions/{session_id}/message`（深学提交作答 → 判题 → 更新五维状态 → 连错 2 次自动重讲 → SSE 返回）。
+> 由 `wiki-sync sync` 生成，与当前源码哈希绑定。
 
 
 ## L1 · 全局后端架构

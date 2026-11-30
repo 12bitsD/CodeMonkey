@@ -12,11 +12,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - name: Check Human-in-Code Wiki freshness
-        run: python3 scripts/wiki_sync.py check
+        uses: 12bitsD/human-in-code-wiki@v0.1.0
       - uses: dtolnay/rust-toolchain@stable
       - name: Install bits
         run: cargo install --git https://github.com/12bitsD/bits-style --tag v0.7.1 --locked

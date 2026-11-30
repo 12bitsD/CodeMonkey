@@ -1443,6 +1443,7 @@
             "s3"
           ],
           "label": "状态与窗口",
+          "animate": "queue",
           "hl": [
             320,
             322,
@@ -1481,7 +1482,8 @@
           "extra": [
             "db-w"
           ],
-          "label": "合并状态写库"
+          "label": "合并状态写库",
+          "animate": "chips"
         },
         {
           "node": "s7teach",
