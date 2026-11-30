@@ -147,6 +147,10 @@ const MyLearningPage = () => {
     });
   }, [activeTab]);
 
+  useEffect(() => {
+    if (activeTab === "notes") noteActions.refreshNotes({ silent: true });
+  }, [activeTab, noteActions]);
+
   const filteredPlans = useMemo(
     () => plans.filter((plan) => matchesPlanFilter(plan, planFilter)),
     [planFilter, plans],

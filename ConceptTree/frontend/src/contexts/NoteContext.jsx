@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { notesApi } from "../services/api";
 import { useAuth } from "./AuthContext";
 import { useToast } from "./ToastContext";
@@ -48,49 +48,53 @@ export const NoteProvider = ({ children }) => {
   const notesRef = useRef(allNotes);
   notesRef.current = allNotes;
 
-  useEffect(() => {
-    const loadNotes = async () => {
-      if (authLoading) return;
-
-      setIsLoading(true);
-      try {
-        if (isAuthenticated) {
-          const notesList = await notesApi.list();
-          const nextNotes = Array.isArray(notesList) ? notesList : (notesList?.notes || []);
-          setAllNotes(nextNotes);
-          writeNotesCache(nextNotes);
-          setLoadError(null);
-        } else {
-          setAllNotes([]);
-          writeNotesCache([]);
-          setLoadError(null);
-        }
-      } catch (error) {
-        if (error?.status === 401) {
-          setAllNotes([]);
-          writeNotesCache([]);
-          setLoadError(null);
-          return;
-        }
-        const cachedNotes = readNotesCache();
-        setAllNotes(cachedNotes);
-        setLoadError(error);
+  const refreshNotes = useCallback(async ({ silent = false } = {}) => {
+    if (authLoading) return [];
+    if (!silent) setIsLoading(true);
+    try {
+      if (isAuthenticated) {
+        const notesList = await notesApi.list();
+        const nextNotes = Array.isArray(notesList) ? notesList : (notesList?.notes || []);
+        setAllNotes(nextNotes);
+        writeNotesCache(nextNotes);
+        setLoadError(null);
+        return nextNotes;
+      }
+      setAllNotes([]);
+      writeNotesCache([]);
+      setLoadError(null);
+      return [];
+    } catch (error) {
+      if (error?.status === 401) {
+        setAllNotes([]);
+        writeNotesCache([]);
+        setLoadError(null);
+        return [];
+      }
+      const cachedNotes = readNotesCache();
+      setAllNotes(cachedNotes);
+      setLoadError(error);
+      if (!silent) {
         toast.error(
           cachedNotes.length > 0
             ? "加载笔记失败，已显示本地缓存"
             : "加载笔记失败，请稍后重试",
         );
-      } finally {
-        setIsLoading(false);
       }
-    };
-
-    loadNotes();
+      return cachedNotes;
+    } finally {
+      if (!silent) setIsLoading(false);
+    }
   }, [authLoading, isAuthenticated, toast]);
+
+  useEffect(() => {
+    refreshNotes();
+  }, [refreshNotes]);
 
   const actions = useMemo(
     () => ({
       setAllNotes,
+      refreshNotes,
       async addNote(planId, nodeId, content) {
         try {
           const newNote = await notesApi.create(planId, nodeId, content);
@@ -144,7 +148,7 @@ export const NoteProvider = ({ children }) => {
         }
       },
     }),
-    [toast],
+    [refreshNotes, toast],
   );
 
   const value = useMemo(

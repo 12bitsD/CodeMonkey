@@ -6,11 +6,13 @@ import asyncio
 import re
 from datetime import datetime, timezone
 from typing import AsyncGenerator, Optional
-from uuid import uuid4
+from uuid import uuid5, NAMESPACE_URL
 
 from fastapi import BackgroundTasks
 
 from database import DbSession, get_db_context
+from config import settings
+from services.agent_runtime.executor import execute_nextloop_agent
 from models_deep_learn import (
     AssessmentOverallOutput,
     DeepLearnCommand,
@@ -24,7 +26,7 @@ from services.deep_learn.agents.image_trigger import ImageTriggerAgent
 from services.deep_learn.agents.note_generator import NoteGeneratorAgent
 from services.deep_learn.agents.teaching import TeachingAgent
 from services.deep_learn import image_storage
-from services.deep_learn.notes_repo import save_completion_note
+from services.deep_learn.notes_repo import save_completion_note, save_user_note
 from services.deep_learn.memory.context_builder import MemoryContextBuilder
 from services.deep_learn.memory.update_service import MemoryUpdateService
 from services.deep_learn.session_repo import (
@@ -131,14 +133,16 @@ async def _generate_test_questions(
 
 
 class DeepLearnService:
-    def __init__(self) -> None:
+    def __init__(self, agent_executor=None) -> None:
+        if agent_executor is None and settings.AGENT_RUNTIME == "nextloop":
+            agent_executor = execute_nextloop_agent
         self.teaching_agent = TeachingAgent()
-        self.assessment_per_q = AssessmentPerQuestionAgent()
-        self.assessment_overall = AssessmentOverallAgent()
+        self.assessment_per_q = AssessmentPerQuestionAgent(executor=agent_executor)
+        self.assessment_overall = AssessmentOverallAgent(executor=agent_executor)
         self.memory_builder = MemoryContextBuilder()
         self.memory_updater = MemoryUpdateService()
         self.image_trigger = ImageTriggerAgent()
-        self.note_generator = NoteGeneratorAgent()
+        self.note_generator = NoteGeneratorAgent(executor=agent_executor)
         self._localized_node_cache: dict[str, dict] = {}
 
     async def localize_node_meta(self, node_meta: dict, language: str) -> dict:
@@ -408,6 +412,8 @@ class DeepLearnService:
         concepts = self._display_concepts(session, node_meta)
         current_concept = concepts[idx] if idx < len(concepts) else ""
 
+        yield _sse("assistant_start")
+
         # Build memory context
         memory_context = ""
         try:
@@ -415,8 +421,6 @@ class DeepLearnService:
                 memory_context = self.memory_builder.build(db, session.user_id, session.node_id, session)
         except Exception as e:
             logger.warning("memory_builder.build failed (non-fatal): %s", e)
-
-        yield _sse("assistant_start")
         streamed_content = ""
         try:
             output = None
@@ -472,12 +476,18 @@ class DeepLearnService:
                         "reason": trigger.reason,
                     })
                 elif trigger.image_type == "dalle" and trigger.dalle_prompt:
-                    img_id = str(uuid4())
+                    img_id = str(uuid5(
+                        NAMESPACE_URL,
+                        f"learningmaster:image:{session.id}:{session.current_concept_index}:{prev_img_count}:{trigger.dalle_prompt}",
+                    ))
                     yield _sse("image_dalle_pending", id=img_id, reason=trigger.reason)
                     try:
                         llm = get_llm_client()
                         img_bytes = await llm.generate_image(prompt=trigger.dalle_prompt)
-                        url = await image_storage.upload_image(session.user_id, session.id, img_bytes)
+                        url = await image_storage.upload_image(
+                            session.user_id, session.id, img_bytes,
+                            operation_id=f"{session.id}:image:{img_id}",
+                        )
                         yield _sse("image_dalle_done", id=img_id, url=url)
                         if url:
                             image_turns.append({
@@ -528,7 +538,11 @@ class DeepLearnService:
         session.state = "QUESTIONING"
 
         if output.questions:
-            yield _sse("questions", items=output.questions)
+            yield _sse(
+                "questions", items=output.questions, stage="concept",
+                index=session.current_concept_index,
+                total=len(self._display_concepts(session, node_meta)),
+            )
 
     async def _run_assessment(
         self, session: SessionState, node_meta: dict, user_answer: str, is_test: bool,
@@ -560,6 +574,11 @@ class DeepLearnService:
                 prev_wrong_count=session.wrong_count_current,
                 weak_points=session.weak_points,
                 language=language,
+                operation_id=(
+                    f"{session.id}:test-assessment:{session.test_current_index}:{session.wrong_count_current}"
+                    if is_test else
+                    f"{session.id}:assessment:{session.current_concept_index}:{session.wrong_count_current}"
+                ),
             )
         except Exception as e:
             logger.error("AssessmentPerQuestionAgent raised: %s", e)
@@ -607,7 +626,10 @@ class DeepLearnService:
                 yield _sse("state_change", **{"from": "EVALUATING_TEST", "to": "TESTING"})
                 session.state = "TESTING"
                 next_q = session.test_questions[new_idx] if new_idx < len(session.test_questions) else ""
-                yield _sse("questions", items=[next_q])
+                yield _sse(
+                    "questions", items=[next_q], stage="test",
+                    index=new_idx, total=len(session.test_questions),
+                )
 
             elif decision.action == "final_judge":
                 with get_db_context() as db:
@@ -728,6 +750,7 @@ class DeepLearnService:
                 concepts_skipped=skipped,
                 weak_points=session.weak_points,
                 language=language,
+                operation_id=f"{session.id}:readiness:{len(done)}:{len(skipped)}",
             )
         except Exception as e:
             logger.error("run_readiness raised: %s", e)
@@ -773,7 +796,10 @@ class DeepLearnService:
                            test_questions=questions,
                            test_current_index=0,
                            test_results=[])
-        yield _sse("questions", items=[questions[0]])
+        yield _sse(
+            "questions", items=[questions[0]], stage="test",
+            index=0, total=len(questions),
+        )
 
     async def _run_final_judge(
         self, session: SessionState, node_meta: dict,
@@ -786,6 +812,7 @@ class DeepLearnService:
                 test_qa_pairs=session.test_results,
                 weak_points=session.weak_points,
                 language=language,
+                operation_id=f"{session.id}:final-judge:{len(session.test_results)}",
             )
         except Exception as e:
             logger.error("run_final_judge raised: %s", e)
@@ -819,6 +846,7 @@ class DeepLearnService:
                     node_name=node_meta.get("node_name", ""),
                     node_why=node_meta.get("node_why", ""),
                     language=language,
+                    operation_id=f"{session.id}:completion-note",
                 )
                 with get_db_context() as db:
                     note_id = save_completion_note(
@@ -828,6 +856,15 @@ class DeepLearnService:
                         session_id=session.id,
                         content=note_output.content,
                     )
+                    if note_id:
+                        save_user_note(
+                            db,
+                            user_id=session.user_id,
+                            plan_id=session.plan_id,
+                            node_id=session.node_id,
+                            content=note_output.content,
+                            operation_id=f"{session.id}:completion-note",
+                        )
             except Exception:
                 logger.exception("Note generation failed (non-fatal) — completing session without note")
 

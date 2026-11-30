@@ -95,18 +95,14 @@ class TestSchemaWhitelist:
         assert self._validate("a" * 65) is False
 
     def test_connect_raises_on_invalid_schema(self):
-        """_connect() 必须在无效 schema 时抛出 ValueError，而非执行 SQL。"""
+        """连接配置必须在无效 schema 时抛出 ValueError，而非执行 SQL。"""
         import os
-        import psycopg2
 
+        mock_conn = MagicMock()
         with patch.dict(os.environ, {"DATABASE_SCHEMA": "evil; DROP TABLE--"}):
-            with patch("psycopg2.connect") as mock_connect:
-                mock_conn = MagicMock()
-                mock_connect.return_value = mock_conn
-                with pytest.raises(ValueError, match="Invalid DATABASE_SCHEMA"):
-                    self.database._connect()
-                # 确认恶意 schema 从未被传入 execute()
-                mock_conn.cursor.assert_not_called()
+            with pytest.raises(ValueError, match="Invalid DATABASE_SCHEMA"):
+                self.database._configure_connection(mock_conn)
+            mock_conn.cursor.assert_not_called()
 
 
 # ──────────────────────────────────────────────────────────────────────────────

@@ -324,8 +324,9 @@ def update_node_status(
         return cached_response
 
     # Check node existence
+    stored_node_id = _resolve_stored_node_id(db, plan_id, node_id)
     node = db.execute(
-        "SELECT name FROM nodes WHERE id = ? AND plan_id = ?", (node_id, plan_id)
+        "SELECT name FROM nodes WHERE id = ? AND plan_id = ?", (stored_node_id, plan_id)
     ).fetchone()
     if not node:
         raise HTTPException(
@@ -342,7 +343,7 @@ def update_node_status(
         # 1. Update node status
         db.execute(
             "UPDATE nodes SET status = ? WHERE id = ? AND plan_id = ?",
-            (req.status.value, node_id, plan_id),
+            (req.status.value, stored_node_id, plan_id),
         )
 
         # 2. Update plan progress
@@ -372,7 +373,7 @@ def update_node_status(
         db.execute(
             """INSERT INTO learning_sessions (id, user_id, plan_id, node_id, node_name, action) 
                VALUES (?, ?, ?, ?, ?, ?)""",
-            (session_id, user_id, plan_id, node_id, node_name, req.status.value),
+            (session_id, user_id, plan_id, stored_node_id, node_name, req.status.value),
         )
 
         # 4. Update user profile if learned
@@ -418,6 +419,14 @@ def update_node_status(
         )
 
     return response_data
+
+
+def _resolve_stored_node_id(db, plan_id: str, node_id: str) -> str:
+    exact = db.execute(
+        "SELECT id FROM nodes WHERE id = ? AND plan_id = ?",
+        (node_id, plan_id),
+    ).fetchone()
+    return node_id if exact else f"{plan_id}_{node_id}"
 
 
 @router.put(
@@ -469,7 +478,7 @@ def update_node_position(
     with transaction(db):
         result = db.execute(
             "UPDATE nodes SET x = ?, y = ? WHERE id = ? AND plan_id = ?",
-            (req.x, req.y, node_id, plan_id),
+            (req.x, req.y, _resolve_stored_node_id(db, plan_id, node_id), plan_id),
         )
     if result.rowcount == 0:
         raise HTTPException(
@@ -521,7 +530,7 @@ def update_nodes_positions(
             if node_id is not None and x is not None and y is not None:
                 result = db.execute(
                     "UPDATE nodes SET x = ?, y = ? WHERE id = ? AND plan_id = ?",
-                    (x, y, node_id, plan_id),
+                    (x, y, _resolve_stored_node_id(db, plan_id, node_id), plan_id),
                 )
                 updated += result.rowcount
 
@@ -828,7 +837,8 @@ def apply_changes(
 
     with transaction(db):
         for node_id in req.remove:
-            db.execute("DELETE FROM nodes WHERE id = ? AND plan_id = ?", (node_id, plan_id))
+            stored_node_id = _resolve_stored_node_id(db, plan_id, node_id)
+            db.execute("DELETE FROM nodes WHERE id = ? AND plan_id = ?", (stored_node_id, plan_id))
 
         for node_name in req.add:
             new_id = f"n_{uuid.uuid4().hex[:10]}"

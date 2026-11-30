@@ -112,11 +112,48 @@ class TestRateLimiting:
             json={"email": "nonexist@example.com", "password": "Test1234pass"},
         )
         assert resp.status_code == 429
+        assert resp.json()["error"]["code"] == "RATE_LIMITED"
+        assert resp.json()["error"]["message"] == "尝试次数过多，请稍后再试"
 
 
 # ──────────────────────────────────────────────────────────────────────────────
 # S6 — 错误响应不暴露异常详情
 # ──────────────────────────────────────────────────────────────────────────────
+
+    def test_successful_login_clears_account_failure_count(self, client, db):
+        from utils.password import hash_password
+
+        with db.cursor() as cursor:
+            cursor.execute(
+                "UPDATE users SET password_hash = %s WHERE id = 'u_a'",
+                (hash_password("Correct1234"),),
+            )
+        db.commit()
+
+        for _ in range(2):
+            for _ in range(4):
+                failed = client.post(
+                    "/api/auth/login",
+                    json={"email": "a@example.com", "password": "Wrong1234"},
+                )
+                assert failed.status_code == 401
+            succeeded = client.post(
+                "/api/auth/login",
+                json={"email": "a@example.com", "password": "Correct1234"},
+            )
+            assert succeeded.status_code == 200
+
+
+    def test_forwarded_client_ips_have_independent_login_limits(self, client):
+        for ip in ("203.0.10.1", "203.0.10.2"):
+            for _ in range(4):
+                response = client.post(
+                    "/api/auth/login",
+                    headers={"X-Forwarded-For": ip},
+                    json={"email": "missing@example.com", "password": "Wrong1234"},
+                )
+                assert response.status_code == 401
+
 
 class TestErrorResponseSafety:
 
@@ -138,15 +175,19 @@ class TestErrorResponseSafety:
 
     def test_500_does_not_expose_traceback(self, client, auth_headers_a):
         """触发服务端 500 时，响应体不含 Python traceback 关键字。"""
-        with patch(
-            "routers.plans.get_db_context",
-            side_effect=RuntimeError("internal db error details"),
-        ):
-            resp = client.post(
-                "/api/plans",
-                json={"title": "test", "nodes": [], "edges": []},
-                headers=auth_headers_a,
-            )
+        from fastapi.testclient import TestClient
+        from main import app
+
+        with TestClient(app, raise_server_exceptions=False) as test_client:
+            with patch(
+                "routers.plans.transaction",
+                side_effect=RuntimeError("internal db error details"),
+            ):
+                resp = test_client.post(
+                    "/api/plans",
+                    json={"title": "test", "originalInput": "test", "targetNodeId": "n1", "nodes": [], "edges": []},
+                    headers=auth_headers_a,
+                )
         body = resp.text
         assert "Traceback" not in body
         assert "internal db error details" not in body
@@ -298,7 +339,7 @@ class TestNotesPydanticValidation:
             json={"planId": "p_any"},  # 缺少 content
             headers={"Authorization": f"Bearer {token}"},
         )
-        assert resp.status_code == 422  # FastAPI Pydantic 校验失败
+        assert resp.status_code == 400  # FastAPI Pydantic 校验失败
 
     def test_create_note_api_rejects_no_body(self, client):
         from utils.auth import create_access_token
@@ -307,7 +348,7 @@ class TestNotesPydanticValidation:
             "/api/notes",
             headers={"Authorization": f"Bearer {token}"},
         )
-        assert resp.status_code == 422
+        assert resp.status_code == 400
 
 
 # ──────────────────────────────────────────────────────────────────────────────

@@ -25,6 +25,6 @@ def _utf8_read_file(self, file_name, _encoding="utf-8"):
 starlette.config.Config._read_file = _utf8_read_file
 
 from slowapi import Limiter
-from slowapi.util import get_remote_address
+from utils.client_ip import get_client_ip
 
-limiter = Limiter(key_func=get_remote_address, storage_uri="memory://")
+limiter = Limiter(key_func=get_client_ip, storage_uri="memory://")

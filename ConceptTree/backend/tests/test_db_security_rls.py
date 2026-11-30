@@ -57,7 +57,14 @@ def test_all_core_tables_force_rls(path: Path):
 @pytest.mark.parametrize("path", [SCHEMA_PATH, MIGRATION_PATH])
 def test_public_and_supabase_roles_are_revoked(path: Path):
     sql = _read(path)
-    assert "REVOKE ALL PRIVILEGES ON TABLE users, user_profiles, plans, nodes, edges, learning_sessions, notes FROM PUBLIC;" in sql
+    revocations = re.findall(
+        r"REVOKE ALL PRIVILEGES ON TABLE\s+([a-zA-Z_,\s]+)\s+FROM PUBLIC;",
+        sql,
+    )
+    assert any(
+        set(CORE_TABLES).issubset({table.strip() for table in revocation.split(",")})
+        for revocation in revocations
+    )
     assert "to_regrole('anon')" in sql
     assert "to_regrole('authenticated')" in sql
     assert "FROM anon" in sql

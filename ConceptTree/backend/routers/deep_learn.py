@@ -66,9 +66,18 @@ def _ensure_deep_learn_schema(db: DbSession) -> None:
         _DEEP_LEARN_SCHEMA_READY = True
 
 
+def _set_trace_context(request: Request, session) -> None:
+    request.state.deep_learn_context = {
+        "planId": session.plan_id,
+        "nodeId": session.node_id,
+        "sessionId": session.id,
+    }
+
+
 @router.post("/sessions")
 async def create_session(
     req: CreateSessionRequest,
+    http_request: Request,
     user_id: str = Depends(get_current_user_id),
     db: DbSession = Depends(get_db),
 ) -> dict:
@@ -82,6 +91,7 @@ async def create_session(
     session, node_meta = await _service.get_or_create_session(
         db=db, user_id=user_id, node_id=req.node_id, plan_id=req.plan_id,
     )
+    _set_trace_context(http_request, session)
     node_meta = await _service.localize_node_meta(node_meta, req.language)
     is_resumed = session.state != "INITIALIZING"
     data = CreateSessionData(
@@ -94,6 +104,8 @@ async def create_session(
         concepts_status=session.concepts_status,
         weak_points=session.weak_points,
         current_concept_index=session.current_concept_index,
+        test_current_index=session.test_current_index,
+        test_total=len(session.test_questions),
         recent_turns=session.recent_turns if is_resumed else [],
     )
     return {"success": True, "data": data.model_dump()}
@@ -133,6 +145,7 @@ async def initialize(
 
     with get_db_context() as db:
         node_meta = _service._fetch_node_meta(db, session.node_id)
+    _set_trace_context(http_request, session)
     node_meta = await _service.localize_node_meta(node_meta, language)
 
     async def gen():
@@ -167,6 +180,7 @@ async def send_message(
 
     with get_db_context() as db:
         node_meta = _service._fetch_node_meta(db, session.node_id)
+    _set_trace_context(http_request, session)
     node_meta = await _service.localize_node_meta(node_meta, req.language)
 
     async def gen():
@@ -202,6 +216,7 @@ async def send_command(
 
     with get_db_context() as db:
         node_meta = _service._fetch_node_meta(db, session.node_id)
+    _set_trace_context(http_request, session)
     node_meta = await _service.localize_node_meta(node_meta, req.language)
 
     async def gen():

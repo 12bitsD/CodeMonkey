@@ -28,6 +28,10 @@ class Settings:
     APP_NAME: str = _get_env("APP_NAME", "LearningMaster API")
     APP_VERSION: str = _get_env("APP_VERSION", "1.0.0")
     DEBUG: bool = _get_bool_env("DEBUG", False)
+    AGENT_RUNTIME: str = _get_env("AGENT_RUNTIME", "legacy")
+    GRAPH_RUNTIME_STATE_DIR: str = _get_env(
+        "GRAPH_RUNTIME_STATE_DIR", "/tmp/learningmaster-graph-runtime"
+    )
 
     DATABASE_URL: str = _get_env("DATABASE_URL", "")
     DATABASE_SCHEMA: str = _get_env("DATABASE_SCHEMA", "")
@@ -44,6 +48,9 @@ class Settings:
     JWT_ALGORITHM: str = _get_env("JWT_ALGORITHM", "HS256")
     JWT_EXPIRE_DAYS: int = int(_get_env("JWT_EXPIRE_DAYS", "7"))
     ADMIN_USER_IDS_RAW: str = _get_env("ADMIN_USER_IDS", "")
+    TRUSTED_PROXY_CIDRS_RAW: str = _get_env(
+        "TRUSTED_PROXY_CIDRS", "127.0.0.1/32,::1/128,172.16.0.0/12"
+    )
 
     CORS_ORIGINS_RAW: str = _get_env("CORS_ORIGINS", "")
     CORS_ALLOW_CREDENTIALS: bool = _get_bool_env(
@@ -89,6 +96,16 @@ class Settings:
     SUPABASE_URL: str = _get_env("SUPABASE_URL", "")
     SUPABASE_SERVICE_ROLE_KEY: str = _get_env("SUPABASE_SERVICE_ROLE_KEY", "")
     BACKEND_PUBLIC_BASE_URL: str = _get_env("BACKEND_PUBLIC_BASE_URL", "http://127.0.0.1:8000")
+
+    SMTP_HOST: str = _get_env("SMTP_HOST", "")
+    SMTP_PORT: int = int(_get_env("SMTP_PORT", "465"))
+    SMTP_USERNAME: str = _get_env("SMTP_USERNAME", "")
+    SMTP_PASSWORD: str = _get_env("SMTP_PASSWORD", "")
+    SMTP_USE_TLS: bool = _get_bool_env("SMTP_USE_TLS", True)
+    MAIL_FROM: str = _get_env("MAIL_FROM", "")
+    PASSWORD_RESET_BASE_URL: str = _get_env(
+        "PASSWORD_RESET_BASE_URL", "http://localhost:3000/reset-password"
+    )
 
 
 settings = Settings()

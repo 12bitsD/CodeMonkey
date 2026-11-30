@@ -4,8 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import DeepLearnAssistant from "./DeepLearnAssistant.jsx";
 
-const { chatStreamMock } = vi.hoisted(() => ({
+const { chatStreamMock, addNoteMock } = vi.hoisted(() => ({
   chatStreamMock: vi.fn(),
+  addNoteMock: vi.fn(),
+}));
+
+vi.mock("../../contexts/NoteContext", () => ({
+  useNoteContext: () => ({ actions: { addNote: addNoteMock } }),
 }));
 
 vi.mock("../../services/api", () => ({
@@ -25,7 +30,7 @@ function createFile(name, content, type = "text/markdown") {
 describe("DeepLearnAssistant file attachments", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    chatStreamMock.mockImplementation(async (_messages, _context, onChunk) => {
+    chatStreamMock.mockImplementation(async (_messages, _context, { onChunk }) => {
       onChunk("ok");
       return "ok";
     });
@@ -67,5 +72,17 @@ describe("DeepLearnAssistant file attachments", () => {
 
     expect(await screen.findByText("目前只支持添加 .md 文件，PDF 会在后续版本支持。")).toBeInTheDocument();
     expect(chatStreamMock).not.toHaveBeenCalled();
+  });
+
+  it("saves an assistant reply as a node note", async () => {
+    addNoteMock.mockResolvedValue({ id: "note-1" });
+    render(<DeepLearnAssistant nodeName="AI Native" nodeWhy="practice" planId="p1" nodeId="n1" />);
+
+    fireEvent.change(screen.getByPlaceholderText("要求后续变更"), { target: { value: "总结重点" } });
+    fireEvent.click(screen.getByRole("button", { name: "发送" }));
+    fireEvent.click(await screen.findByRole("button", { name: "生成笔记" }));
+
+    await waitFor(() => expect(addNoteMock).toHaveBeenCalledWith("p1", "n1", "ok"));
+    expect(await screen.findByText("已存为笔记")).toBeInTheDocument();
   });
 });

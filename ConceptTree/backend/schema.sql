@@ -218,3 +218,111 @@ BEGIN
   END IF;
 END
 $$;
+
+CREATE TABLE IF NOT EXISTS auth_rate_limits (
+  key TEXT PRIMARY KEY,
+  failure_count INTEGER NOT NULL DEFAULT 0,
+  window_started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  blocked_until TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_auth_rate_limits_blocked_until
+ON auth_rate_limits(blocked_until);
+
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT UNIQUE NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ,
+  requested_ip TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user
+ON password_reset_tokens(user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_expiry
+ON password_reset_tokens(expires_at);
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS agent_event_writers (
+  session_id TEXT PRIMARY KEY,
+  writer_epoch INTEGER NOT NULL,
+  last_seq INTEGER NOT NULL,
+  last_turn INTEGER NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS agent_events (
+  session_id TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  event_id TEXT UNIQUE NOT NULL,
+  event_type TEXT NOT NULL,
+  surface_op TEXT NOT NULL,
+  turn INTEGER NOT NULL,
+  step INTEGER NOT NULL,
+  attempt INTEGER NOT NULL,
+  writer_epoch INTEGER NOT NULL,
+  payload JSONB NOT NULL,
+  occurred_at TEXT NOT NULL,
+  schema_version TEXT NOT NULL,
+  PRIMARY KEY (session_id, seq)
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_events_type_surface
+ON agent_events(session_id, event_type, surface_op, seq);
+
+CREATE TABLE IF NOT EXISTS agent_event_tombstones (
+  session_id TEXT PRIMARY KEY,
+  deleted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS agent_artifacts (
+  operation_id TEXT PRIMARY KEY,
+  artifact_kind TEXT NOT NULL,
+  input_hash TEXT NOT NULL,
+  config_hash TEXT NOT NULL,
+  input_refs JSONB NOT NULL DEFAULT '{}'::jsonb,
+  request_snapshot JSONB NOT NULL,
+  response TEXT,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'complete')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  completed_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_artifacts_kind_status
+ON agent_artifacts(artifact_kind, status, created_at);
+
+CREATE TABLE IF NOT EXISTS graph_generation_runs (
+  run_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_graph_generation_runs_user
+ON graph_generation_runs(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS graph_generation_checkpoints (
+  run_id TEXT NOT NULL,
+  stage TEXT NOT NULL,
+  payload JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (run_id, stage)
+);
+
+CREATE TABLE IF NOT EXISTS graph_generation_events (
+  run_id TEXT NOT NULL,
+  event_key TEXT NOT NULL,
+  type TEXT NOT NULL,
+  payload JSONB NOT NULL,
+  seq INTEGER NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (run_id, event_key),
+  UNIQUE (run_id, seq)
+);
+
+CREATE INDEX IF NOT EXISTS idx_graph_generation_events_run_seq
+ON graph_generation_events(run_id, seq);

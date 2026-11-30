@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from uuid import uuid4
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, field_validator
 from typing import Optional, AsyncGenerator, Literal
@@ -8,6 +9,7 @@ import json
 from config import settings
 from database import ensure_schema_columns, get_db, get_db_context
 from services.ai_service import get_ai_service
+from services.graph_generation.stream import with_run_metadata
 from services.learning_history import get_learning_history
 from models import (
     ErrorResponse,
@@ -163,6 +165,8 @@ async def generate_graph(
 @router.post("/generate-graph-v2")
 async def generate_graph_v2(
     request: GenerateGraphRequest,
+    x_run_id: Optional[str] = Header(default=None, alias="X-Run-ID"),
+    last_event_id: int = Header(default=0, alias="Last-Event-ID"),
     current_user_id: str = Depends(get_current_user_id),
     db=Depends(get_db),
 ):
@@ -189,12 +193,43 @@ async def generate_graph_v2(
     if "language" in request.model_fields_set:
         generation_kwargs["language"] = request.language
 
+    run_id = x_run_id or f"graph-{uuid4().hex}"
+    if last_event_id > 0 and (
+        ai_service.graph_facade is None
+        or ai_service.graph_facade.runtime != "nextloop"
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "RECOVERY_UNAVAILABLE", "message": "当前运行不支持断线恢复"},
+        )
+    generation_kwargs["run_id"] = run_id
+    generation_kwargs["resume"] = last_event_id > 0
+    generation_kwargs["last_event_id"] = last_event_id
+    prepare_run = getattr(ai_service, "prepare_graph_run", None)
+    if prepare_run is not None:
+        try:
+            prepare_run(run_id, current_user_id, create=last_event_id == 0)
+        except LookupError:
+            raise HTTPException(
+                status_code=404,
+                detail={"code": "GRAPH_RUN_NOT_FOUND", "message": "图谱生成记录不存在"},
+            )
+        except PermissionError:
+            raise HTTPException(
+                status_code=403,
+                detail={"code": "GRAPH_RUN_FORBIDDEN", "message": "无权访问该图谱生成记录"},
+            )
     return StreamingResponse(
-        ai_service.generate_graph_v2_stream(**generation_kwargs),
+        with_run_metadata(
+            ai_service.generate_graph_v2_stream(**generation_kwargs),
+            run_id,
+            after=last_event_id,
+        ),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
             "X-Accel-Buffering": "no",
+            "X-Run-ID": run_id,
         },
     )
 

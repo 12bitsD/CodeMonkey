@@ -12,14 +12,15 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from psycopg2 import DataError, DatabaseError, IntegrityError, InterfaceError, OperationalError
 from psycopg2.pool import PoolError
-from slowapi import _rate_limit_exceeded_handler
+
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
 from config import get_cors_origins, get_cors_allow_credentials, settings
 from database import SchemaNotReadyError, close_connection_pool, get_db_context
-from routers import admin, ai, auth, deep_learn, graph, notes, plans, stats, user
+from routers import admin, admin_content, ai, auth, deep_learn, graph, notes, plans, stats, user
 from utils.limiter import limiter
+from utils.auth import verify_token
 from utils.observability import (
     get_metrics_snapshot,
     record_db_error,
@@ -50,7 +51,22 @@ app = FastAPI(
 )
 
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+@app.exception_handler(RateLimitExceeded)
+async def rate_limit_exception_handler(_request: Request, exc: RateLimitExceeded):
+    retry_after = getattr(exc, "retry_after", None)
+    headers = {"Retry-After": str(retry_after)} if retry_after is not None else {}
+    return JSONResponse(
+        status_code=429,
+        content={
+            "success": False,
+            "error": {
+                "code": "RATE_LIMITED",
+                "message": "尝试次数过多，请稍后再试",
+                "retryAfter": retry_after,
+            },
+        },
+        headers=headers,
+    )
 app.add_middleware(SlowAPIMiddleware)
 app.add_middleware(
     CORSMiddleware,
@@ -62,6 +78,49 @@ app.add_middleware(
 app.mount("/static", StaticFiles(directory=Path(__file__).resolve().parent / "static"), name="static")
 
 
+def get_request_context(request: Request, route: str) -> dict:
+    path_params = request.scope.get("path_params", {})
+    context = {
+        "planId": path_params.get("plan_id"),
+        "nodeId": path_params.get("node_id"),
+        "sessionId": path_params.get("session_id"),
+    }
+    context.update(request.scope.get("state", {}).get("deep_learn_context", {}))
+    if route.endswith("/initialize"):
+        event = "深度学习 · 初始化"
+    elif route.endswith("/message"):
+        event = "深度学习 · 回答"
+    elif route.endswith("/command"):
+        event = "深度学习 · 命令"
+    elif route.endswith("/status"):
+        event = "知识节点 · 状态更新"
+    elif route.endswith("/position") or route.endswith("/positions"):
+        event = "知识图谱 · 布局更新"
+    elif route == "/api/notes":
+        event = "学习笔记 · 创建或查询"
+    elif route.startswith("/api/admin/"):
+        event = "Admin · 数据查询"
+    else:
+        event = f"{request.method} {route}"
+
+    actor_id = None
+    actor_email = None
+    authorization = request.headers.get("Authorization", "")
+    if authorization.startswith("Bearer "):
+        try:
+            payload = verify_token(authorization.removeprefix("Bearer "))
+            actor_id = payload.get("sub")
+            actor_email = payload.get("email")
+        except Exception:
+            pass
+    return {
+        "actorId": actor_id,
+        "actorEmail": actor_email,
+        "event": event,
+        "context": {key: value for key, value in context.items() if value},
+    }
+
+
 @app.middleware("http")
 async def request_observability_and_security_headers(request: Request, call_next):
     request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
@@ -69,7 +128,15 @@ async def request_observability_and_security_headers(request: Request, call_next
     response = await call_next(request)
     duration_ms = (time.perf_counter() - started) * 1000
     route = getattr(request.scope.get("route"), "path", request.url.path)
-    record_request(request.method, route, response.status_code, duration_ms)
+    record_request(
+        request.method,
+        route,
+        response.status_code,
+        duration_ms,
+        request_id=request_id,
+        path=request.url.path,
+        **get_request_context(request, route),
+    )
     logger.info(
         json.dumps(
             {
@@ -108,6 +175,7 @@ async def request_observability_and_security_headers(request: Request, call_next
     return response
 
 app.include_router(admin.router)
+app.include_router(admin_content.router)
 app.include_router(auth.router)
 app.include_router(user.router)
 app.include_router(graph.router)

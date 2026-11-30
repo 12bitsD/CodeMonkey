@@ -335,8 +335,7 @@ function parseBlocks(markdown) {
   return blocks;
 }
 
-export function renderMarkdown(markdown) {
-  return parseBlocks(markdown).map((block, index) => {
+const MarkdownBlock = React.memo(function MarkdownBlock({ block, index }) {
     const key = `md-block-${index}`;
 
     if (block.type === "heading") {
@@ -437,5 +436,10 @@ export function renderMarkdown(markdown) {
         {parseInline(block.content, key)}
       </p>
     );
-  });
+}, (previous, next) => JSON.stringify(previous.block) === JSON.stringify(next.block));
+
+export function renderMarkdown(markdown) {
+  return parseBlocks(markdown).map((block, index) => (
+    <MarkdownBlock key={`md-block-${index}`} block={block} index={index} />
+  ));
 }

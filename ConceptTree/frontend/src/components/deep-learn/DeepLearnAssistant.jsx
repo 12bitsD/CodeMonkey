@@ -7,6 +7,8 @@ import {
   Globe2,
   Loader,
   MessageCircle,
+  Copy,
+  Check,
   ExternalLink,
   Plus,
   RefreshCcw,
@@ -15,6 +17,7 @@ import {
 import ChatMarkdownMessage from '../chat/ChatMarkdownMessage';
 import { aiApi } from '../../services/api';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { useNoteContext } from '../../contexts/NoteContext';
 
 const MAX_MARKDOWN_FILE_SIZE = 256 * 1024;
 
@@ -47,8 +50,10 @@ function buildAttachedMarkdownPrompt(text, files, t) {
   return `${t('assistant.prompt.files')}\n\n${fileBlocks}\n\n${t('assistant.prompt.request')}\n${text || t('assistant.prompt.fallback')}`;
 }
 
-export default function DeepLearnAssistant({ nodeName, nodeWhy }) {
+export default function DeepLearnAssistant({ nodeName, nodeWhy, planId, nodeId }) {
   const { language, t } = useLanguage();
+  const { actions: noteActions } = useNoteContext();
+  const [messageActions, setMessageActions] = useState({});
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -83,15 +88,15 @@ export default function DeepLearnAssistant({ nodeName, nodeWhy }) {
 
   const scheduleAssistantFlush = () => {
     if (streamFrameRef.current !== null) return;
-    streamFrameRef.current = requestAnimationFrame(() => {
+    streamFrameRef.current = window.setTimeout(() => {
       streamFrameRef.current = null;
       flushAssistant();
-    });
+    }, 50);
   };
 
   useEffect(() => () => {
     if (streamFrameRef.current !== null) {
-      cancelAnimationFrame(streamFrameRef.current);
+      clearTimeout(streamFrameRef.current);
     }
   }, []);
 
@@ -135,7 +140,7 @@ export default function DeepLearnAssistant({ nodeName, nodeWhy }) {
       flushAssistant();
     } finally {
       if (streamFrameRef.current !== null) {
-        cancelAnimationFrame(streamFrameRef.current);
+        clearTimeout(streamFrameRef.current);
         streamFrameRef.current = null;
       }
       flushAssistant();
@@ -189,6 +194,26 @@ export default function DeepLearnAssistant({ nodeName, nodeWhy }) {
     const nextUrl = normalizeUrl(browserInput);
     if (!nextUrl) return;
     setBrowserUrl(nextUrl);
+  };
+
+  const copyMessage = async (index, content) => {
+    try {
+      await navigator.clipboard.writeText(content);
+      setMessageActions(prev => ({ ...prev, [index]: 'copied' }));
+    } catch {
+      setMessageActions(prev => ({ ...prev, [index]: 'failed' }));
+    }
+  };
+
+  const saveMessageNote = async (index, content) => {
+    if (!planId || !nodeId || !content) return;
+    setMessageActions(prev => ({ ...prev, [index]: 'saving' }));
+    try {
+      await noteActions.addNote(planId, nodeId, content);
+      setMessageActions(prev => ({ ...prev, [index]: 'saved' }));
+    } catch {
+      setMessageActions(prev => ({ ...prev, [index]: 'failed' }));
+    }
   };
 
   return (
@@ -284,11 +309,25 @@ export default function DeepLearnAssistant({ nodeName, nodeWhy }) {
                     )}
                   </div>
                 ) : (
-                  <ChatMarkdownMessage
-                    content={msg.content}
-                    isPending={!msg.content && loading}
-                    className="w-full max-w-full rounded-[18px] text-xs"
-                  />
+                  <div className="assistant-message w-full">
+                    <ChatMarkdownMessage
+                      content={msg.content}
+                      isPending={!msg.content && loading}
+                      className="w-full max-w-full rounded-[18px] text-xs"
+                    />
+                    {msg.content && (
+                      <div className="assistant-message-actions">
+                        <button type="button" onClick={() => copyMessage(index, msg.content)}>
+                          {messageActions[index] === 'copied' ? <Check size={12} /> : <Copy size={12} />}
+                          {messageActions[index] === 'copied' ? '已复制' : '复制'}
+                        </button>
+                        <button type="button" disabled={messageActions[index] === 'saving' || messageActions[index] === 'saved'} onClick={() => saveMessageNote(index, msg.content)}>
+                          {messageActions[index] === 'saved' ? <Check size={12} /> : <FileText size={12} />}
+                          {messageActions[index] === 'saving' ? '保存中…' : messageActions[index] === 'saved' ? '已存为笔记' : '生成笔记'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             ))}

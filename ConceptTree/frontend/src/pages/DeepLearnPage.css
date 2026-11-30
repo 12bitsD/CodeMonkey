@@ -11,7 +11,9 @@
 .deep-document-scroll { scrollbar-width: thin; scrollbar-color: #deded8 transparent; }
 .deep-message-document { width: min(710px, calc(100% - 64px)); margin: 0 auto; padding: 45px 0 35px; }
 .deep-lesson-header { margin-bottom: 32px; }
-.deep-lesson-header > p { margin: 0 0 10px; color: var(--deep-muted); font-size: 10px; }
+.deep-lesson-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
+.deep-lesson-heading > p { margin: 0; color: var(--deep-muted); font-size: 10px; }
+.deep-session-progress { color: #929087; font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .deep-lesson-header h1 { margin: 0; color: #32312d; font-size: clamp(29px, 3vw, 38px); line-height: 1.28; letter-spacing: -.035em; font-weight: 650; }
 .deep-lesson-header blockquote { margin: 25px 0 0; padding: 13px 16px; border-left: 2px solid #c5c6bd; border-radius: 0 5px 5px 0; background: #f8f8f5; }
 .deep-lesson-header blockquote span { color: #99988f; font-size: 9px; }
@@ -66,6 +68,10 @@
 .deep-quick-commands > div { display: flex; gap: 13px; }
 .deep-quick-commands button, .deep-response-inner > .flex button { padding: 1px 0; border: 0; border-bottom: 1px solid transparent; background: none; color: #898880; font-size: 9px; cursor: pointer; }
 .deep-quick-commands button:hover, .deep-response-inner > .flex button:hover { color: #45463f; border-bottom-color: #b5b4ac; }
+.deep-note-generation { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; padding: 12px 14px; border-left: 2px solid #a8b39f; background: #f4f6f0; color: #78836e; }
+.deep-note-generation svg { flex: 0 0 auto; margin-top: 2px; }
+.deep-note-generation strong { display: block; color: #5f6b56; font-size: 11px; font-weight: 600; }
+.deep-note-generation p { margin: 4px 0 0; color: #929a88; font-size: 9px; line-height: 1.7; }
 .deep-command-callout { margin-bottom: 11px; padding: 10px 12px; border-left: 2px solid #c5c6bd; background: #f7f7f4; }
 .deep-command-callout p { margin: 0 0 8px; color: #696861; font-size: 10px; line-height: 1.7; }
 .deep-command-callout .flex { gap: 12px; }
@@ -78,8 +84,12 @@
 .deep-side-panel textarea { line-height: 1.8; }
 .deep-side-panel .bg-zinc-900, .deep-side-panel .bg-\[\#202020\] { border-radius: 5px; background: #f0f0eb; color: #66655e; }
 .deep-side-panel .text-white { color: #66655e; }
-.deep-side-panel .apple-input { border-radius: 7px; box-shadow: none; }
+.deep-side-panel .apple-input { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .deep-side-panel .rounded-2xl { border-radius: 7px; }
+.assistant-message-actions { display: flex; align-items: center; gap: 14px; margin-top: 6px; padding-left: 2px; }
+.assistant-message-actions button { display: inline-flex; align-items: center; gap: 4px; padding: 2px 0; border: 0; border-bottom: 1px solid transparent; background: none; color: #a0a198; font-size: 9px; cursor: pointer; }
+.assistant-message-actions button:hover { color: #5f6b59; border-bottom-color: #b8beb2; }
+.assistant-message-actions button:disabled { cursor: default; opacity: .65; }
 .deep-mobile-navigation, .deep-mobile-nav, .deep-mobile-backdrop { display: none; }
 @keyframes deep-pulse { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
 @media (max-width: 1050px) {

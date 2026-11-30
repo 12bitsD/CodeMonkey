@@ -129,6 +129,8 @@ export default function AuthPage() {
               />
             </div>
 
+            {mode === 'login' && <div className="-mt-2 text-right text-sm"><button type="button" onClick={() => navigate('/forgot-password')} className="text-zinc-500 transition-colors hover:text-zinc-900 hover:underline">{t('auth.forgot')}</button></div>}
+
             {error && (
               <div className="bg-red-50 text-red-600 px-4 py-3 rounded-lg text-sm">
                 {error}

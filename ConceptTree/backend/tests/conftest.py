@@ -98,7 +98,10 @@ def reset_database(request):
                 cur.execute(search_path_sql)
                 cur.execute(
                     (
-                        "TRUNCATE TABLE idempotency_keys, notes, learning_sessions, edges, "
+                        "TRUNCATE TABLE agent_artifacts, graph_generation_runs, graph_generation_checkpoints, graph_generation_events, "
+                        "agent_event_writers, agent_events, agent_event_tombstones, "
+                        "auth_rate_limits, password_reset_tokens, "
+                        "idempotency_keys, notes, learning_sessions, edges, "
                         "nodes, plans, user_profiles, users "
                         "RESTART IDENTITY CASCADE"
                     )

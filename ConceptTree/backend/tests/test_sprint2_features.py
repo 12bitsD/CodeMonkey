@@ -628,14 +628,14 @@ class TestGenerateGraphConfig:
     def test_config_has_learning_purpose_placeholder(self):
         assert "{{learning_purpose}}" in self.config["system_prompt"]
 
-    def test_config_node_format_has_phase(self):
+    def test_config_node_format_has_domain(self):
         nodes = self.config["output_format"]["nodes"]
         assert len(nodes) > 0
-        assert "phase" in nodes[0]
+        assert "domain" in nodes[0]
 
-    def test_config_node_format_has_phase_order(self):
+    def test_config_excludes_deprecated_phase_fields(self):
         nodes = self.config["output_format"]["nodes"]
-        assert "phase_order" in nodes[0]
+        assert not {"phase", "phase_order"}.intersection(nodes[0])
 
     def test_config_node_format_has_depth_level(self):
         nodes = self.config["output_format"]["nodes"]
@@ -647,9 +647,9 @@ class TestGenerateGraphConfig:
         assert "apply" in rules_text
         assert "master" in rules_text
 
-    def test_config_rules_mention_phase_assignment(self):
+    def test_config_rules_mention_domain_assignment(self):
         rules_text = " ".join(self.config.get("rules", []))
-        assert "phase" in rules_text.lower()
+        assert "domain" in rules_text.lower()
 
     def test_config_model_params_present(self):
         params = self.config.get("model_params", {})

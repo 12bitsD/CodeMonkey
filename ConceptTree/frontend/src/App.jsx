@@ -7,6 +7,7 @@ const HomePage = React.lazy(() => import('./pages/HomePage'));
 const GraphPage = React.lazy(() => import('./pages/GraphPage'));
 const MyLearningPage = React.lazy(() => import('./pages/MyLearningPage'));
 const AuthPage = React.lazy(() => import('./pages/AuthPage'));
+const PasswordResetPage = React.lazy(() => import('./pages/PasswordResetPage'));
 const DeepLearnPage = React.lazy(() => import('./pages/DeepLearnPage'));
 const CompletionNotePage = React.lazy(() => import('./pages/CompletionNotePage'));
 const AdminPage = React.lazy(() => import('./pages/AdminPage'));
@@ -28,6 +29,8 @@ export default function App() {
                   <React.Suspense fallback={<div className="flex min-h-screen items-center justify-center text-sm text-[var(--color-label-tertiary)]">Loading…</div>}>
                   <Routes>
                   <Route path="/auth" element={<AuthPage />} />
+                  <Route path="/forgot-password" element={<PasswordResetPage />} />
+                  <Route path="/reset-password" element={<PasswordResetPage />} />
                   <Route path="/" element={<HomePage />} />
                   <Route 
                     path="/graph/:planId" 

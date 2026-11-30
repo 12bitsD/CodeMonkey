@@ -45,6 +45,7 @@ function Harness() {
     sendMessage,
     sendCommand,
     uiFlags,
+    session,
   } = useDeepLearnSession({
     planId: "plan-1",
     nodeId: "node-1",
@@ -55,12 +56,15 @@ function Harness() {
       <span data-testid="initializing">{isInitializing ? "initializing" : "ready"}</span>
       <span data-testid="can-send">{canSendMessage ? "yes" : "no"}</span>
       <span data-testid="commands">{uiFlags.showCommands ? "shown" : "hidden"}</span>
+      <span data-testid="test-progress">{session?.testCurrentIndex}/{session?.testTotal}</span>
       <span data-testid="message">{messages.map((m) => m.content).join("")}</span>
       <span data-testid="kinds">{messages.map((m) => m.kind).join(",")}</span>
       <span data-testid="completed">
         {Object.values(conceptsStatus).filter((status) => ["done", "failed", "skipped"].includes(status)).length}
       </span>
       <button type="button" onClick={() => sendMessage("free text")}>send</button>
+      <button type="button" onClick={() => sendCommand("continue")}>continue</button>
+      <button type="button" onClick={() => { sendCommand("continue"); sendCommand("continue"); }}>continue-twice</button>
       <button type="button" onClick={() => sendCommand("restart")}>restart</button>
     </div>
   );
@@ -260,5 +264,56 @@ describe("useDeepLearnSession", () => {
       expect(sendCommandMock).toHaveBeenCalledTimes(1);
       expect(initializeMock).toHaveBeenCalledWith("session-2");
     });
+  });
+
+  it("ignores repeated continue clicks before the stream state rerenders", async () => {
+    createSessionMock.mockResolvedValue({
+      data: {
+        session_id: "session-1",
+        state: "AWAITING_COMMAND",
+        node_name: "node",
+        node_why: "",
+        what_list: ["concept"],
+        concepts_status: { 0: "current" },
+        weak_points: [],
+        recent_turns: [],
+      },
+    });
+    sendCommandMock.mockReturnValue(new Promise(() => {}));
+    render(<Harness />);
+    await waitFor(() => expect(screen.getByTestId("commands")).toHaveTextContent("shown"));
+
+    fireEvent.click(screen.getByRole("button", { name: "continue-twice" }));
+
+    expect(sendCommandMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("restores comprehensive test progress from the session", async () => {
+    createSessionMock.mockResolvedValue({
+      data: {
+        session_id: "session-1",
+        state: "TESTING",
+        node_name: "node",
+        node_why: "",
+        what_list: ["concept"],
+        current_concept_index: 0,
+        test_current_index: 1,
+        test_total: 3,
+        concepts_status: { 0: "done" },
+        weak_points: [],
+        recent_turns: [],
+      },
+    });
+
+    render(<Harness />);
+
+    await waitFor(() => expect(screen.getByTestId("test-progress")).toHaveTextContent("1/3"));
+  });
+
+  it("deduplicates session creation under StrictMode", async () => {
+    initializeMock.mockResolvedValue(sseResponse([{ type: "done" }]));
+    render(<React.StrictMode><Harness /></React.StrictMode>);
+
+    await waitFor(() => expect(createSessionMock).toHaveBeenCalledTimes(1));
   });
 });

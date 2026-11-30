@@ -23,6 +23,10 @@ def test_admin_overview_returns_cross_user_stats(client, db, auth_headers_a):
     assert body["success"] is True
     assert body["data"]["summary"]["totalUsers"] == 2
     assert body["data"]["summary"]["adminUsers"] == 1
+    assert {
+        "completedPlans", "pausedPlans", "archivedPlans", "totalSessions",
+        "todaySessions", "weeklySessions", "weeklyNewUsers", "weeklyNewNotes",
+    } <= body["data"]["summary"].keys()
     assert len(body["data"]["trend"]) == 7
     assert body["data"]["distribution"] == []
 

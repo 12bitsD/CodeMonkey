@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  ArrowUp, BookOpen, ChevronDown, ChevronRight, FileText,
-  MoreVertical, Pause, Play, Target,
+  ArrowUp, BookOpen, ChevronRight, FileText,
+  MoreVertical, Pause, Play,
 } from "lucide-react";
 import { Button, Modal } from "../components/ui";
 import GoalAnalysisLoader from "../components/loaders/GoalAnalysisLoader";
@@ -14,7 +14,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../contexts/LanguageContext";
 import { usePlanContext } from "../contexts/PlanContext";
 import { useToast } from "../contexts/ToastContext";
-import { aiApi, graphApi, plansApi } from "../services/api";
+import { aiApi, plansApi } from "../services/api";
 import { calculateLayout } from "../utils/layoutEngine";
 import { getPlanReminder, getTopPlanReminder } from "../utils/planReminders";
 import { compactPlanTitle } from "../utils/planTitle";
@@ -63,6 +63,8 @@ export default function HomePage() {
   const { isAuthenticated, logout } = useAuth();
   const toast = useToast();
   const inputRef = useRef(null);
+  const generationOperationRef = useRef(null);
+  const generationRecoveryRef = useRef({ lastEventId: 0, graphState: null });
   const [inputText, setInputText] = useState("");
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisStep, setAnalysisStep] = useState(0);
@@ -157,6 +159,14 @@ export default function HomePage() {
     if (isAuthenticated) await logout();
     navigate(`/auth?redirect=${encodeURIComponent("/")}`);
   };
+  const resetGenerationOperation = () => {
+    generationOperationRef.current = null;
+    generationRecoveryRef.current = { lastEventId: 0, graphState: null };
+  };
+  const updateGoalInput = (value) => {
+    setInputText(value);
+    resetGenerationOperation();
+  };
   const handleStartAnalysis = async () => {
     if (!inputText.trim()) return;
     if (!isAuthenticated) {
@@ -183,9 +193,14 @@ export default function HomePage() {
     setIsGenerating(true);
     setStreamProgress(null);
     try {
-      const result = await graphApi.generate(inputText, confirmedInterpretation, userProfile, learningPurpose, (event) => {
-        if (event.type === "node") setStreamProgress({ received: event.received, total: event.total || 0 });
-      });
+      if (!generationOperationRef.current) generationOperationRef.current = crypto.randomUUID();
+      const operationId = generationOperationRef.current;
+      const result = await aiApi.generateV2(inputText, confirmedInterpretation, learningPurpose, userProfile, {
+        onEvent: (_event, graphState, lastEventId) => {
+          generationRecoveryRef.current = { lastEventId, graphState };
+          setStreamProgress({ received: graphState.received, total: graphState.nodes.length });
+        },
+      }, language, { operationId, ...generationRecoveryRef.current });
       const positions = calculateLayout(result.nodes || [], result.edges || [], result.targetNodeId);
       const newPlan = await actions.createPlan(inputText, {
         title: parsedGoal?.title?.trim() || confirmedInterpretation,
@@ -193,7 +208,9 @@ export default function HomePage() {
         targetNodeId: result.targetNodeId,
         edges: result.edges || [],
         nodes: (result.nodes || []).map((node) => ({ ...node, status: "unlearned", x: positions[node.id]?.x ?? node.x, y: positions[node.id]?.y ?? node.y, isTarget: node.id === result.targetNodeId })),
-      }, learningPurpose);
+      }, learningPurpose, { idempotencyKey: operationId });
+      generationOperationRef.current = null;
+      generationRecoveryRef.current = { lastEventId: 0, graphState: null };
       setIsGenerating(false);
       setStreamProgress(null);
       navigate(`/graph/${newPlan.id}`);
@@ -235,17 +252,16 @@ export default function HomePage() {
           {isGenerating ? <GraphGenerationLoader readyCount={streamProgress?.received || 0} totalCount={streamProgress?.total || 0} /> : null}
         </div> : <>
           <div className="home-v2-composer">
-            <textarea ref={inputRef} value={inputText} onChange={(event) => setInputText(event.target.value)} placeholder={t("home.goal.placeholder")} aria-label={t("home.goal.confirmTitle")} />
+            <textarea ref={inputRef} value={inputText} onChange={(event) => updateGoalInput(event.target.value)} placeholder={t("home.goal.placeholder")} aria-label={t("home.goal.confirmTitle")} />
             <div className="home-v2-composer-footer">
-              <label><Target size={14} /><select value={learningPurpose} onChange={(event) => setLearningPurpose(event.target.value)} aria-label={t("home.goal.purpose")}>{purposeOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</select><ChevronDown size={13} /></label>
               <button className="home-v2-send" disabled={!inputText.trim()} onClick={handleStartAnalysis} aria-label={t("home.goal.generate")}><ArrowUp size={18} /><span className="sr-only">{t("home.goal.generate")}</span></button>
             </div>
           </div>
-          <div className="home-v2-suggestions"><span>{t("home.suggestions.label")}</span>{[t("home.suggestion.backprop"), t("home.suggestion.python"), t("home.suggestion.transformer")].map((text) => <button key={text} onClick={() => { setInputText(text); inputRef.current?.focus(); }}>{text}</button>)}</div>
+          <div className="home-v2-suggestions"><span>{t("home.suggestions.label")}</span>{[t("home.suggestion.backprop"), t("home.suggestion.python"), t("home.suggestion.transformer")].map((text) => <button key={text} onClick={() => { updateGoalInput(text); inputRef.current?.focus(); }}>{text}</button>)}</div>
         </>}
       </section>
 
-      {todayPlan && todayReminder ? <section className="home-v2-continue">
+      {todayPlan && todayReminder ? <section className={`home-v2-continue ${todayReminder.level}`}>
         <span className="home-v2-continue-icon"><BookOpen size={19} strokeWidth={1.5} /></span>
         <div><p>{todayRecommendation?.recommended_node_id ? t(todayRecommendation.recommendation_source === "local" ? "home.recommendation.local" : "home.recommendation.ai") : t("home.today")}</p><h2>{todayReminderCopy?.headline}</h2><span>{todayPlan.progress}/{todayPlan.total || 0}</span><span className="home-v2-reason">{todayRecommendation?.reason || todayReminderCopy?.detail}</span></div>
         <button onClick={() => navigate(todayRecommendation?.recommended_node_id ? `/graph/${todayPlan.id}?node=${todayRecommendation.recommended_node_id}` : `/graph/${todayPlan.id}`)}>{isLoadingRecommendation ? t("common.loading") : todayRecommendation?.recommended_node_id ? t("home.goLearn") : t("home.continue")}<ArrowUp size={15} /></button>
@@ -273,7 +289,7 @@ export default function HomePage() {
       <footer className="home-v2-footer"><span>LearningMaster</span><span>{language === "zh-CN" ? "一个目标，一条清晰的路径。" : "One goal. One clear path."}</span></footer>
 
       <Modal isOpen={showConfirmModal} onClose={() => setShowConfirmModal(false)} title={t("home.goal.confirmTitle")} className="max-w-2xl" footer={<><Button variant="ghost" onClick={() => setShowConfirmModal(false)}>{t("home.goal.edit")}</Button><Button onClick={handleConfirmGeneration}>{t("home.goal.confirm")}</Button></>}>
-        <div className="space-y-5"><div className="rounded-lg border border-black/[0.07] bg-[#fbfbfa] p-5"><h4 className="mb-2 text-xs font-medium text-zinc-400">{t("home.goal.interpreted")}</h4><p className="text-sm leading-7 text-[#202020]">{parsedGoal?.interpretation}</p></div><div><h4 className="mb-3 text-xs font-medium text-zinc-400">{t("home.goal.purpose")}</h4><div className="grid grid-cols-1 gap-2 md:grid-cols-3">{purposeOptions.map((option) => <button key={option.id} onClick={() => setLearningPurpose(option.id)} className={`rounded-lg border p-3 text-left transition-colors ${learningPurpose === option.id ? "border-zinc-500 bg-zinc-100" : "border-black/[0.1] bg-white hover:bg-zinc-50"}`}><p className="text-xs font-semibold">{option.label}</p><p className="mt-2 text-xs leading-5 text-zinc-500">{option.description}</p></button>)}</div></div></div>
+        <div className="space-y-5"><div className="rounded-lg border border-black/[0.07] bg-[#fbfbfa] p-5"><h4 className="mb-2 text-xs font-medium text-zinc-400">{t("home.goal.interpreted")}</h4><p className="text-sm leading-7 text-[#202020]">{parsedGoal?.interpretation}</p></div><div><h4 className="mb-3 text-xs font-medium text-zinc-400">{t("home.goal.purpose")}</h4><div className="grid grid-cols-1 gap-2 md:grid-cols-3">{purposeOptions.map((option) => <button key={option.id} onClick={() => { if (option.id !== learningPurpose) resetGenerationOperation(); setLearningPurpose(option.id); }} className={`rounded-lg border p-3 text-left transition-colors ${learningPurpose === option.id ? "border-zinc-500 bg-zinc-100" : "border-black/[0.1] bg-white hover:bg-zinc-50"}`}><p className="text-xs font-semibold">{option.label}</p><p className="mt-2 text-xs leading-5 text-zinc-500">{option.description}</p></button>)}</div></div></div>
       </Modal>
       <Modal isOpen={Boolean(deadlinePlan)} onClose={() => { if (!isSavingDeadline) { setDeadlinePlan(null); setDeadlineInput(""); } }} title={t("home.deadline.title")} footer={<><Button variant="ghost" onClick={() => { setDeadlinePlan(null); setDeadlineInput(""); }} disabled={isSavingDeadline}>{t("common.cancel")}</Button><Button onClick={saveDeadline} disabled={isSavingDeadline}>{isSavingDeadline ? t("common.saving") : t("home.deadline.save")}</Button></>}>
         <div className="space-y-4"><p className="text-sm leading-6 text-zinc-500">{t("home.deadline.help", { name: deadlinePlan?.title || t("home.plans") })}</p><LocalizedDateInput aria-label={t("home.deadline.title")} className="w-full rounded-lg border border-zinc-200 px-4 py-3 text-sm outline-none focus:border-zinc-400" value={deadlineInput} onChange={(event) => setDeadlineInput(event.target.value)} />{deadlinePlan?.targetEndDate ? <button className="text-xs text-zinc-400 hover:text-zinc-700" onClick={() => setDeadlineInput("")}>{t("home.deadline.clear")}</button> : null}</div>

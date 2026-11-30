@@ -99,8 +99,10 @@ const fetchApi = async (endpoint, options = {}) => {
         notifyAuthExpired();
       }
       throw new ApiError({
-        message: json.error?.message || "API Error",
-        code: json.error?.code || "API_ERROR",
+        message: res.status === 429
+          ? "尝试次数过多，请稍后再试"
+          : json.error?.message || json.detail || "API Error",
+        code: res.status === 429 ? "RATE_LIMITED" : json.error?.code || "API_ERROR",
         status: res.status,
         endpoint,
         payload: json.error || null,
@@ -160,6 +162,24 @@ export const authApi = {
     });
   },
 
+  forgotPassword: async (email) => {
+    return await fetchApi("/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+  },
+
+  resetPassword: async (token, newPassword, confirmPassword) => {
+    return await fetchApi("/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({
+        token,
+        new_password: newPassword,
+        confirm_password: confirmPassword,
+      }),
+    });
+  },
+
   logout: async () => {
     await fetchApi("/auth/logout", { method: "POST" }).catch(() => {});
   },
@@ -209,9 +229,11 @@ export const plansApi = {
     reminderEnabled = false,
     reminderTime = null,
     reminderTimezone = null,
+    idempotencyKey = null,
   }) => {
     return await fetchApi("/plans", {
       method: "POST",
+      ...(idempotencyKey ? { headers: { "Idempotency-Key": idempotencyKey } } : {}),
       body: JSON.stringify({
         title,
         originalInput,
@@ -301,6 +323,7 @@ export const graphApi = {
     learningPurpose = "apply",
     onProgress = null,
     language = "zh-CN",
+    operationId = null,
   ) => {
     // 检测是否是旧调用（第二个参数是 profile）还是新调用（第二个是 interpretation）
     let interpretation, profile;
@@ -332,6 +355,7 @@ export const graphApi = {
     const token = tokenManager.get();
     const headers = { "Content-Type": "application/json" };
     if (token) headers["Authorization"] = `Bearer ${token}`;
+    if (operationId) headers["X-Run-ID"] = operationId;
 
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), GRAPH_GENERATION_TIMEOUT_MS);
@@ -512,6 +536,46 @@ export const notesApi = {
 
 // ─── AI API (Real Backend) ───
 
+const emptyGraphV2State = () => ({ nodes: [], edges: [], targetNodeId: null, received: 0 });
+
+const applyGraphV2Event = (state, event) => {
+  if (event.type === "skeleton") {
+    const existing = new Map(state.nodes.map((node) => [node.id, node]));
+    const nodes = (event.data.nodes || []).map((node) => ({
+      why: "", what: [], mastery: [], prompt: "", resources: [],
+      ...existing.get(node.id),
+      ...node,
+    }));
+    return {
+      nodes,
+      edges: event.data.edges || [],
+      targetNodeId: event.data.targetNodeId || null,
+      received: nodes.filter((node) => node._ready).length,
+    };
+  }
+  if (event.type === "node_ready" || event.type === "node_error") {
+    const nodeId = event.data.node_id;
+    const index = state.nodes.findIndex((node) => node.id === nodeId);
+    const nodes = [...state.nodes];
+    const previous = index >= 0 ? nodes[index] : { id: nodeId, name: nodeId };
+    const wasReady = Boolean(previous._ready);
+    const updated = event.type === "node_ready"
+      ? { ...previous, ...event.data, id: nodeId, _ready: true, generationError: null }
+      : { ...previous, generationError: event.data.message };
+    if (index >= 0) nodes[index] = updated;
+    else nodes.push(updated);
+    return { ...state, nodes, received: state.received + (!wasReady && event.type === "node_ready" ? 1 : 0) };
+  }
+  if (event.type === "integration_done") {
+    const revisions = new Map((event.data.revised_nodes || []).map((node) => [node.node_id, node.what]));
+    return {
+      ...state,
+      nodes: state.nodes.map((node) => revisions.has(node.id) ? { ...node, what: revisions.get(node.id) } : node),
+    };
+  }
+  return state;
+};
+
 export const aiApi = {
   parseGoal: async (input, userProfile = null, language = null) => {
     const body = {
@@ -534,8 +598,9 @@ export const aiApi = {
     interpretation,
     learningPurpose,
     userProfile,
-    { onSkeleton, onNodeReady, onIntegrationDone, onError } = {},
+    { onSkeleton, onNodeReady, onIntegrationDone, onNodeError, onError, onEvent } = {},
     language = null,
+    recovery = {},
   ) => {
     const body = {
       input,
@@ -549,6 +614,8 @@ export const aiApi = {
     const token = tokenManager.get();
     const headers = { "Content-Type": "application/json" };
     if (token) headers["Authorization"] = `Bearer ${token}`;
+    if (recovery.operationId) headers["X-Run-ID"] = recovery.operationId;
+    if (recovery.lastEventId != null) headers["Last-Event-ID"] = String(recovery.lastEventId);
 
     const res = await fetch(buildApiUrl("/ai/generate-graph-v2"), {
       method: "POST",
@@ -557,12 +624,19 @@ export const aiApi = {
     });
 
     if (!res.ok) {
+      if (res.status === 409 && recovery.lastEventId > 0) {
+        return aiApi.generateV2(input, interpretation, learningPurpose, userProfile, {
+          onSkeleton, onNodeReady, onIntegrationDone, onNodeError, onError, onEvent,
+        }, language, { operationId: recovery.operationId });
+      }
       throw new Error(`HTTP ${res.status}: Failed to generate graph (v2)`);
     }
 
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buf = "";
+    let graphState = recovery.graphState || emptyGraphV2State();
+    let lastEventId = recovery.lastEventId || 0;
 
     for (;;) {
       const { done, value } = await reader.read();
@@ -576,6 +650,10 @@ export const aiApi = {
         const jsonStr = line.slice(6).trim();
         if (!jsonStr) continue;
         const event = JSON.parse(jsonStr);
+        if (event.seq != null && event.seq <= lastEventId) continue;
+        if (event.seq != null) lastEventId = Math.max(lastEventId, event.seq);
+        graphState = applyGraphV2Event(graphState, event);
+        onEvent?.(event, graphState, lastEventId);
 
         switch (event.type) {
           case "skeleton":
@@ -588,18 +666,30 @@ export const aiApi = {
             onIntegrationDone?.(event.data);
             break;
           case "node_error":
+            onNodeError?.(event.data);
             console.warn("[generateV2] node_error:", event.data);
             break;
           case "error":
             onError?.(event.data);
             throw new Error(event.data?.message || "Graph generation failed");
           case "done":
-            return;
+            return {
+              runId: res.headers.get("X-Run-ID") || recovery.operationId || null,
+              nodes: graphState.nodes.map((node) => {
+                const result = { ...node };
+                delete result._ready;
+                return result;
+              }),
+              edges: graphState.edges,
+              targetNodeId: graphState.targetNodeId,
+              lastEventId,
+            };
           default:
             break;
         }
       }
     }
+    throw new Error("Graph generation ended without a done event");
   },
 
   clarifyGoal: async (originalGoal, newGoal, planId = null, language = null) => {
@@ -781,5 +871,10 @@ export const adminApi = {
     const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
     if (query.trim()) params.set("query", query.trim());
     return await fetchApi(`/admin/users?${params.toString()}`);
+  },
+  getContent: async (resource, { query = "", page = 1, pageSize = 20 } = {}) => {
+    const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    if (query.trim()) params.set("query", query.trim());
+    return await fetchApi(`/admin/${resource}?${params.toString()}`);
   },
 };

@@ -101,11 +101,11 @@ def test_clarify_goal_with_plan_id_passes_nodes_to_service(client, auth_headers_
     nodes = captured_kwargs["existing_nodes"]
     assert len(nodes) == 2
     node_ids = {n["id"] for n in nodes}
-    assert "n1" in node_ids
-    assert "n2" in node_ids
+    assert f"{plan_id}_n1" in node_ids
+    assert f"{plan_id}_n2" in node_ids
 
 
-def test_clarify_goal_ignores_other_users_plan(client, auth_headers_a, auth_headers_b):
+def test_clarify_goal_rejects_other_users_plan(client, auth_headers_a, auth_headers_b):
     plan_id = make_plan_with_nodes(client, auth_headers_a)
     captured_kwargs = {}
 
@@ -125,5 +125,5 @@ def test_clarify_goal_ignores_other_users_plan(client, auth_headers_a, auth_head
             headers=auth_headers_b,
         )
 
-    assert resp.status_code == 200
-    assert captured_kwargs.get("existing_nodes") == []
+    assert resp.status_code == 403
+    assert captured_kwargs.get("existing_nodes") is None

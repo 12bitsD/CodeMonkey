@@ -48,4 +48,21 @@ describe("MermaidDiagram", () => {
       expect.any(HTMLElement),
     );
   });
+
+  it("crops excess SVG whitespace and fits the actual diagram", async () => {
+    Object.defineProperty(SVGElement.prototype, 'getBBox', {
+      configurable: true,
+      writable: true,
+      value: () => ({ x: 100, y: 80, width: 400, height: 120 }),
+    });
+    parseMock.mockResolvedValueOnce({ diagramType: "flowchart-v2" });
+    renderMock.mockResolvedValueOnce({ svg: "<svg></svg>" });
+
+    const { container } = render(<MermaidDiagram code={"graph TD\n  A-->B"} />);
+
+    await waitFor(() => {
+      expect(container.querySelector("svg")).toHaveAttribute("viewBox", "76 56 448 168");
+    });
+    expect(container.querySelector("svg")).toHaveAttribute("preserveAspectRatio", "xMidYMid meet");
+  });
 });

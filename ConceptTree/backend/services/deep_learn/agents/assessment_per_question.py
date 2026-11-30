@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+import hashlib
 from difflib import SequenceMatcher
 
 from models_deep_learn import AssessmentPerQuestionOutput
@@ -43,8 +44,9 @@ def _looks_too_thin(answer: str) -> bool:
 
 
 class AssessmentPerQuestionAgent:
-    def __init__(self) -> None:
+    def __init__(self, executor=None) -> None:
         self._system_prompt: str | None = None
+        self.executor = executor
 
     def _get_system_prompt(self) -> str:
         if self._system_prompt is None:
@@ -59,6 +61,7 @@ class AssessmentPerQuestionAgent:
         prev_wrong_count: int,
         weak_points: list[str],
         language: str = "zh-CN",
+        operation_id: str | None = None,
     ) -> AssessmentPerQuestionOutput:
         system_prompt = apply_response_language(
             self._get_system_prompt(),
@@ -95,9 +98,26 @@ class AssessmentPerQuestionAgent:
         )
 
         try:
-            raw = await get_llm_client().chat_json(
-                system_prompt, user_prompt, temperature=0.3, max_tokens=800
-            )
+            if self.executor is not None:
+                from services.agent_runtime.engine import AgentExecutionRequest
+
+                digest = hashlib.sha256(user_prompt.encode("utf-8")).hexdigest()[:16]
+                operation_id = f"{operation_id or 'assessment'}:{digest}"
+                response = await self.executor(AgentExecutionRequest(
+                    session_id=f"deep-learn:{operation_id}",
+                    operation_id=operation_id,
+                    agent_role="assessment_per_question",
+                    input=user_prompt,
+                    system_prompt=system_prompt,
+                    temperature=0.3,
+                    max_tokens=800,
+                    input_refs={"kind": "assessment_answer", "id": operation_id, "version": prev_wrong_count},
+                ))
+                raw = json.loads(response)
+            else:
+                raw = await get_llm_client().chat_json(
+                    system_prompt, user_prompt, temperature=0.3, max_tokens=800
+                )
             output = AssessmentPerQuestionOutput(**raw)
             output.quality_score = max(0.0, min(1.0, output.quality_score))
             if output.is_correct and output.quality_score < 0.65:

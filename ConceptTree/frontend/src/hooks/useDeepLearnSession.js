@@ -20,6 +20,19 @@ async function consumeSSE(response, onEvent) {
   }
 }
 
+const sessionRequests = new Map();
+
+function requestSession(input) {
+  const key = JSON.stringify(input);
+  if (!sessionRequests.has(key)) {
+    const request = deepLearnApi.createSession(input).finally(() => {
+      sessionRequests.delete(key);
+    });
+    sessionRequests.set(key, request);
+  }
+  return sessionRequests.get(key);
+}
+
 export function useDeepLearnSession({ planId, nodeId, language = null }) {
   const [session, setSession] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -48,6 +61,7 @@ export function useDeepLearnSession({ planId, nodeId, language = null }) {
   const sessionStateRef = useRef(null);
   const handleEventRef = useRef(null);
   const restartInProgressRef = useRef(false);
+  const streamInProgressRef = useRef(false);
   const restartSessionReceivedRef = useRef(false);
   const languageRef = useRef(language);
   const pinnedStorageLoadedRef = useRef(false);
@@ -70,7 +84,7 @@ export function useDeepLearnSession({ planId, nodeId, language = null }) {
 
   const flushStreamBuffer = useCallback(() => {
     if (streamFlushRafRef.current !== null) {
-      cancelAnimationFrame(streamFlushRafRef.current);
+      clearTimeout(streamFlushRafRef.current);
       streamFlushRafRef.current = null;
     }
     const bufferedText = streamBufferRef.current;
@@ -91,7 +105,7 @@ export function useDeepLearnSession({ planId, nodeId, language = null }) {
   const scheduleStreamFlush = useCallback((text) => {
     streamBufferRef.current += text;
     if (streamFlushRafRef.current === null) {
-      streamFlushRafRef.current = requestAnimationFrame(flushStreamBuffer);
+      streamFlushRafRef.current = window.setTimeout(flushStreamBuffer, 50);
     }
   }, [flushStreamBuffer]);
 
@@ -122,6 +136,13 @@ export function useDeepLearnSession({ planId, nodeId, language = null }) {
         setConceptsStatus(prev => ({ ...prev, [String(event.index)]: event.status }));
         break;
       case 'questions':
+        if (event.stage) {
+          setSession(prev => prev ? {
+            ...prev,
+            ...(event.stage === 'concept' ? { currentConceptIndex: event.index } : {}),
+            ...(event.stage === 'test' ? { testCurrentIndex: event.index, testTotal: event.total } : {}),
+          } : prev);
+        }
         setUiFlags({ showCommands: false, showTestConfirm: null, showFailOptions: null });
         setMessages(prev => [...prev, {
           id: Date.now() + Math.random(),
@@ -232,7 +253,7 @@ export function useDeepLearnSession({ planId, nodeId, language = null }) {
 
   useEffect(() => () => {
     if (streamFlushRafRef.current !== null) {
-      cancelAnimationFrame(streamFlushRafRef.current);
+      clearTimeout(streamFlushRafRef.current);
     }
   }, []);
 
@@ -257,16 +278,18 @@ export function useDeepLearnSession({ planId, nodeId, language = null }) {
     } finally {
       flushStreamBuffer();
       setIsStreaming(false);
+      streamInProgressRef.current = false;
       streamingMsgIdRef.current = null;
     }
   }, [flushStreamBuffer, handleEvent]);
 
   const sendMessage = useCallback(async (text) => {
-    if (!sessionIdRef.current || isStreaming || restartInProgressRef.current) return;
+    if (!sessionIdRef.current || isStreaming || streamInProgressRef.current || restartInProgressRef.current) return;
     if (!canAcceptFreeText(sessionStateRef.current)) {
       setUiFlags(deriveUiFlags(sessionStateRef.current));
       return;
     }
+    streamInProgressRef.current = true;
     setMessages(prev => [...prev, {
       id: Date.now() + Math.random(),
       role: 'user', kind: 'text', content: text,
@@ -278,7 +301,8 @@ export function useDeepLearnSession({ planId, nodeId, language = null }) {
   }, [canAcceptFreeText, deriveUiFlags, isStreaming, streamFrom]);
 
   const sendCommand = useCallback(async (cmd) => {
-    if (!sessionIdRef.current || isStreaming || restartInProgressRef.current) return;
+    if (!sessionIdRef.current || isStreaming || streamInProgressRef.current || restartInProgressRef.current) return;
+    streamInProgressRef.current = true;
     if (cmd === 'restart') {
       restartInProgressRef.current = true;
       restartSessionReceivedRef.current = false;
@@ -296,7 +320,7 @@ export function useDeepLearnSession({ planId, nodeId, language = null }) {
       setIsCompleted(false);
       setUiFlags({ showCommands: false, showTestConfirm: null, showFailOptions: null });
       streamingMsgIdRef.current = null;
-      setSession(prev => prev ? { ...prev, state: 'INITIALIZING' } : prev);
+      setSession(prev => prev ? { ...prev, state: 'INITIALIZING', currentConceptIndex: 0, testCurrentIndex: 0, testTotal: 0 } : prev);
     }
     setUiFlags({ showCommands: false, showTestConfirm: null, showFailOptions: null });
     const commandArgs = [sessionIdRef.current, cmd];
@@ -320,7 +344,7 @@ export function useDeepLearnSession({ planId, nodeId, language = null }) {
           planId,
           ...(languageRef.current ? { language: languageRef.current } : {}),
         };
-        const res = await deepLearnApi.createSession(sessionInput);
+        const res = await requestSession(sessionInput);
         if (cancelled) return;
         const data = res.data;
         sessionIdRef.current = data.session_id;
@@ -331,6 +355,9 @@ export function useDeepLearnSession({ planId, nodeId, language = null }) {
           nodeName: data.node_name,
           nodeWhy: data.node_why,
           whatList: data.what_list,
+          currentConceptIndex: data.current_concept_index || 0,
+          testCurrentIndex: data.test_current_index || 0,
+          testTotal: data.test_total || 0,
         });
         setConceptsStatus(data.concepts_status);
         setWeakPoints(data.weak_points);

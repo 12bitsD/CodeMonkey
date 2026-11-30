@@ -520,7 +520,10 @@ class TestSSEEndpoints:
         import routers.ai as ai_router_module
 
         class _FakeAIService:
-            async def chat_stream(self, **_kwargs):
+            async def prepare_chat_session(self, **_kwargs):
+                return {"messages": [], "language": "zh-CN"}
+
+            async def stream_chat_session(self, _session):
                 yield "测试回答"
 
         monkeypatch.setattr(ai_router_module, "get_ai_service", lambda: _FakeAIService())

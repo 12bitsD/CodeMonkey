@@ -401,11 +401,8 @@ export default function DeepLearnPage() {
 
   useEffect(() => {
     if (!isCompleted) return;
-    const destination = noteId
-      ? `/deep-learn/${planId}/${nodeId}/note/${noteId}`
-      : `/graph/${planId}`;
-    navigate(destination, { replace: true });
-  }, [isCompleted, navigate, nodeId, noteId, planId]);
+    navigate(`/graph/${planId}`, { replace: true });
+  }, [isCompleted, navigate, planId]);
 
   if (!session) {
     return (
@@ -422,6 +419,13 @@ export default function DeepLearnPage() {
       </div>
     );
   }
+
+  const isTesting = ['TESTING', 'EVALUATING_TEST'].includes(session.state) && session.testTotal > 0;
+  const progressLabel = isTesting
+    ? t('deep.progress.test', { current: session.testCurrentIndex + 1, total: session.testTotal })
+    : session.whatList?.length
+      ? t('deep.progress.concept', { current: Math.min(session.currentConceptIndex + 1, session.whatList.length), total: session.whatList.length })
+      : null;
 
   return (
     <div className="deep-learn-v2 relative flex h-screen flex-col overflow-hidden bg-[var(--color-canvas)]">
@@ -490,6 +494,8 @@ export default function DeepLearnPage() {
               onPinImage={pinImage}
               nodeName={session.nodeName}
               nodeWhy={session.nodeWhy}
+              isGeneratingNote={isGeneratingNote}
+              progressLabel={progressLabel}
               noteHref={noteId ? `/deep-learn/${planId}/${nodeId}/note/${noteId}` : null}
               onBack={() => navigate(`/graph/${planId}`)}
             />
@@ -518,7 +524,7 @@ export default function DeepLearnPage() {
               onClose={() => setSelectedNoteId(null)}
             />
           ) : (
-            <DeepLearnAssistant nodeName={session.nodeName} nodeWhy={session.nodeWhy} />
+            <DeepLearnAssistant nodeName={session.nodeName} nodeWhy={session.nodeWhy} planId={planId} nodeId={nodeId} />
           )}
         </div>
       </div>

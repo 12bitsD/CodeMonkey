@@ -93,4 +93,46 @@ describe("DeepLearnChat", () => {
     expect(screen.getByTestId("deep-learn-scroll-area")).toHaveClass("min-w-0", "overflow-x-hidden");
     expect(screen.getByTestId("deep-learn-composer")).toHaveClass("min-w-0");
   });
+
+  it("renders assessment content from the event payload", () => {
+    render(
+      <DeepLearnChat
+        {...baseProps}
+        isStreaming={false}
+        messages={[{
+          id: "assessment-1",
+          role: "assistant",
+          kind: "assessment",
+          content: { is_correct: false, explanation: "还需巩固链式法则", feedback: "建议重新学习局部梯度。" },
+        }]}
+      />,
+    );
+
+    expect(screen.getByText("还需巩固链式法则")).toBeInTheDocument();
+    expect(screen.getByText("建议重新学习局部梯度。")).toBeInTheDocument();
+  });
+
+  it("shows the current concept or test progress", () => {
+    render(<DeepLearnChat {...baseProps} isStreaming={false} messages={[]} progressLabel="概念 2 / 3" />);
+
+    expect(screen.getByText("概念 2 / 3")).toBeInTheDocument();
+  });
+
+  it("numbers assessment feedback across the whole session", () => {
+    render(<DeepLearnChat {...baseProps} isStreaming={false} messages={[
+      { id: "a1", role: "assistant", kind: "assessment", content: { explanation: "第一段反馈" } },
+      { id: "a2", role: "assistant", kind: "assessment", content: { explanation: "第二段反馈" } },
+    ]} />);
+
+    expect(screen.getByText("评估反馈 1")).toBeInTheDocument();
+    expect(screen.getByText("评估反馈 2")).toBeInTheDocument();
+  });
+
+  it("shows a dedicated note generation state instead of mentor thinking", () => {
+    render(<DeepLearnChat {...baseProps} isStreaming isGeneratingNote messages={[]} />);
+
+    expect(screen.getAllByText("检测已完成，正在生成学习笔记").length).toBeGreaterThan(0);
+    expect(screen.getByText(/不需要继续答题/)).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText("导师正在思考...")).not.toBeInTheDocument();
+  });
 });

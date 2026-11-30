@@ -28,6 +28,16 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str
+    confirm_password: str
+
+
 class AuthResponse(BaseModel):
     user: Dict[str, str]
     token: str
@@ -550,3 +560,13 @@ class AdminOverviewApiResponse(BaseModel):
 class AdminUserListApiResponse(BaseModel):
     success: bool
     data: AdminUserListResponse
+
+
+class AdminContentResponse(BaseModel):
+    items: List[Dict[str, Any]]
+    pagination: Dict[str, int]
+
+
+class AdminContentApiResponse(BaseModel):
+    success: bool
+    data: AdminContentResponse

@@ -60,6 +60,7 @@ def verify_token(token: str) -> dict:
 
 async def get_current_user_id(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
+    db=Depends(get_db),
 ) -> str:
     """从token中获取当前用户ID"""
     if not credentials:
@@ -71,6 +72,15 @@ async def get_current_user_id(
     payload = verify_token(token)
     user_id: str = payload.get("sub")
     if user_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication credentials",
+        )
+    user = db.execute(
+        "SELECT session_version FROM users WHERE id = ?",
+        (user_id,),
+    ).fetchone()
+    if not user or int(payload.get("sv", 0)) != user["session_version"]:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication credentials",

@@ -1,6 +1,11 @@
 """AI Service - Real LLM Integration"""
 
 from typing import Optional, AsyncGenerator
+from uuid import uuid4
+
+from services.graph_generation.facade import GraphGenerationFacade
+from services.graph_generation.runtime_factory import create_nextloop_orchestrator
+from config import settings
 
 import asyncio
 import json
@@ -289,9 +294,10 @@ def _repair_generated_graph(parsed: GenerateGraphResponse) -> GenerateGraphRespo
 class AIService:
     """AI service for learning goal parsing and graph generation"""
 
-    def __init__(self):
+    def __init__(self, graph_facade: Optional[GraphGenerationFacade] = None):
         self.llm_client = get_llm_client()
         self.search_service = get_search_service()
+        self.graph_facade = graph_facade
 
     async def parse_goal(
         self,
@@ -539,7 +545,43 @@ class AIService:
         except Exception:
             return IntegrationResult(revised_nodes=[])
 
+    def prepare_graph_run(self, run_id: str, user_id: str, *, create: bool) -> None:
+        if self.graph_facade is not None:
+            self.graph_facade.prepare_run(run_id, user_id, create=create)
+
     async def generate_graph_v2_stream(
+        self,
+        interpretation: str,
+        original_input: str,
+        user_background: Optional[dict],
+        learning_purpose: str,
+        language: str = "en-US",
+        run_id: Optional[str] = None,
+        resume: bool = False,
+        last_event_id: int = 0,
+    ) -> AsyncGenerator[str, None]:
+        if self.graph_facade is None:
+            async for event in self._generate_graph_v2_stream_legacy(
+                interpretation, original_input, user_background, learning_purpose, language
+            ):
+                yield event
+            return
+        async for event in self.graph_facade.generate_graph_v2_stream(
+            legacy_generate=lambda: self._generate_graph_v2_stream_legacy(
+                interpretation, original_input, user_background, learning_purpose, language
+            ),
+            goal=interpretation,
+            original_input=original_input,
+            user_background=user_background,
+            learning_purpose=learning_purpose,
+            language=language,
+            run_id=run_id or f"graph-{uuid4().hex}",
+            resume=resume,
+            last_event_id=last_event_id,
+        ):
+            yield event
+
+    async def _generate_graph_v2_stream_legacy(
         self,
         interpretation: str,
         original_input: str,
@@ -983,5 +1025,11 @@ def get_ai_service() -> AIService:
     """Get or create AI service singleton"""
     global _ai_service
     if _ai_service is None:
-        _ai_service = AIService()
+        if settings.AGENT_RUNTIME == "nextloop":
+            _ai_service = AIService(graph_facade=GraphGenerationFacade(
+                runtime="nextloop",
+                nextloop_factory=create_nextloop_orchestrator,
+            ))
+        else:
+            _ai_service = AIService()
     return _ai_service

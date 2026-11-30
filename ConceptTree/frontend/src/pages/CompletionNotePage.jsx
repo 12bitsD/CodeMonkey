@@ -10,7 +10,7 @@ import completionIllustration from '../assets/illustrations/completion-path.jpg'
 import './CompletionNotePage.css';
 
 export default function CompletionNotePage() {
-  const { planId, nodeId, noteId } = useParams();
+  const { planId, noteId } = useParams();
   const navigate = useNavigate();
   const { language, t } = useLanguage();
   const [note, setNote] = useState(null);
@@ -48,7 +48,7 @@ export default function CompletionNotePage() {
       <div className="flex flex-col items-center justify-center min-h-screen gap-3">
         <p className="text-zinc-500 text-sm">{error || t('completion.missing')}</p>
         <button
-          onClick={() => navigate(`/deep-learn/${planId}/${nodeId}`)}
+          onClick={() => navigate(`/graph/${planId}`)}
           className="text-xs text-teal-600 hover:underline"
         >
           {t('completion.back')}
@@ -62,7 +62,7 @@ export default function CompletionNotePage() {
       {/* Print-hidden controls */}
       <div className="apple-toolbar print:hidden sticky top-0 z-10 flex items-center gap-3 border-x-0 border-t-0 px-4 py-2.5">
         <button
-          onClick={() => navigate(`/deep-learn/${planId}/${nodeId}`)}
+          onClick={() => navigate(`/graph/${planId}`)}
           className="p-1.5 rounded-lg hover:bg-zinc-100 transition-colors"
           aria-label={t('common.back')}
         >

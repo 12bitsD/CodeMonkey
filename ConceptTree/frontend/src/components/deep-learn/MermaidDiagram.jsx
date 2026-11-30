@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useLanguage } from '../../contexts/LanguageContext';
+import './MermaidDiagram.css';
 
 let mermaidPromise;
 let uid = 0;
@@ -34,6 +35,23 @@ function removeLeakedMermaidErrors() {
   });
 }
 
+function fitSvgToContent(container) {
+  const svg = container.querySelector('svg');
+  if (!svg || typeof svg.getBBox !== 'function') return;
+  try {
+    const bounds = svg.getBBox();
+    if (bounds.width <= 0 || bounds.height <= 0) return;
+    const padding = 24;
+    svg.setAttribute(
+      'viewBox',
+      `${bounds.x - padding} ${bounds.y - padding} ${bounds.width + padding * 2} ${bounds.height + padding * 2}`,
+    );
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  } catch {
+    // Keep Mermaid's original viewBox when the browser cannot measure the SVG.
+  }
+}
+
 export default function MermaidDiagram({ code }) {
   const { t } = useLanguage();
   const ref = useRef(null);
@@ -65,11 +83,12 @@ export default function MermaidDiagram({ code }) {
           removeLeakedMermaidErrors();
           ref.current.replaceChildren();
           ref.current.innerHTML = renderResult.svg;
+          fitSvgToContent(ref.current);
         });
     }).catch(displayFailure);
 
     return () => { cancelled = true; };
   }, [code, t]);
 
-  return <div ref={ref} className="my-3 overflow-x-auto rounded-lg border border-zinc-200 bg-zinc-50 p-4" />;
+  return <div ref={ref} className="mermaid-diagram my-3 overflow-x-auto rounded-lg border border-zinc-200" />;
 }

@@ -64,9 +64,7 @@ vi.mock("../contexts/ToastContext", () => ({
 vi.mock("../services/api", () => ({
   aiApi: {
     parseGoal: parseGoalMock,
-  },
-  graphApi: {
-    generate: generateGraphMock,
+    generateV2: generateGraphMock,
   },
 }));
 
@@ -119,11 +117,17 @@ describe("HomePage confirm generation", () => {
       expect(generateGraphMock).toHaveBeenCalledWith(
         rawInput,
         "理解深度学习中的反向传播",
-        userProfile,
         "apply",
-        expect.any(Function),
+        userProfile,
+        expect.any(Object),
+        expect.any(String),
+        expect.objectContaining({ operationId: expect.any(String) }),
       );
     });
+
+    await waitFor(() => expect(createPlanMock).toHaveBeenCalled());
+    const operationId = generateGraphMock.mock.calls[0][6].operationId;
+    expect(createPlanMock.mock.calls[0][3]).toEqual({ idempotencyKey: operationId });
   });
 
   it("falls back to raw input when interpretation is empty", async () => {
@@ -160,9 +164,11 @@ describe("HomePage confirm generation", () => {
       expect(generateGraphMock).toHaveBeenCalledWith(
         rawInput,
         rawInput,
-        userProfile,
         "apply",
-        expect.any(Function),
+        userProfile,
+        expect.any(Object),
+        expect.any(String),
+        expect.objectContaining({ operationId: expect.any(String) }),
       );
     });
   });
@@ -201,10 +207,44 @@ describe("HomePage confirm generation", () => {
       expect(generateGraphMock).toHaveBeenCalledWith(
         rawInput,
         rawInput,
-        userProfile,
         "apply",
-        expect.any(Function),
+        userProfile,
+        expect.any(Object),
+        expect.any(String),
+        expect.objectContaining({ operationId: expect.any(String) }),
       );
     });
+  });
+
+  it("reuses the same operation id for generation retries", async () => {
+    generateGraphMock
+      .mockImplementationOnce(async (...args) => {
+        args[4].onEvent({ type: "node_ready", seq: 4 }, { nodes: [], edges: [], received: 0 }, 4);
+        throw new Error("response lost");
+      })
+      .mockResolvedValueOnce({ nodes: [], edges: [] });
+    render(<HomePage />);
+
+    fireEvent.change(screen.getByPlaceholderText("例如：我想理解反向传播在神经网络训练中的作用，我有 Python 基础但数学一般..."), {
+      target: { value: "retry graph" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "生成图谱" }));
+    await waitFor(() => expect(screen.getByText("理解深度学习中的反向传播")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "确认生成" }));
+    await waitFor(() => expect(toastErrorMock).toHaveBeenCalledWith("生成图谱失败，请稍后重试。"));
+
+    fireEvent.click(screen.getByRole("button", { name: "生成图谱" }));
+    await waitFor(() => expect(screen.getByText("理解深度学习中的反向传播")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "确认生成" }));
+    await waitFor(() => expect(createPlanMock).toHaveBeenCalled());
+
+    const firstOperationId = generateGraphMock.mock.calls[0][6].operationId;
+    const secondOperationId = generateGraphMock.mock.calls[1][6].operationId;
+    expect(firstOperationId).toBe(secondOperationId);
+    expect(generateGraphMock.mock.calls[1][6]).toEqual(expect.objectContaining({
+      lastEventId: 4,
+      graphState: expect.any(Object),
+    }));
+    expect(createPlanMock.mock.calls[0][3]).toEqual({ idempotencyKey: firstOperationId });
   });
 });

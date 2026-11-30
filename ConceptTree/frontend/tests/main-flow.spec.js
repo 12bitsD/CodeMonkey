@@ -76,46 +76,21 @@ test.describe('ConceptTree Main Flow', () => {
       });
     });
 
-    await page.route('**/api/ai/generate-graph', async (route) => {
+    await page.route('**/api/ai/generate-graph-v2', async (route) => {
+      const events = [
+        { type: 'skeleton', seq: 1, data: { nodes: [
+          { id: 'n1', name: 'JSX', domain: '编程' },
+          { id: 'n2', name: 'React组件', domain: '编程' },
+        ], edges: [{ from_node: 'n1', to_node: 'n2' }], targetNodeId: 'n2', total_nodes: 2 } },
+        { type: 'node_ready', seq: 2, data: { node_id: 'n1', why: 'JSX is foundational', what: ['JSX syntax'], mastery: ['Write a component'], prompt: 'Explain JSX', resources: [] } },
+        { type: 'node_ready', seq: 3, data: { node_id: 'n2', why: 'Target', what: ['Components'], mastery: ['Build a form'], prompt: 'Explain React', resources: [] } },
+        { type: 'integration_done', seq: 4, data: { revised_nodes: [] } },
+        { type: 'done', seq: 5, data: {} },
+      ];
       await route.fulfill({
-        json: {
-          success: true,
-          data: {
-            interpretation: '掌握React基础',
-            nodes: [
-              {
-                id: 'n1',
-                name: 'JSX',
-                status: 'unlearned',
-                x: -100,
-                y: -100,
-                why: 'JSX is foundational',
-                what: ['JSX syntax'],
-                mastery: ['Write a component'],
-                prompt: 'Explain JSX',
-                resources: [],
-                isTarget: false,
-                domain: '编程',
-              },
-              {
-                id: 'n2',
-                name: 'React组件',
-                status: 'unlearned',
-                x: 0,
-                y: 0,
-                why: 'Target',
-                what: ['Components'],
-                mastery: ['Build a form'],
-                prompt: 'Explain React',
-                resources: [],
-                isTarget: true,
-                domain: '编程',
-              },
-            ],
-            edges: [{ from_node: 'n1', to_node: 'n2' }],
-            targetNodeId: 'n2',
-          },
-        },
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream', 'X-Run-ID': 'run-happy' },
+        body: events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''),
       });
     });
 
@@ -166,6 +141,68 @@ test.describe('ConceptTree Main Flow', () => {
 
     await expect(page.locator('text=Interpreted goal')).not.toBeVisible({ timeout: 3000 });
     await expect(page.locator('textarea')).toHaveValue('我想学编程');
+  });
+
+  test('v2 stream reconnect resumes after the last event and preserves plan content', async ({ page }) => {
+    await mockCommonApis(page);
+    await page.route('**/api/ai/parse-goal', route => route.fulfill({
+      json: { success: true, data: { interpretation: '掌握React', backgroundSummary: [], suggestedNodeCount: 1, shouldSplit: false } },
+    }));
+    let generationCalls = 0;
+    let resumedAfter = null;
+    const runIds = [];
+    let planBody = null;
+    let planIdempotencyKey = null;
+    await page.route('**/api/ai/generate-graph-v2', async route => {
+      generationCalls += 1;
+      runIds.push(route.request().headers()['x-run-id']);
+      const skeleton = { type: 'skeleton', seq: 1, data: { nodes: [{ id: 'n1', name: 'JSX', domain: '编程' }], edges: [], targetNodeId: 'n1' } };
+      const ready = { type: 'node_ready', seq: 2, data: { node_id: 'n1', why: 'Foundation', what: ['JSX syntax'], mastery: ['Write JSX'], prompt: 'Explain', resources: [] } };
+      if (generationCalls === 1) {
+        await route.fulfill({
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream', 'X-Run-ID': 'run-recovery' },
+          body: [skeleton, ready].map(event => `data: ${JSON.stringify(event)}\n\n`).join(''),
+        });
+        return;
+      }
+      resumedAfter = route.request().headers()['last-event-id'];
+      const remaining = [
+        { type: 'integration_done', seq: 3, data: { revised_nodes: [] } },
+        { type: 'done', seq: 4, data: {} },
+      ];
+      await route.fulfill({
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream', 'X-Run-ID': 'run-recovery' },
+        body: remaining.map(event => `data: ${JSON.stringify(event)}\n\n`).join(''),
+      });
+    });
+    await page.route('**/api/plans', async route => {
+      if (route.request().method() === 'GET') {
+        await route.fulfill({ json: { success: true, data: [] } });
+        return;
+      }
+      planBody = JSON.parse(route.request().postData());
+      planIdempotencyKey = route.request().headers()['idempotency-key'];
+      await route.fulfill({ json: { success: true, data: { id: 'p_recovered', title: 'Recovered' } } });
+    });
+
+    await page.goto('/');
+    await page.locator('textarea').fill('我想学React');
+    await page.getByRole('button', { name: 'Create learning map' }).click();
+    await page.getByRole('button', { name: 'Create map', exact: true }).click();
+    await expect.poll(() => generationCalls).toBe(1);
+    await expect(page.getByRole('button', { name: 'Create learning map' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Create learning map' }).click();
+    await page.getByRole('button', { name: 'Create map', exact: true }).click();
+    await page.waitForURL('**/graph/p_recovered');
+
+    expect(resumedAfter).toBe('2');
+    expect(runIds[0]).toBe(runIds[1]);
+    expect(planIdempotencyKey).toBe(runIds[0]);
+    expect(planBody.nodes).toHaveLength(1);
+    expect(planBody.nodes[0].what).toEqual(['JSX syntax']);
   });
 
   test('stats tab: shows fetched stats values and empty distribution', async ({ page }) => {
@@ -247,7 +284,7 @@ test.describe('ConceptTree Main Flow', () => {
     expect(page.url()).not.toContain('/graph');
   });
 
-  test('generate-graph request includes userBackground when profile has abilities', async ({ page }) => {
+  test('generate-graph-v2 request includes userBackground when profile has abilities', async ({ page }) => {
     const fakeToken = makeFakeToken();
     await page.addInitScript((token) => {
       localStorage.setItem('concept_tree_token', token);
@@ -289,18 +326,18 @@ test.describe('ConceptTree Main Flow', () => {
     });
 
     let capturedBody = null;
-    await page.route('**/api/ai/generate-graph', async (route) => {
+    await page.route('**/api/ai/generate-graph-v2', async (route) => {
       capturedBody = JSON.parse(route.request().postData());
+      const events = [
+        { type: 'skeleton', seq: 1, data: { nodes: [{ id: 'n1', name: 'JSX', domain: '编程' }], edges: [], targetNodeId: 'n1' } },
+        { type: 'node_ready', seq: 2, data: { node_id: 'n1', why: '', what: [], mastery: [], prompt: '', resources: [] } },
+        { type: 'integration_done', seq: 3, data: { revised_nodes: [] } },
+        { type: 'done', seq: 4, data: {} },
+      ];
       await route.fulfill({
-        json: {
-          success: true,
-          data: {
-            interpretation: '掌握React',
-            nodes: [{ id: 'n1', name: 'JSX', status: 'unlearned', x: 0, y: 0, why: '', what: [], mastery: [], prompt: '', resources: [], isTarget: true, domain: '编程' }],
-            edges: [],
-            targetNodeId: 'n1',
-          },
-        },
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream', 'X-Run-ID': 'run-background' },
+        body: events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''),
       });
     });
 

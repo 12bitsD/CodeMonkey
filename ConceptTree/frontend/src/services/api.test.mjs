@@ -2,11 +2,27 @@ import process from "node:process";
 
 const BASE_URL = process.env.API_TEST_BASE_URL || "http://localhost:8000/api";
 
-async function createTestPlan() {
+async function createTestUser() {
+  const res = await fetch(`${BASE_URL}/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      email: `api-test-${Date.now()}@example.com`,
+      password: "Test12345!",
+    }),
+  });
+  const json = await res.json();
+  if (!json.success || !json.data?.token) {
+    throw new Error(`Create test user failed: ${JSON.stringify(json)}`);
+  }
+  return json.data.token;
+}
+
+async function createTestPlan(token) {
   const nodeId = `n_${Date.now()}`;
   const res = await fetch(`${BASE_URL}/plans`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
     body: JSON.stringify({
       title: "API Test Plan",
       originalInput: "API Test Plan",
@@ -34,18 +50,21 @@ async function createTestPlan() {
   if (!json.success || !json.data?.id) {
     throw new Error(`Create plan failed: ${JSON.stringify(json)}`);
   }
-  return { planId: json.data.id, nodeId };
+  return { planId: json.data.id, nodeId: `${json.data.id}_${nodeId}` };
 }
 
 async function testGraphApi() {
   console.log("🧪 Starting Graph API Integration Test...");
 
-  const { planId, nodeId } = await createTestPlan();
+  const token = await createTestUser();
+  const { planId, nodeId } = await createTestPlan(token);
 
   // 1. Test GET Graph
   console.log(`\n[TEST] GET /plans/${planId}/graph`);
   try {
-    const res = await fetch(`${BASE_URL}/plans/${planId}/graph`);
+    const res = await fetch(`${BASE_URL}/plans/${planId}/graph`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
     const json = await res.json();
 
     if (json.success && json.data.nodes && json.data.edges) {
@@ -69,7 +88,7 @@ async function testGraphApi() {
       `${BASE_URL}/plans/${planId}/nodes/${nodeId}/status`,
       {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ status: "learned" }),
       },
     );
@@ -96,7 +115,7 @@ async function testGraphApi() {
       `${BASE_URL}/plans/${planId}/nodes/${nodeId}/position`,
       {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ x: 50, y: 50 }),
       },
     );

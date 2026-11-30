@@ -50,7 +50,7 @@ describe("CompletionNotePage", () => {
     expect(window.print).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the toolbar out of printed output and can return to the learning page", async () => {
+  it("keeps the toolbar out of printed output and returns to the knowledge map", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -67,6 +67,6 @@ describe("CompletionNotePage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "返回" }));
 
-    expect(navigateMock).toHaveBeenCalledWith("/deep-learn/plan-1/node-1");
+    expect(navigateMock).toHaveBeenCalledWith("/graph/plan-1");
   });
 });

@@ -104,12 +104,12 @@ test.describe('Deep Learn flow', () => {
     await page.goto('/deep-learn/p-e2e/n-e2e');
 
     await expect(page.getByText('Concept C', { exact: true })).toBeVisible({ timeout: 8000 });
-    await expect(page.getByText('2 / 3')).toBeVisible();
+    await expect(page.getByText('2 / 3', { exact: true })).toBeVisible();
 
     await page.locator('main textarea').fill('Concept C is the final concept.');
     await page.locator('main button:has(svg)').last().click();
 
-    await expect(page.getByText('3 / 3')).toBeVisible({ timeout: 8000 });
+    await expect(page.getByText('3 / 3', { exact: true })).toBeVisible({ timeout: 8000 });
     await expect(page.getByText('Ready for comprehensive test?')).toBeVisible();
 
     await page.getByRole('button', { name: 'Start quiz', exact: true }).click();
@@ -179,7 +179,6 @@ test.describe('Deep Learn flow', () => {
     await page.locator('main textarea').fill('A complete and reasoned final answer.');
     await page.locator('main button:has(svg)').last().click();
 
-    await expect(page).toHaveURL('/deep-learn/p-e2e/n-e2e/note/note-e2e');
-    await expect(page.getByRole('heading', { name: 'Completed' })).toBeVisible();
+    await expect(page).toHaveURL('/graph/p-e2e');
   });
 });
