@@ -1,6 +1,6 @@
 {
   "protocol_version": 1,
-  "generated_at": "2026-11-30",
+  "generated_at": "2026-12-01",
   "config": {
     "title": "ConceptTree 后端架构拆解",
     "subtitle": "从全局分层逐层点击进入子系统、运行流程与真实代码；点击连线查看模块间传递的数据契约。",
@@ -50,20 +50,20 @@
     },
     "stream_message": {
       "path": "ConceptTree/backend/services/deep_learn/service.py",
-      "start": 311,
-      "end": 345,
-      "def_start": 311,
+      "start": 321,
+      "end": 355,
+      "def_start": 321,
       "hl": [
-        320,
-        321,
-        322,
-        326,
-        327,
+        330,
         331,
+        332,
+        336,
         337,
-        344
+        341,
+        347,
+        354
       ],
-      "code": " 311      async def stream_message(\n 312          self,\n 313          session: SessionState,\n 314          node_meta: dict,\n 315          content: str,\n 316          background_tasks: Optional[BackgroundTasks] = None,\n 317          language: str = ZH_CN,\n 318      ) -> AsyncGenerator[str, None]:\n 319          try:\n 320              decision = decide_on_user_message(session.state)\n 321              if decision.action == \"assess_per_question\":\n 322                  new_turns = (\n 323                      session.recent_turns\n 324                      + [{\"role\": \"user\", \"content\": content}]\n 325                  )[-RECENT_TURNS_WINDOW:]\n 326                  _persist_session(session, recent_turns=new_turns)\n 327                  async for event in self._run_assessment(\n 328                      session,\n 329                      node_meta,\n 330                      content,\n 331                      is_test=session.state == TESTING,\n 332                      background_tasks=background_tasks,\n 333                      language=language,\n 334                  ):\n 335                      yield event\n 336              else:\n 337                  yield _error_sse(\n 338                      \"INVALID_STATE\",\n 339                      f\"cannot handle message in state {session.state}\",\n 340                  )\n 341          except Exception as error:\n 342              logger.exception(\"stream_message error\")\n 343              yield _error_sse(INTERNAL_ERROR, error)\n 344          finally:\n 345              yield _sse(\"done\")"
+      "code": " 321      async def stream_message(\n 322          self,\n 323          session: SessionState,\n 324          node_meta: dict,\n 325          content: str,\n 326          background_tasks: Optional[BackgroundTasks] = None,\n 327          language: str = ZH_CN,\n 328      ) -> AsyncGenerator[str, None]:\n 329          try:\n 330              decision = decide_on_user_message(session.state)\n 331              if decision.action == \"assess_per_question\":\n 332                  new_turns = (\n 333                      session.recent_turns\n 334                      + [{\"role\": \"user\", \"content\": content}]\n 335                  )[-RECENT_TURNS_WINDOW:]\n 336                  _persist_session(session, recent_turns=new_turns)\n 337                  async for event in self._run_assessment(\n 338                      session,\n 339                      node_meta,\n 340                      content,\n 341                      is_test=session.state == TESTING,\n 342                      background_tasks=background_tasks,\n 343                      language=language,\n 344                  ):\n 345                      yield event\n 346              else:\n 347                  yield _error_sse(\n 348                      \"INVALID_STATE\",\n 349                      f\"cannot handle message in state {session.state}\",\n 350                  )\n 351          except Exception as error:\n 352              logger.exception(\"stream_message error\")\n 353              yield _error_sse(INTERNAL_ERROR, error)\n 354          finally:\n 355              yield _sse(\"done\")"
     },
     "persist_session": {
       "path": "ConceptTree/backend/services/deep_learn/service.py",
@@ -131,56 +131,55 @@
     },
     "assessment_update": {
       "path": "ConceptTree/backend/services/deep_learn/lesson_context.py",
-      "start": 88,
-      "end": 109,
-      "def_start": 89,
+      "start": 92,
+      "end": 107,
+      "def_start": 93,
       "hl": [
-        99,
-        102,
-        108
+        103,
+        104
       ],
-      "code": "  88  @dataclass(frozen=True)\n  89  class _AssessmentUpdate:\n  90      \"\"\"Merged learner-model changes produced by one assessment.\"\"\"\n  91  \n  92      weak_points: list[str]\n  93      difficulty_level: int\n  94  \n  95      @classmethod\n  96      def from_result(\n  97          cls, session: SessionState, result: AssessmentPerQuestionOutput\n  98      ) -> _AssessmentUpdate:\n  99          merged_weak = list(\n 100              dict.fromkeys([*session.weak_points, *result.update_weak_points])\n 101          )\n 102          difficulty = max(\n 103              _MIN_DIFFICULTY,\n 104              min(\n 105                  _MAX_DIFFICULTY,\n 106                  session.difficulty_level + result.difficulty_delta,\n 107              ),\n 108          )\n 109          return cls(weak_points=merged_weak, difficulty_level=difficulty)"
+      "code": "  92  @dataclass(frozen=True)\n  93  class _AssessmentUpdate:\n  94      \"\"\"Merged learner-model changes produced by one assessment.\"\"\"\n  95  \n  96      weak_points: list[str]\n  97      difficulty_level: int\n  98  \n  99      @classmethod\n 100      def from_result(\n 101          cls, session: SessionState, result: AssessmentPerQuestionOutput\n 102      ) -> _AssessmentUpdate:\n 103          merged = merge_assessment_update(session, result)\n 104          return cls(\n 105              weak_points=merged.weak_points,\n 106              difficulty_level=merged.difficulty_level,\n 107          )"
     },
     "update_outcome": {
       "path": "ConceptTree/backend/services/deep_learn/lesson_context.py",
-      "start": 112,
-      "end": 138,
-      "def_start": 113,
+      "start": 110,
+      "end": 135,
+      "def_start": 111,
       "hl": [
+        122,
         126,
-        130,
-        138
+        133
       ],
-      "code": " 112  @dataclass(frozen=True)\n 113  class _ConceptOutcome:\n 114      \"\"\"Complete state transition for the active concept after assessment.\"\"\"\n 115  \n 116      idx: int\n 117      status: str\n 118      wrong_count: int\n 119      update: _AssessmentUpdate\n 120      next_state: Optional[DeepLearnState] = None\n 121  \n 122  \n 123  def _apply_concept_outcome(\n 124      session: SessionState, outcome: _ConceptOutcome, persist: PersistFn\n 125  ) -> None:\n 126      concepts_status = {\n 127          **session.concepts_status,\n 128          str(outcome.idx): outcome.status,\n 129      }\n 130      fields: dict[str, Any] = {\n 131          \"wrong_count_current\": outcome.wrong_count,\n 132          \"concepts_status\": concepts_status,\n 133          \"weak_points\": outcome.update.weak_points,\n 134          \"difficulty_level\": outcome.update.difficulty_level,\n 135      }\n 136      if outcome.next_state:\n 137          fields[\"state\"] = outcome.next_state\n 138      persist(session, **fields)"
+      "code": " 110  @dataclass(frozen=True)\n 111  class _ConceptOutcome:\n 112      \"\"\"Complete state transition for the active concept after assessment.\"\"\"\n 113  \n 114      idx: int\n 115      status: str\n 116      wrong_count: int\n 117      update: _AssessmentUpdate\n 118      next_state: Optional[DeepLearnState] = None\n 119  \n 120  \n 121  def _apply_concept_outcome(\n 122      session: SessionState, outcome: _ConceptOutcome, persist: PersistFn\n 123  ) -> None:\n 124      update = AssessmentUpdate(\n 125          weak_points=outcome.update.weak_points,\n 126          difficulty_level=outcome.update.difficulty_level,\n 127      )\n 128      core_outcome = ConceptOutcome(\n 129          idx=outcome.idx,\n 130          status=outcome.status,\n 131          wrong_count=outcome.wrong_count,\n 132          update=update,\n 133          next_state=outcome.next_state,\n 134      )\n 135      persist(session, **concept_outcome_fields(session, core_outcome))"
     },
     "agent_judge": {
       "path": "ConceptTree/backend/services/deep_learn/agents/assessment_per_question.py",
-      "start": 105,
-      "end": 159,
-      "def_start": 105,
+      "start": 115,
+      "end": 169,
+      "def_start": 115,
       "hl": [
-        116,
-        119,
-        125,
-        138,
-        144,
+        136,
+        139,
         145,
-        153
+        158,
+        163,
+        164,
+        165
       ],
-      "code": " 105      async def run(\n 106          self,\n 107          *,\n 108          concept: str,\n 109          question: str,\n 110          user_answer: str,\n 111          prev_wrong_count: int,\n 112          weak_points: list[str],\n 113          language: str = ZH_CN,\n 114      ) -> AssessmentPerQuestionOutput:\n 115          is_chinese = language == ZH_CN\n 116          if _looks_too_thin(user_answer) or _looks_like_question_copy(\n 117              question, user_answer\n 118          ):\n 119              return _heuristic_rejection(\n 120                  is_chinese=is_chinese,\n 121                  is_copy=not _looks_too_thin(user_answer),\n 122                  prev_wrong_count=prev_wrong_count,\n 123              )\n 124  \n 125          system_prompt = apply_response_language(\n 126              self._get_system_prompt(),\n 127              language,\n 128              json_mode=True,\n 129          )\n 130          user_prompt = (\n 131              f\"[概念] {concept}\\n\"\n 132              f\"[题目] {question}\\n\"\n 133              f\"[用户回答] {user_answer}\\n\"\n 134              f\"[当前累计错误次数] {prev_wrong_count}\\n\"\n 135              f\"[已记录弱点] {weak_points}\"\n 136          )\n 137          try:\n 138              raw = await get_llm_client().chat_json(\n 139                  system_prompt=system_prompt,\n 140                  user_prompt=user_prompt,\n 141                  temperature=0.3,\n 142                  max_tokens=800,\n 143              )\n 144              output = AssessmentPerQuestionOutput(**raw)\n 145              return output.normalize(prev_wrong_count=prev_wrong_count)\n 146          except (LLMServiceError, ValueError, TypeError) as e:\n 147              logger.error(\"AssessmentPerQuestionAgent failed: %s\", e)\n 148              explanation = (\n 149                  \"评估暂不可用\"\n 150                  if is_chinese\n 151                  else \"Assessment is temporarily unavailable.\"\n 152              )\n 153              return AssessmentPerQuestionOutput(\n 154                  is_correct=False,\n 155                  quality_score=0.0,\n 156                  explanation=explanation,\n 157                  feedback=\"\",\n 158                  wrong_count=prev_wrong_count + 1,\n 159              )"
+      "code": " 115      async def run(\n 116          self,\n 117          *,\n 118          concept: str,\n 119          question: str,\n 120          user_answer: str,\n 121          prev_wrong_count: int,\n 122          weak_points: list[str],\n 123          language: str = ZH_CN,\n 124      ) -> AssessmentPerQuestionOutput:\n 125          is_chinese = language == ZH_CN\n 126          if _looks_too_thin(user_answer) or _looks_like_question_copy(\n 127              question, user_answer\n 128          ):\n 129              return _heuristic_rejection(\n 130                  is_chinese=is_chinese,\n 131                  is_copy=not _looks_too_thin(user_answer),\n 132                  prev_wrong_count=prev_wrong_count,\n 133              )\n 134  \n 135          system_prompt = apply_response_language(\n 136              self._get_system_prompt(),\n 137              language,\n 138              json_mode=True,\n 139          )\n 140          user_prompt = (\n 141              f\"[概念] {concept}\\n\"\n 142              f\"[题目] {question}\\n\"\n 143              f\"[用户回答] {user_answer}\\n\"\n 144              f\"[当前累计错误次数] {prev_wrong_count}\\n\"\n 145              f\"[已记录弱点] {weak_points}\"\n 146          )\n 147          try:\n 148              raw = await self._llm.chat_json(\n 149                  system_prompt=system_prompt,\n 150                  user_prompt=user_prompt,\n 151                  temperature=0.3,\n 152                  max_tokens=800,\n 153              )\n 154              output = AssessmentPerQuestionOutput(**raw)\n 155              return output.normalize(prev_wrong_count=prev_wrong_count)\n 156          except (LLMServiceError, ValueError, TypeError) as e:\n 157              logger.error(\"AssessmentPerQuestionAgent failed: %s\", e)\n 158              explanation = (\n 159                  \"评估暂不可用\"\n 160                  if is_chinese\n 161                  else \"Assessment is temporarily unavailable.\"\n 162              )\n 163              return AssessmentPerQuestionOutput(\n 164                  is_correct=False,\n 165                  quality_score=0.0,\n 166                  explanation=explanation,\n 167                  feedback=\"\",\n 168                  wrong_count=prev_wrong_count + 1,\n 169              )"
     },
     "llm_chat_json": {
       "path": "ConceptTree/backend/services/llm/client.py",
-      "start": 429,
-      "end": 457,
-      "def_start": 429,
+      "start": 551,
+      "end": 579,
+      "def_start": 551,
       "hl": [
-        444,
-        447,
-        453,
-        454
+        566,
+        569,
+        575,
+        576
       ],
-      "code": " 429      async def chat_json(\n 430          self,\n 431          *,\n 432          system_prompt: str,\n 433          user_prompt: str,\n 434          temperature: Optional[float] = None,\n 435          max_tokens: int = _DEFAULT_CHAT_MAX_TOKENS,\n 436          model: Optional[str] = None,\n 437          max_retries: Optional[int] = None,\n 438      ) -> Dict[str, Any]:\n 439          \"\"\"Send a JSON-mode chat request and parse the JSON object response.\"\"\"\n 440          messages = [\n 441              LLMMessage(role=\"system\", content=system_prompt),\n 442              LLMMessage(role=\"user\", content=user_prompt),\n 443          ]\n 444          response = await self.chat(\n 445              messages=messages,\n 446              temperature=temperature,\n 447              response_format=_JSON_OBJECT_FORMAT,\n 448              max_tokens=max_tokens,\n 449              model=model,\n 450              max_retries=max_retries,\n 451          )\n 452          try:\n 453              return json.loads(response.content, strict=False)\n 454          except json.JSONDecodeError as error:\n 455              raise LLMServiceError(\n 456                  f\"Failed to parse JSON response: {error}\"\n 457              ) from error"
+      "code": " 551      async def chat_json(\n 552          self,\n 553          *,\n 554          system_prompt: str,\n 555          user_prompt: str,\n 556          temperature: Optional[float] = None,\n 557          max_tokens: int = _DEFAULT_CHAT_MAX_TOKENS,\n 558          model: Optional[str] = None,\n 559          max_retries: Optional[int] = None,\n 560      ) -> Dict[str, Any]:\n 561          \"\"\"Send a JSON-mode chat request and parse the JSON object response.\"\"\"\n 562          messages = [\n 563              LLMMessage(role=\"system\", content=system_prompt),\n 564              LLMMessage(role=\"user\", content=user_prompt),\n 565          ]\n 566          response = await self.chat(\n 567              messages=messages,\n 568              temperature=temperature,\n 569              response_format=_JSON_OBJECT_FORMAT,\n 570              max_tokens=max_tokens,\n 571              model=model,\n 572              max_retries=max_retries,\n 573          )\n 574          try:\n 575              return json.loads(response.content, strict=False)\n 576          except json.JSONDecodeError as error:\n 577              raise LLMServiceError(\n 578                  f\"Failed to parse JSON response: {error}\"\n 579              ) from error"
     },
     "teaching_run": {
       "path": "ConceptTree/backend/services/deep_learn/teaching_flow.py",
@@ -225,17 +224,17 @@
     },
     "main_app": {
       "path": "ConceptTree/backend/main.py",
-      "start": 90,
-      "end": 119,
-      "def_start": 90,
+      "start": 97,
+      "end": 126,
+      "def_start": 97,
       "hl": [
-        94,
-        96,
-        97,
-        99,
-        119
+        101,
+        103,
+        104,
+        106,
+        126
       ],
-      "code": "  90  async def request_observability_and_security_headers(\n  91      request: Request, call_next\n  92  ):\n  93      request_id = request.headers.get(\"X-Request-ID\") or uuid.uuid4().hex\n  94      request.state.request_id = request_id\n  95      started = time.perf_counter()\n  96      response = await call_next(request)\n  97      duration_ms = (time.perf_counter() - started) * 1000\n  98      route = getattr(request.scope.get(\"route\"), \"path\", request.url.path)\n  99      record_request(\n 100          method=request.method,\n 101          route=route,\n 102          status_code=response.status_code,\n 103          duration_ms=duration_ms,\n 104      )\n 105      logger.info(\n 106          json.dumps(\n 107              {\n 108                  \"event\": \"http_request\",\n 109                  \"requestId\": request_id,\n 110                  \"method\": request.method,\n 111                  \"path\": request.url.path,\n 112                  \"route\": route,\n 113                  \"statusCode\": response.status_code,\n 114                  \"durationMs\": round(duration_ms, 2),\n 115              },\n 116              ensure_ascii=False,\n 117          )\n 118      )\n 119      response.headers.setdefault(\"X-Request-ID\", request_id)"
+      "code": "  97  async def request_observability_and_security_headers(\n  98      request: Request, call_next\n  99  ):\n 100      request_id = request.headers.get(\"X-Request-ID\") or uuid.uuid4().hex\n 101      request.state.request_id = request_id\n 102      started = time.perf_counter()\n 103      response = await call_next(request)\n 104      duration_ms = (time.perf_counter() - started) * 1000\n 105      route = getattr(request.scope.get(\"route\"), \"path\", request.url.path)\n 106      record_request(\n 107          method=request.method,\n 108          route=route,\n 109          status_code=response.status_code,\n 110          duration_ms=duration_ms,\n 111      )\n 112      logger.info(\n 113          json.dumps(\n 114              {\n 115                  \"event\": \"http_request\",\n 116                  \"requestId\": request_id,\n 117                  \"method\": request.method,\n 118                  \"path\": request.url.path,\n 119                  \"route\": route,\n 120                  \"statusCode\": response.status_code,\n 121                  \"durationMs\": round(duration_ms, 2),\n 122              },\n 123              ensure_ascii=False,\n 124          )\n 125      )\n 126      response.headers.setdefault(\"X-Request-ID\", request_id)"
     },
     "graph_status": {
       "path": "ConceptTree/backend/routers/graph.py",
@@ -264,7 +263,7 @@
         46,
         54
       ],
-      "code": "  38  class AIService:\n  39      \"\"\"AI service for learning goal parsing and graph generation\"\"\"\n  40  \n  41      def __init__(self):\n  42          self.llm_client = get_llm_client()\n  43          self.search_service = get_search_service()\n  44  \n  45      @property\n  46      def _graph(self) -> GraphGenerationPipeline:\n  47          cached = self.__dict__.get(\"_graph_pipeline\")\n  48          if cached is None:\n  49              cached = GraphGenerationPipeline(self)\n  50              self._graph_pipeline = cached\n  51          return cached\n  52  \n  53      @property\n  54      def _chat(self) -> ContextualChatService:\n  55          cached = self.__dict__.get(\"_chat_service\")\n  56          if cached is None:\n  57              cached = ContextualChatService(self)\n  58              self._chat_service = cached\n  59          return cached"
+      "code": "  38  class AIService:\n  39      \"\"\"AI service for learning goal parsing and graph generation\"\"\"\n  40  \n  41      def __init__(self, llm_client: Optional[UnifiedLLMClient] = None):\n  42          self.llm_client = llm_client or get_llm_client()\n  43          self.search_service = get_search_service()\n  44  \n  45      @property\n  46      def _graph(self) -> GraphGenerationPipeline:\n  47          cached = self.__dict__.get(\"_graph_pipeline\")\n  48          if cached is None:\n  49              cached = GraphGenerationPipeline(self)\n  50              self._graph_pipeline = cached\n  51          return cached\n  52  \n  53      @property\n  54      def _chat(self) -> ContextualChatService:\n  55          cached = self.__dict__.get(\"_chat_service\")\n  56          if cached is None:\n  57              cached = ContextualChatService(self)\n  58              self._chat_service = cached\n  59          return cached"
     }
   },
   "annotations": {
@@ -294,14 +293,14 @@
     "stream_message": {
       "summary": "深学协调者入口：先问状态机是否允许作答 → 持久化滑动窗口 → 转发给评估流 → finally 统一发 done。",
       "lines": {
-        "320": "纯函数 decide_on_user_message(session.state) 只根据当前状态算出 Decision，不碰数据库。",
-        "321": "只有 QUESTIONING（或 TESTING）状态才返回 assess_per_question；其余状态走 else 拒绝。",
-        "322": "把用户回答追加到 recent_turns 末尾，再用 [-8:] 截断，保持最多 8 条对话窗口。",
-        "326": "_persist_session 先执行 UPDATE deep_learn_sessions 提交，再把 new_turns 同步到内存 session 对象。",
-        "327": "把上下文与学生回答交给 AssessmentFlow.run，逐事件向外 yield。",
-        "331": "通过 session.state == TESTING 区分是单概念问答还是综合测试作答。",
-        "337": "状态非法（如正在讲课中）时返回 INVALID_STATE 错误帧，且不会写入对话记录。",
-        "344": "无论成功、业务拒绝还是异常，finally 都保证最后发送一帧 done，让前端结束 loading。"
+        "330": "纯函数 decide_on_user_message(session.state) 只根据当前状态算出 Decision，不碰数据库。",
+        "331": "只有 QUESTIONING（或 TESTING）状态才返回 assess_per_question；其余状态走 else 拒绝。",
+        "332": "把用户回答追加到 recent_turns 末尾，再用 [-8:] 截断，保持最多 8 条对话窗口。",
+        "336": "_persist_session 先执行 UPDATE deep_learn_sessions 提交，再把 new_turns 同步到内存 session 对象。",
+        "337": "把上下文与学生回答交给 AssessmentFlow.run，逐事件向外 yield。",
+        "341": "通过 session.state == TESTING 区分是单概念问答还是综合测试作答。",
+        "347": "状态非法（如正在讲课中）时返回 INVALID_STATE 错误帧，且不会写入对话记录。",
+        "354": "无论成功、业务拒绝还是异常，finally 都保证最后发送一帧 done，让前端结束 loading。"
       }
     },
     "persist_session": {
@@ -353,40 +352,39 @@
       }
     },
     "assessment_update": {
-      "summary": "学习者状态增量计算（纯函数）：弱点保序去重合并，难度按 delta 调整后钳制在 [1, 5]。",
+      "summary": "学习者状态增量适配：委托 concepttree.core.session.merge_assessment_update 完成弱点保序去重与难度 [1, 5] 钳制，与 CLI/MCP 共用同一套纯逻辑。",
       "lines": {
-        "99": "dict.fromkeys([*旧弱点, *新弱点]) 保留原顺序并自动去除重复弱点。",
-        "102": "用 max(1, min(5, 当前难度 + delta)) 把难度钳制在 1 到 5 之间，防止越界。",
-        "108": "返回冻结的 _AssessmentUpdate（仅包含弱点列表与难度两个派生值）。"
+        "103": "调用 concepttree.core.session.merge_assessment_update 纯函数（dict.fromkeys 保序去重弱点，max(1, min(5, ...)) 钳制难度）。",
+        "104": "把纯层计算结果包装为冻结的 _AssessmentUpdate（仅包含弱点列表与难度两个派生值）。"
       }
     },
     "update_outcome": {
-      "summary": "把一次判题产生的概念状态、连错数、弱点、难度打包成一个 fields 字典，合并为单次 UPDATE 写库。",
+      "summary": "把一次判题产生的概念状态、连错数、弱点、难度转换为 concepttree.core 的 ConceptOutcome，算出更新字段后合并为单次 UPDATE 写库。",
       "lines": {
-        "126": "浅拷贝 concepts_status 字典，只覆盖当前概念下标对应的状态。",
-        "130": "将连错数、概念状态、弱点、难度装进同一个 fields 字典，合并为一条 UPDATE。",
-        "138": "通过 persist（即 _persist_session）一次提交数据库并同步内存。"
+        "122": "把 Web 层的 _AssessmentUpdate 转换为 concepttree.core 的 AssessmentUpdate 值对象。",
+        "126": "组装不可变的 ConceptOutcome（概念下标、状态、连错数、增量、下一状态）。",
+        "133": "调用 concept_outcome_fields 纯函数计算更新字段，再通过 persist（即 _persist_session）一次提交数据库并同步内存。"
       }
     },
     "agent_judge": {
-      "summary": "单题判题 Agent：先本地启发式拦截敷衍回答，再调 LLM JSON 模式判题，最后校准分数与连错计数。",
+      "summary": "单题判题 Agent：先本地启发式拦截敷衍回答，再通过注入或默认的 LLM 客户端判题，最后校准分数与连错计数。",
       "lines": {
-        "116": "不调模型先做两道检查：回答过短（_looks_too_thin）或直接照抄题目（_looks_like_question_copy）。",
-        "119": "命中拦截时直接返回本地生成的拒绝反馈，省去一次 LLM 调用，wrong_count 照常 +1。",
-        "125": "加载 deep_learn_assessment_per_question.json，并追加中英文输出与保持 JSON 键名不变的指令。",
-        "138": "调用 UnifiedLLMClient.chat_json，temperature=0.3 降低判题随机性，max_tokens=800。",
-        "144": "用 Pydantic 把模型返回的 dict 校验为 AssessmentPerQuestionOutput。",
-        "145": "normalize 校准：quality_score < 0.65 强制判错，wrong_count = prev_wrong_count + 1，delta 限制在 -1/0/1。",
-        "153": "模型超时或返回非法 JSON 时兜底判为未通过，wrong_count + 1，保证流程不卡死。"
+        "136": "不调模型先做两道检查：回答过短（_looks_too_thin）或直接照抄题目（_looks_like_question_copy）。",
+        "139": "命中拦截时直接返回本地生成的拒绝反馈，省去一次 LLM 调用，wrong_count 照常 +1。",
+        "145": "加载 deep_learn_assessment_per_question.json，并追加中英文输出与保持 JSON 键名不变的指令。",
+        "158": "通过 self._llm（优先使用外部注入的客户端，未注入时回退全局单例）调用 chat_json，temperature=0.3，max_tokens=800。",
+        "163": "模型超时或返回非法 JSON 时兜底判为未通过，wrong_count + 1，保证流程不卡死。",
+        "164": "用 Pydantic 把模型返回的 dict 校验为 AssessmentPerQuestionOutput。",
+        "165": "normalize 校准：quality_score < 0.65 强制判错，wrong_count = prev_wrong_count + 1，delta 限制在 -1/0/1。"
       }
     },
     "llm_chat_json": {
       "summary": "JSON 模式模型调用：强制模型返回 JSON Object，并统一把解析失败转成 LLMServiceError。",
       "lines": {
-        "444": "底层调用 self.chat，进入统一的 Provider 选择、超时与重试逻辑。",
-        "447": "传入 response_format={'type': 'json_object'}，要求兼容模型只输出合法 JSON。",
-        "453": "json.loads(..., strict=False) 兼容模型输出中的换行符，返回 Python dict。",
-        "454": "若模型仍输出了非 JSON 文本，包装成 LLMServiceError 交给上层 Agent 兜底。"
+        "566": "底层调用 self.chat，进入统一的 Provider 选择、超时与重试逻辑。",
+        "569": "传入 response_format={'type': 'json_object'}，要求兼容模型只输出合法 JSON。",
+        "575": "json.loads(..., strict=False) 兼容模型输出中的换行符，返回 Python dict。",
+        "576": "若模型仍输出了非 JSON 文本，包装成 LLMServiceError 交给上层 Agent 兜底。"
       }
     },
     "teaching_run": {
@@ -421,11 +419,11 @@
     "main_app": {
       "summary": "全局 HTTP 中间件：为每个请求生成/透传 request_id，记录路由耗时并输出结构化访问日志。",
       "lines": {
-        "94": "优先复用前端传入的 X-Request-ID，否则生成 uuid，挂在 request.state 上供路由和追踪读取。",
-        "96": "call_next(request) 把请求交给后续中间件与命中的 APIRouter。",
-        "97": "计算整个请求在应用内的耗时（毫秒）。",
-        "99": "record_request 记录方法、路由模板、状态码与耗时，供管理后台系统健康页统计。",
-        "119": "把同一个 request_id 写进响应头 X-Request-ID，前端报错时可凭它直接检索后端日志。"
+        "101": "优先复用前端传入的 X-Request-ID，否则生成 uuid，挂在 request.state 上供路由和追踪读取。",
+        "103": "call_next(request) 把请求交给后续中间件与命中的 APIRouter。",
+        "104": "计算整个请求在应用内的耗时（毫秒）。",
+        "106": "record_request 记录方法、路由模板、状态码与耗时，供管理后台系统健康页统计。",
+        "126": "把同一个 request_id 写进响应头 X-Request-ID，前端报错时可凭它直接检索后端日志。"
       }
     },
     "graph_status": {
@@ -443,7 +441,7 @@
     "ai_facade": {
       "summary": "AI 统一门面：对外提供解析/生成/聊天入口，内部按首次访问惰性创建图谱流水线与聊天子服务。",
       "lines": {
-        "42": "获取统一的 UnifiedLLMClient 单例（内部 Provider 采用惰性 SDK 初始化）。",
+        "42": "优先使用外部注入的 llm_client（供 CLI/MCP BYOK 场景使用），未注入时回退 UnifiedLLMClient 全局单例。",
         "43": "获取 SearchService 单例，用于资源推荐与联网聊天。",
         "46": "_graph 属性首次访问时才构造 GraphGenerationPipeline 并缓存。",
         "54": "_chat 属性首次访问时才构造 ContextualChatService 并缓存。"
@@ -514,7 +512,7 @@
           "code": [
             "main_app"
           ],
-          "loc": "ConceptTree/backend/main.py:90",
+          "loc": "ConceptTree/backend/main.py:97",
           "recv": "所有 /api/* HTTP 请求。",
           "act": "生成 request_id、写入安全响应头；把数据库/校验异常统一转为 {success:false, error:{code,message}}。",
           "next": "按 URL 前缀分发给 routers/ 下 9 个路由文件。",
@@ -685,7 +683,7 @@
           "code": [
             "llm_chat_json"
           ],
-          "loc": "ConceptTree/backend/services/llm/client.py:429",
+          "loc": "ConceptTree/backend/services/llm/client.py:551",
           "recv": "system_prompt + user_prompt（JSON 模式或流式）。",
           "act": "UnifiedLLMClient 负责超时、重试、错误分类、JSON 解析与调用链追踪。",
           "next": "返回结构化 JSON 或 token 流。",
@@ -1014,7 +1012,7 @@
             "stream_message",
             "persist_session"
           ],
-          "loc": "services/deep_learn/service.py:311",
+          "loc": "services/deep_learn/service.py:321",
           "recv": "SessionState, node_meta, content / command",
           "act": "问状态机拿 Decision → 持久化对话 → 派发给对应 Flow → finally 发 done。",
           "next": "TeachingFlow / AssessmentFlow / TestFlow",
@@ -1183,10 +1181,10 @@
             "stream_message"
           ],
           "hl": [
-            344,
-            345
+            354,
+            355
           ],
-          "loc": "services/deep_learn/service.py:344",
+          "loc": "services/deep_learn/service.py:354",
           "recv": "各 Flow yield 出的事件字典。",
           "act": "编码为 data: {...}\\n\\n，由外层 finally 统一发送 done。",
           "next": "浏览器 useDeepLearnSession。",
@@ -1438,7 +1436,7 @@
           "code": [
             "llm_chat_json"
           ],
-          "loc": "services/llm/client.py:429",
+          "loc": "services/llm/client.py:551",
           "recv": "步骤⑤判题 Prompt；步骤⑦重讲 Prompt。",
           "act": "JSON 模式返回判题结构；流式模式逐 token 返回重讲内容。",
           "next": "AssessmentPerQuestionOutput / 文本流",
@@ -1463,10 +1461,10 @@
             "state_machine"
           ],
           "hl": [
-            320,
-            321
+            340,
+            341
           ],
-          "loc": "services/deep_learn/service.py:320",
+          "loc": "services/deep_learn/service.py:340",
           "recv": "session.state = \"QUESTIONING\"。",
           "act": "decide_on_user_message 返回 Decision(EVALUATING, assess_per_question)；否则发 INVALID_STATE。",
           "next": "放行 → 追加对话到滑动窗口。",
@@ -1490,10 +1488,10 @@
             "persist_session"
           ],
           "hl": [
-            322,
-            326
+            332,
+            336
           ],
-          "loc": "services/deep_learn/service.py:322",
+          "loc": "services/deep_learn/service.py:332",
           "recv": "已有 8 条对话 + 新 user 回答。",
           "act": "拼接后切片 [-8:] 保持 8 条，_persist_session 先 UPDATE 写库再更新内存。",
           "next": "AssessmentFlow.run(ctx, content)。",
@@ -1518,11 +1516,11 @@
             "assessment_run"
           ],
           "hl": [
-            116,
-            138,
-            145
+            136,
+            158,
+            165
           ],
-          "loc": "agents/assessment_per_question.py:105",
+          "loc": "agents/assessment_per_question.py:125",
           "recv": "concept=\"链式法则\", answer, prev_wrong_count=1。",
           "act": "先拦截过短/抄题；调 LLM（temp=0.3）；normalize 将 quality_score<0.65 判错，wrong_count=2。",
           "next": "返回 AssessmentPerQuestionOutput。",
@@ -1594,14 +1592,13 @@
             "update_outcome"
           ],
           "hl": [
-            99,
-            102,
-            108,
-            130
+            103,
+            104,
+            133
           ],
-          "loc": "services/deep_learn/lesson_context.py:88",
+          "loc": "services/deep_learn/lesson_context.py:96",
           "recv": "session 当前状态 + 判题输出。",
-          "act": "dict.fromkeys 合并弱点去重；max(1,min(5,...)) 钳制难度；一次 UPDATE 写回 4 个字段。",
+          "act": "委托 concepttree.core 纯函数合并弱点去重、钳制难度 [1,5]，算出字段后一次 UPDATE 写回。",
           "next": "写入 deep_learn_sessions + user_learning_profile。",
           "term": "钳制（Clamp）：把数值限制在合法区间，难度最低 1、最高 5。",
           "diffs": [
@@ -1715,10 +1712,10 @@
           ],
           "hl": [
             304,
-            344,
-            345
+            354,
+            355
           ],
-          "loc": "routers/deep_learn.py:155 · service.py:344",
+          "loc": "routers/deep_learn.py:155 · service.py:354",
           "recv": "各 Flow yield 出的事件字典。",
           "act": "编码为 data: {...}\\n\\n，追踪耗时写 session_trace_events，外层 finally 统一发 done。",
           "next": "浏览器 useDeepLearnSession。",
@@ -1895,9 +1892,9 @@
           "label": "状态与窗口",
           "animate": "queue",
           "hl": [
-            320,
-            322,
-            326
+            330,
+            332,
+            336
           ]
         },
         {
@@ -1921,9 +1918,9 @@
           ],
           "label": "LLM 判题",
           "hl": [
-            116,
-            138,
-            145
+            126,
+            148,
+            155
           ]
         },
         {
@@ -2098,7 +2095,7 @@
           "code": [
             "llm_chat_json"
           ],
-          "loc": "services/llm/client.py:429",
+          "loc": "services/llm/client.py:551",
           "recv": "Prompt + 参数",
           "act": "统一重试与追踪",
           "next": "JSON / Token 流",

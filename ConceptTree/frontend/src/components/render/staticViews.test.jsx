@@ -1,7 +1,11 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { computeGraphBounds } from "../../utils/graphGeometry";
+import {
+  computeAdaptiveGraphLayout,
+  computeGraphBounds,
+  estimateNodeWidth,
+} from "../../utils/graphGeometry";
 import DiagramStaticView from "./DiagramStaticView";
 import GraphStaticView from "./GraphStaticView";
 import NoteStaticView from "./NoteStaticView";
@@ -63,6 +67,45 @@ describe("computeGraphBounds", () => {
       offsetX: 50,
       offsetY: 150,
     });
+  });
+});
+
+describe("adaptive graph layout for wide labels", () => {
+  const wideNodes = [
+    { id: "n1", name: "一元函数导数与极限定义" },
+    { id: "n2", name: "多元函数偏导数与梯度向量" },
+    { id: "n3", name: "多元复合函数链式法则" },
+    { id: "n4", name: "神经网络前向传播与计算图" },
+    { id: "n5", name: "计算图上的局部梯度回传" },
+  ];
+  const wideEdges = [
+    { from: "n1", to: "n2" },
+    { from: "n2", to: "n3" },
+    { from: "n3", to: "n5" },
+    { from: "n4", to: "n5" },
+  ];
+
+  it("estimates CJK labels wider than short ASCII labels", () => {
+    expect(estimateNodeWidth("多元函数偏导数与梯度向量")).toBeGreaterThan(
+      estimateNodeWidth("Gradient"),
+    );
+  });
+
+  it("spaces columns by actual node widths and keeps bounds unclipped", () => {
+    const positioned = computeAdaptiveGraphLayout(wideNodes, wideEdges, "n5");
+    const byId = new Map(positioned.map((n) => [n.id, n]));
+    const n2 = byId.get("n2");
+    const n3 = byId.get("n3");
+    const minGap = n2.x + n2.halfWidth + 40;
+    expect(n3.x - n3.halfWidth).toBeGreaterThanOrEqual(minGap);
+
+    const bounds = computeGraphBounds(positioned, 48);
+    for (const node of positioned) {
+      const left = node.x - node.halfWidth + bounds.offsetX;
+      const right = node.x + node.halfWidth + bounds.offsetX;
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(right).toBeLessThanOrEqual(bounds.width);
+    }
   });
 });
 

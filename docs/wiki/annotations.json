@@ -27,14 +27,14 @@
     "stream_message": {
       "summary": "深学协调者入口：先问状态机是否允许作答 → 持久化滑动窗口 → 转发给评估流 → finally 统一发 done。",
       "lines": {
-        "320": "纯函数 decide_on_user_message(session.state) 只根据当前状态算出 Decision，不碰数据库。",
-        "321": "只有 QUESTIONING（或 TESTING）状态才返回 assess_per_question；其余状态走 else 拒绝。",
-        "322": "把用户回答追加到 recent_turns 末尾，再用 [-8:] 截断，保持最多 8 条对话窗口。",
-        "326": "_persist_session 先执行 UPDATE deep_learn_sessions 提交，再把 new_turns 同步到内存 session 对象。",
-        "327": "把上下文与学生回答交给 AssessmentFlow.run，逐事件向外 yield。",
-        "331": "通过 session.state == TESTING 区分是单概念问答还是综合测试作答。",
-        "337": "状态非法（如正在讲课中）时返回 INVALID_STATE 错误帧，且不会写入对话记录。",
-        "344": "无论成功、业务拒绝还是异常，finally 都保证最后发送一帧 done，让前端结束 loading。"
+        "330": "纯函数 decide_on_user_message(session.state) 只根据当前状态算出 Decision，不碰数据库。",
+        "331": "只有 QUESTIONING（或 TESTING）状态才返回 assess_per_question；其余状态走 else 拒绝。",
+        "332": "把用户回答追加到 recent_turns 末尾，再用 [-8:] 截断，保持最多 8 条对话窗口。",
+        "336": "_persist_session 先执行 UPDATE deep_learn_sessions 提交，再把 new_turns 同步到内存 session 对象。",
+        "337": "把上下文与学生回答交给 AssessmentFlow.run，逐事件向外 yield。",
+        "341": "通过 session.state == TESTING 区分是单概念问答还是综合测试作答。",
+        "347": "状态非法（如正在讲课中）时返回 INVALID_STATE 错误帧，且不会写入对话记录。",
+        "354": "无论成功、业务拒绝还是异常，finally 都保证最后发送一帧 done，让前端结束 loading。"
       }
     },
     "persist_session": {
@@ -86,40 +86,39 @@
       }
     },
     "assessment_update": {
-      "summary": "学习者状态增量计算（纯函数）：弱点保序去重合并，难度按 delta 调整后钳制在 [1, 5]。",
+      "summary": "学习者状态增量适配：委托 concepttree.core.session.merge_assessment_update 完成弱点保序去重与难度 [1, 5] 钳制，与 CLI/MCP 共用同一套纯逻辑。",
       "lines": {
-        "99": "dict.fromkeys([*旧弱点, *新弱点]) 保留原顺序并自动去除重复弱点。",
-        "102": "用 max(1, min(5, 当前难度 + delta)) 把难度钳制在 1 到 5 之间，防止越界。",
-        "108": "返回冻结的 _AssessmentUpdate（仅包含弱点列表与难度两个派生值）。"
+        "103": "调用 concepttree.core.session.merge_assessment_update 纯函数（dict.fromkeys 保序去重弱点，max(1, min(5, ...)) 钳制难度）。",
+        "104": "把纯层计算结果包装为冻结的 _AssessmentUpdate（仅包含弱点列表与难度两个派生值）。"
       }
     },
     "update_outcome": {
-      "summary": "把一次判题产生的概念状态、连错数、弱点、难度打包成一个 fields 字典，合并为单次 UPDATE 写库。",
+      "summary": "把一次判题产生的概念状态、连错数、弱点、难度转换为 concepttree.core 的 ConceptOutcome，算出更新字段后合并为单次 UPDATE 写库。",
       "lines": {
-        "126": "浅拷贝 concepts_status 字典，只覆盖当前概念下标对应的状态。",
-        "130": "将连错数、概念状态、弱点、难度装进同一个 fields 字典，合并为一条 UPDATE。",
-        "138": "通过 persist（即 _persist_session）一次提交数据库并同步内存。"
+        "122": "把 Web 层的 _AssessmentUpdate 转换为 concepttree.core 的 AssessmentUpdate 值对象。",
+        "126": "组装不可变的 ConceptOutcome（概念下标、状态、连错数、增量、下一状态）。",
+        "133": "调用 concept_outcome_fields 纯函数计算更新字段，再通过 persist（即 _persist_session）一次提交数据库并同步内存。"
       }
     },
     "agent_judge": {
-      "summary": "单题判题 Agent：先本地启发式拦截敷衍回答，再调 LLM JSON 模式判题，最后校准分数与连错计数。",
+      "summary": "单题判题 Agent：先本地启发式拦截敷衍回答，再通过注入或默认的 LLM 客户端判题，最后校准分数与连错计数。",
       "lines": {
-        "116": "不调模型先做两道检查：回答过短（_looks_too_thin）或直接照抄题目（_looks_like_question_copy）。",
-        "119": "命中拦截时直接返回本地生成的拒绝反馈，省去一次 LLM 调用，wrong_count 照常 +1。",
-        "125": "加载 deep_learn_assessment_per_question.json，并追加中英文输出与保持 JSON 键名不变的指令。",
-        "138": "调用 UnifiedLLMClient.chat_json，temperature=0.3 降低判题随机性，max_tokens=800。",
-        "144": "用 Pydantic 把模型返回的 dict 校验为 AssessmentPerQuestionOutput。",
-        "145": "normalize 校准：quality_score < 0.65 强制判错，wrong_count = prev_wrong_count + 1，delta 限制在 -1/0/1。",
-        "153": "模型超时或返回非法 JSON 时兜底判为未通过，wrong_count + 1，保证流程不卡死。"
+        "136": "不调模型先做两道检查：回答过短（_looks_too_thin）或直接照抄题目（_looks_like_question_copy）。",
+        "139": "命中拦截时直接返回本地生成的拒绝反馈，省去一次 LLM 调用，wrong_count 照常 +1。",
+        "145": "加载 deep_learn_assessment_per_question.json，并追加中英文输出与保持 JSON 键名不变的指令。",
+        "158": "通过 self._llm（优先使用外部注入的客户端，未注入时回退全局单例）调用 chat_json，temperature=0.3，max_tokens=800。",
+        "163": "模型超时或返回非法 JSON 时兜底判为未通过，wrong_count + 1，保证流程不卡死。",
+        "164": "用 Pydantic 把模型返回的 dict 校验为 AssessmentPerQuestionOutput。",
+        "165": "normalize 校准：quality_score < 0.65 强制判错，wrong_count = prev_wrong_count + 1，delta 限制在 -1/0/1。"
       }
     },
     "llm_chat_json": {
       "summary": "JSON 模式模型调用：强制模型返回 JSON Object，并统一把解析失败转成 LLMServiceError。",
       "lines": {
-        "444": "底层调用 self.chat，进入统一的 Provider 选择、超时与重试逻辑。",
-        "447": "传入 response_format={'type': 'json_object'}，要求兼容模型只输出合法 JSON。",
-        "453": "json.loads(..., strict=False) 兼容模型输出中的换行符，返回 Python dict。",
-        "454": "若模型仍输出了非 JSON 文本，包装成 LLMServiceError 交给上层 Agent 兜底。"
+        "566": "底层调用 self.chat，进入统一的 Provider 选择、超时与重试逻辑。",
+        "569": "传入 response_format={'type': 'json_object'}，要求兼容模型只输出合法 JSON。",
+        "575": "json.loads(..., strict=False) 兼容模型输出中的换行符，返回 Python dict。",
+        "576": "若模型仍输出了非 JSON 文本，包装成 LLMServiceError 交给上层 Agent 兜底。"
       }
     },
     "teaching_run": {
@@ -154,11 +153,11 @@
     "main_app": {
       "summary": "全局 HTTP 中间件：为每个请求生成/透传 request_id，记录路由耗时并输出结构化访问日志。",
       "lines": {
-        "94": "优先复用前端传入的 X-Request-ID，否则生成 uuid，挂在 request.state 上供路由和追踪读取。",
-        "96": "call_next(request) 把请求交给后续中间件与命中的 APIRouter。",
-        "97": "计算整个请求在应用内的耗时（毫秒）。",
-        "99": "record_request 记录方法、路由模板、状态码与耗时，供管理后台系统健康页统计。",
-        "119": "把同一个 request_id 写进响应头 X-Request-ID，前端报错时可凭它直接检索后端日志。"
+        "101": "优先复用前端传入的 X-Request-ID，否则生成 uuid，挂在 request.state 上供路由和追踪读取。",
+        "103": "call_next(request) 把请求交给后续中间件与命中的 APIRouter。",
+        "104": "计算整个请求在应用内的耗时（毫秒）。",
+        "106": "record_request 记录方法、路由模板、状态码与耗时，供管理后台系统健康页统计。",
+        "126": "把同一个 request_id 写进响应头 X-Request-ID，前端报错时可凭它直接检索后端日志。"
       }
     },
     "graph_status": {
@@ -176,7 +175,7 @@
     "ai_facade": {
       "summary": "AI 统一门面：对外提供解析/生成/聊天入口，内部按首次访问惰性创建图谱流水线与聊天子服务。",
       "lines": {
-        "42": "获取统一的 UnifiedLLMClient 单例（内部 Provider 采用惰性 SDK 初始化）。",
+        "42": "优先使用外部注入的 llm_client（供 CLI/MCP BYOK 场景使用），未注入时回退 UnifiedLLMClient 全局单例。",
         "43": "获取 SearchService 单例，用于资源推荐与联网聊天。",
         "46": "_graph 属性首次访问时才构造 GraphGenerationPipeline 并缓存。",
         "54": "_chat 属性首次访问时才构造 ContextualChatService 并缓存。"

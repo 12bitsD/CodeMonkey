@@ -15,6 +15,7 @@ CodeMonkey/
 │   │   ├── models.py     所有 Pydantic 模型（唯一真相）
 │   │   ├── database.py   DB 连接（psycopg2，? → %s 占位符转换）
 │   │   ├── config.py     Settings dataclass，从 .env 读取
+│   │   ├── concepttree/  Agent Harness 包（core 纯层 / cli / render / mcp_server）
 │   │   ├── routers/      auth / user / plans / graph / notes / stats / ai
 │   │   ├── services/     ai_service.py + llm/(client/providers/configs)
 │   │   └── utils/        auth.py / password.py / id_generator.py
@@ -27,10 +28,11 @@ CodeMonkey/
 │           ├── hooks/    useGraphInteraction.js / useDeepLearnSession.js
 │           ├── config/   api.js、locales.js（zh-CN/en-US 语言常量唯一真相）
 │           └── utils/    纯函数工具（planDisplay.js 等，Bits pure 层，禁止 IO）
-└── docs/
-    ├── spec/             AI 必读合同（本目录）
-    ├── architecture/     设计文档（按需注入）
-    └── devlog/           Session 日志
+├── docs/
+│   ├── spec/             AI 必读合同（本目录）
+│   ├── architecture/     设计文档（按需注入）
+│   └── devlog/           Session 日志
+└── skills/concepttree/   给外部 Agent 的 Harness 使用说明（SKILL.md）
 ```
 
 ---
@@ -172,6 +174,16 @@ routers/ai.py → services/ai_service.py → services/llm/client.py
 ```
 
 Prompt 配置在 `services/llm/configs/*.json`，不需要改代码就能调 Prompt。
+
+### 5.3 Agent Harness（CLI / MCP / 无头渲染）
+
+`ConceptTree/backend/concepttree/` 将规划与深入学习能力以无状态节点暴露给外部 Agent：
+
+- **分层**：`concepttree/core/**` 为 Bits `pure = true` 层（会话状态流转，禁止 FastAPI/psycopg2/数据库/LLM SDK）；`cli/catalog.py` 汇总全部 18 个 `CommandSpec`（输入输出均为 Pydantic 模型），同时供 Typer CLI 与 `mcp_server.py`（官方 `mcp 2.x`）复用。
+- **CLI**：`concepttree <cmd> --input '<json>'`（或文件 / `-` stdin），成功输出 `{success: true, data}`，失败以退出码 1 输出 `{success: false, error: {code, message}}`；`concepttree schema <cmd>` 导出 JSON Schema。
+- **会话状态**：`session init` / `session decide` 不调 LLM；`teach`、`assess-answer`、`generate-quiz`、`judge-quiz`、`generate-note` 等支持 `--state session.json` 自动读写会话。
+- **渲染**：前端 `npm run build:render` 通过 `vite.render.config.js` 构建 IIFE 静态包到 `concepttree/render/assets/`（纯视图在 `frontend/src/components/render/`，纯几何在 `frontend/src/utils/graphGeometry.js`）；`concepttree render graph|diagram|note` 及 `--render` 开关通过 Python Playwright（`pyproject.toml` 的 `[render]` extra）生成 2x PNG 与单文件 HTML。
+- **入口**：`pip install "concepttree-harness[render,mcp]"` 后提供 `concepttree` 与 `concepttree-mcp` 两个命令。
 
 ### 5.3 节点状态变更（完整链路）
 

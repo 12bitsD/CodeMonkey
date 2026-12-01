@@ -1,11 +1,12 @@
 import { useMemo } from "react";
 
 import {
+  computeAdaptiveGraphLayout,
   computeEdgeGeometries,
   computeGraphBounds,
+  estimateNodeWidth,
   normalizeGraphEdges,
 } from "../../utils/graphGeometry";
-import { calculateLayout } from "../../utils/layoutEngine";
 import {
   EdgeLayer,
   NodeStatusIcon,
@@ -25,15 +26,16 @@ function positionNodes(plan, edges) {
   const nodes = plan.nodes || [];
   const targetNodeId =
     plan.targetNodeId || nodes.find((node) => node.isTarget)?.id;
-  const positions = hasExplicitPositions(nodes)
-    ? {}
-    : calculateLayout(nodes, edges, targetNodeId);
-  return nodes.map((node) => {
-    const pos = positions[node.id] || { x: node.x || 0, y: node.y || 0 };
+  const positioned = hasExplicitPositions(nodes)
+    ? nodes
+    : computeAdaptiveGraphLayout(nodes, edges, targetNodeId);
+  return positioned.map((node) => {
+    const width = node.halfWidth ? node.width : estimateNodeWidth(node.name);
     return {
+      status: "unlearned",
       ...node,
-      ...pos,
-      status: node.status || "unlearned",
+      width,
+      halfWidth: width / 2,
       isTarget: Boolean(node.isTarget ?? node.id === targetNodeId),
     };
   });
@@ -90,7 +92,7 @@ export default function GraphStaticView({ plan, language = "zh-CN" }) {
   const nodes = useMemo(() => positionNodes(plan || {}, edges), [plan, edges]);
   const nodeMap = new Map(nodes.map((node) => [node.id, node]));
   const edgeGeometries = computeEdgeGeometries(edges, nodeMap);
-  const bounds = computeGraphBounds(nodes, 120);
+  const bounds = computeGraphBounds(nodes, 64);
   const learnedCount = nodes.filter((node) => node.status === "learned").length;
   const fallbackTitle = language === "zh-CN" ? "学习路径图谱" : "Learning Path";
 

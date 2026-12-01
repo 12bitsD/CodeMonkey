@@ -88,7 +88,8 @@ ConceptTree 是一个**学习路径生成器**，能将任何学习目标转化�
 
 ```
 📁 ConceptTree/
-├── 📁 backend/                ← FastAPI 应用
+├── 📁 backend/                ← FastAPI 应用 + concepttree Harness 包
+│   ├── concepttree/           ← 无状态核心 core / CLI / Playwright 渲染桥 / MCP 服务
 │   ├── routers/               ← API 端点
 │   ├── services/deep_learn/   ← 深入学习编排、可视化决策与图片存储
 │   ├── services/llm/          ← LLM 与图像模型客户端
@@ -166,7 +167,31 @@ IMAGE_TIMEOUT=300
 
 图像配置不是普通教学流程的前置条件。系统会优先使用轻量的交互式教学图，只有学习者点击“生成演示图”后才会调用图像 API。
 
-### 2. 启动服务
+### 2. 作为 Agent Harness 使用（CLI / MCP / 渲染图片）
+
+ConceptTree 的两条核心工作流（三阶段图谱生成 + 12 状态深入学习）已封装为无状态能力节点，可被 Claude Code、Kimi Code 等外部 Agent 直接调用（自带 `LLM_API_KEY`，无需数据库账号）：
+
+```bash
+cd ConceptTree/backend
+pip install -e ".[render,mcp]"
+playwright install chromium   # 仅首次渲染 PNG 需要
+
+# 一条命令生成学习图谱 + PNG 图片 + 独立 HTML
+concepttree plan generate --render --out-dir ./out \
+  --input '{"interpretation": "理解反向传播的计算过程", "language": "zh-CN"}'
+
+# 零成本教学规则决策（不调 LLM），配合 teach / assess-answer 驱动深入学习
+concepttree session init --state session.json --input '{"node_id": "n1", "what_list": ["链式法则"]}'
+concepttree session decide --state session.json --input '{"event": {"kind": "command", "command": "continue"}}'
+
+# 查看任意节点的输入输出 Schema / 启动 MCP 服务
+concepttree schema plan-generate
+concepttree-mcp
+```
+
+面向外部 Agent 的完整编排指南见 [`skills/concepttree/SKILL.md`](./skills/concepttree/SKILL.md)。前端静态视图变更后，在 `ConceptTree/frontend` 执行 `npm run build:render` 重新生成渲染资源包。
+
+### 3. 启动 Web 服务
 
 回到仓库根目录后运行：
 
