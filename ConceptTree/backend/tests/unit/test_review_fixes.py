@@ -231,7 +231,7 @@ def test_cli_unknown_command_returns_json_envelope() -> None:
 
 
 def test_cli_missing_playwright_returns_json_guidance(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     import builtins
 
@@ -248,6 +248,8 @@ def test_cli_missing_playwright_returns_json_guidance(
         [
             "render",
             "graph",
+            "--out-dir",
+            str(tmp_path),
             "--input",
             '{"nodes": [{"id": "n1", "name": "A"}]}',
         ],
