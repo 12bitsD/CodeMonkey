@@ -7,6 +7,7 @@ from models_deep_learn import (
     TeachingOutput,
 )
 from models_memory import DiagramSpec, VisualDecision
+import services.deep_learn.lesson_context as lesson_context_module
 import services.deep_learn.service as service_module
 from services.deep_learn.service import DeepLearnService
 from services.deep_learn.stream_events import _split_text_for_streaming, _sse
@@ -478,6 +479,7 @@ async def test_question_events_include_learning_and_quiz_progress(monkeypatch):
             return False
 
     service = DeepLearnService()
+    service.memory_builder = lambda *_args, **_kwargs: ""
 
     async def fake_stream_run(**_kwargs):
         yield {"type": "content", "text": "核心讲解"}
@@ -503,10 +505,13 @@ async def test_question_events_include_learning_and_quiz_progress(monkeypatch):
     async def fake_questions(*_args, **_kwargs):
         return ["题一", "题二", "题三"]
 
-    monkeypatch.setattr(service_module, "_generate_test_questions", fake_questions)
-    quiz_events = await _collect(service._run_generate_test(
+    monkeypatch.setattr(
+        lesson_context_module, "_generate_test_questions", fake_questions
+    )
+    quiz_events = await _collect(service.stream_command(
         _session("CONFIRMING_TEST"),
         {"node_name": "节点", "node_why": "", "what_list": ["概念"]},
+        "confirm_test",
     ))
     quiz_question = next(event for event in quiz_events if '"type": "questions"' in event)
     assert '"stage": "test"' in quiz_question

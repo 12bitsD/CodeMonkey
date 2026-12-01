@@ -87,7 +87,13 @@ class TeachingFlow:
                 yield _sse("chunk", text=chunk)
                 await asyncio.sleep(0)
         if output.questions:
-            yield _sse("questions", items=output.questions)
+            yield _sse(
+                "questions",
+                items=output.questions,
+                stage="concept",
+                index=idx,
+                total=len(ctx.display_concepts()),
+            )
         yield _enter_questioning(ctx.session, idx, output, self._persist)
         async for event in self._emit_visual_decision(
             ctx, current_concept, output

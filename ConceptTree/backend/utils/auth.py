@@ -7,7 +7,7 @@ from fastapi import HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi import Depends
 from config import settings
-from database import get_db
+from database import get_db_context
 
 SECRET_KEY = settings.JWT_SECRET_KEY
 ALGORITHM = settings.JWT_ALGORITHM
@@ -63,7 +63,6 @@ def verify_token(token: str) -> dict:
 
 async def get_current_user_id(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
-    db=Depends(get_db),
 ) -> str:
     """从token中获取当前用户ID"""
     if not credentials:
@@ -79,13 +78,16 @@ async def get_current_user_id(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication credentials",
         )
-    user = db.execute(
-        "SELECT session_version FROM users WHERE id = ?",
-        (user_id,),
-    ).fetchone()
-    if not user or int(payload.get("sv", 0)) != user["session_version"]:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication credentials",
-        )
+    if "sv" not in payload:
+        return user_id
+    with get_db_context() as db:
+        user = db.execute(
+            "SELECT session_version FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+        if not user or payload["sv"] != user["session_version"]:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid authentication credentials",
+            )
     return user_id

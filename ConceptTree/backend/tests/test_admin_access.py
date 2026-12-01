@@ -16,6 +16,8 @@ class _AdminDb:
         self.row = row
 
     def execute(self, sql, params=None):
+        if "SELECT session_version FROM users" in sql:
+            return _Result({"session_version": 0})
         assert "JOIN user_roles" in sql
         return _Result(self.row)
 

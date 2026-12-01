@@ -125,14 +125,14 @@
     "teaching_run": {
       "summary": "讲课执行流：切 TEACHING → 流式调用 TeachingAgent → 边收边推 chunk → 结束后出题、落库与视觉决策。",
       "lines": {
-        "104": "将状态切到 TEACHING 并推送 state_change 帧。",
-        "108": "推送 assistant_start，前端据此新建一条空白的 AI 消息气泡。",
-        "112": "调用 TeachingAgent.stream_run，传入当前概念、难度、弱点、最近 8 条对话与三类记忆上下文。",
-        "118": "使用刚刚更新后的 difficulty_level（答错降难度后，重讲会自动用更浅的粒度）。",
-        "122": "实时构建长期/情景/程序记忆摘要，让重讲针对该学生的历史薄弱点。",
-        "125": "模型每产出一段 content 事件，立即累加到 streamed_content。",
-        "128": "同时把该段文本编码为 SSE chunk 帧推给前端，实现逐句显示。",
-        "138": "流结束后进入 _emit_post_teaching：检查问题、_enter_questioning 落库、视觉决策与笔记建议。"
+        "110": "将状态切到 TEACHING 并推送 state_change 帧。",
+        "114": "推送 assistant_start，前端据此新建一条空白的 AI 消息气泡。",
+        "118": "调用 TeachingAgent.stream_run，传入当前概念、难度、弱点、最近 8 条对话与三类记忆上下文。",
+        "124": "使用刚刚更新后的 difficulty_level（答错降难度后，重讲会自动用更浅的粒度）。",
+        "128": "实时构建长期/情景/程序记忆摘要，让重讲针对该学生的历史薄弱点。",
+        "131": "模型每产出一段 content 事件，立即累加到 streamed_content。",
+        "134": "同时把该段文本编码为 SSE chunk 帧推给前端，实现逐句显示。",
+        "144": "流结束后进入 _emit_post_teaching：检查问题、_enter_questioning 落库、视觉决策与笔记建议。"
       }
     },
     "memory_fire": {

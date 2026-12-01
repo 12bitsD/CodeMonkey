@@ -632,7 +632,7 @@ def _persist_session(session: SessionState, **fields: Any) -> None:
 - **收到什么**：_LessonContext + TeachingMode
 - **做什么**：调 TeachingAgent 流式生成 → 推 chunk → 落库对话 → 视觉决策 → 笔记建议。
 - **交给谁**：SSE chunk / questions / diagram
-- **代码位置**：`services/deep_learn/teaching_flow.py:100`
+- **代码位置**：`services/deep_learn/teaching_flow.py:106`
 - **术语白话**：TeachingMode：normal / expand / reteach / review_weak / probe_stuck。
 - **数据变化**：`recent_turns += assistant + questions`
 
@@ -1181,7 +1181,7 @@ def _apply_concept_outcome(
 - **收到什么**：teach_mode="probe_stuck"。
 - **做什么**：换角度流式重讲当前概念，切句推送 chunk，附检查问题，状态切回 QUESTIONING。
 - **交给谁**：SSE 帧流芯片链 → done。
-- **代码位置**：`services/deep_learn/teaching_flow.py:100`
+- **代码位置**：`services/deep_learn/teaching_flow.py:106`
 - **术语白话**：切句：按标点把长讲解分成小段，学生边读边收。
 - **数据变化**：`W state: TEACHING → QUESTIONING`；`W recent_turns += assistant + questions`
 

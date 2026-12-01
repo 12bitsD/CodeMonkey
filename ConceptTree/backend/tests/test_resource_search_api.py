@@ -259,8 +259,8 @@ def test_search_node_resources_retries_when_cache_write_connection_drops(
     monkeypatch.setattr(graph_router, "get_ai_service", lambda: FakeAIService())
     monkeypatch.setattr(graph_router, "get_db_context", fake_get_db_context)
     monkeypatch.setattr(
-        graph_router,
-        "_ensure_resource_search_cache_column",
+        graph_router._resource_search_guard,
+        "ensure",
         lambda db: None,
     )
 

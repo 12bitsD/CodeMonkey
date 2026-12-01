@@ -235,7 +235,13 @@ async def _generate_test_stream(
         test_current_index=0,
         test_results=[],
     )
-    yield _sse("questions", items=[questions[0]])
+    yield _sse(
+        "questions",
+        items=[questions[0]],
+        stage="test",
+        index=0,
+        total=len(questions),
+    )
 
 
 def _fail_session(

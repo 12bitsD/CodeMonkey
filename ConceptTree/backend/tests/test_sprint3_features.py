@@ -478,8 +478,8 @@ class TestConfigs:
 # ---------------------------------------------------------------------------
 
 
-@pytest.fixture(scope="module")
-def _make_ai_app(s3_db_schema):
+@pytest.fixture()
+def _make_ai_app(s3_db_schema, monkeypatch):
     """Create isolated FastAPI mini-app for AI Sprint3 routes."""
     import sys
 
@@ -489,9 +489,11 @@ def _make_ai_app(s3_db_schema):
     from database import DbSession
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
+    import routers.ai as ai_module
     from routers.ai import router as ai_router
     from utils.auth import get_current_user_id
-    from database import get_db
+
+    get_db = ai_module.get_db
 
     # Create a test user and plan/node in the schema
     url = _require_db_url()
@@ -525,6 +527,19 @@ def _make_ai_app(s3_db_schema):
     app.dependency_overrides[get_current_user_id] = _override_auth
     app.include_router(ai_router)
 
+    class FakeAIService:
+        async def explain_topic_stream(self, **_kwargs):
+            yield "测试解释"
+
+        async def prepare_chat_session(self, **_kwargs):
+            return {"language": "zh-CN"}
+
+        async def stream_chat_session(self, _session):
+            yield "测试回答"
+
+    monkeypatch.setattr(
+        "routers.ai.get_ai_service", lambda: FakeAIService()
+    )
     client = TestClient(app)
     conn.close()
     return client, uid, pid, nid

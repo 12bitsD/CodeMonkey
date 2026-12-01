@@ -119,7 +119,13 @@ class TestFlow:
             yield _state_change_sse(EVALUATING_TEST, TESTING)
             questions = session.test_questions
             next_q = questions[new_idx] if new_idx < len(questions) else ""
-            yield _sse("questions", items=[next_q])
+            yield _sse(
+                "questions",
+                items=[next_q],
+                stage="test",
+                index=new_idx,
+                total=len(questions),
+            )
             return
 
         self._persist(

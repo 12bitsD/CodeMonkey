@@ -85,6 +85,9 @@ def client(test_schema: str):
 
 @pytest.fixture(autouse=True)
 def reset_database(request):
+    from utils.limiter import limiter
+
+    limiter.reset()
     if request.node.get_closest_marker("no_db"):
         yield
         return

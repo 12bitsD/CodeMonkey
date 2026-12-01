@@ -638,7 +638,7 @@
           "code": [
             "teaching_run"
           ],
-          "loc": "services/deep_learn/teaching_flow.py:100",
+          "loc": "services/deep_learn/teaching_flow.py:106",
           "recv": "_LessonContext + TeachingMode",
           "act": "调 TeachingAgent 流式生成 → 推 chunk → 落库对话 → 视觉决策 → 笔记建议。",
           "next": "SSE chunk / questions / diagram",
@@ -1228,11 +1228,11 @@
             "teaching_run"
           ],
           "hl": [
-            104,
-            112,
-            128
+            110,
+            118,
+            134
           ],
-          "loc": "services/deep_learn/teaching_flow.py:100",
+          "loc": "services/deep_learn/teaching_flow.py:106",
           "recv": "teach_mode=\"probe_stuck\"。",
           "act": "换角度流式重讲当前概念，切句推送 chunk，附检查问题，状态切回 QUESTIONING。",
           "next": "SSE 帧流芯片链 → done。",

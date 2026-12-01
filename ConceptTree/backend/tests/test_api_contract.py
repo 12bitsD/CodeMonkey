@@ -7,6 +7,68 @@ Run with: pytest tests/test_api_contract.py -v
 """
 
 
+import json
+
+
+def _use_fake_ai(monkeypatch):
+    from models import (
+        ClarifyGoalAIResult,
+        ClarifyGoalResponse,
+        GenerateGraphAIResult,
+        GenerateGraphResponse,
+        GraphNode,
+        ParseGoalAIResult,
+        ParseGoalResponse,
+    )
+
+    class Service:
+        async def parse_goal(self, *_args, **_kwargs):
+            return ParseGoalAIResult(
+                success=True,
+                data=ParseGoalResponse(
+                    interpretation="goal",
+                    backgroundSummary=[],
+                    suggestedNodeCount=1,
+                    shouldSplit=False,
+                ),
+            )
+
+        async def generate_graph(self, **_kwargs):
+            return GenerateGraphAIResult(
+                success=True,
+                data=GenerateGraphResponse(
+                    interpretation="goal",
+                    nodes=[GraphNode(
+                        id="n1", name="N1", isTarget=True,
+                        why="", what=[], mastery=[], prompt="", resources=[],
+                    )],
+                    edges=[],
+                    targetNodeId="n1",
+                ),
+            )
+
+        async def clarify_goal(self, **_kwargs):
+            return ClarifyGoalAIResult(
+                success=True,
+                data=ClarifyGoalResponse(
+                    interpretation="updated goal",
+                    isLargeChange=False,
+                    suggestion="modify",
+                    reason="focused change",
+                ),
+            )
+
+    monkeypatch.setattr("routers.ai.get_ai_service", lambda: Service())
+
+
+def _sse_events(response):
+    return [
+        json.loads(line.removeprefix("data: ").strip())
+        for line in response.text.splitlines()
+        if line.startswith("data: ")
+    ]
+
+
 class TestAuthContract:
     """Test /api/auth/* endpoints match frontend expectations"""
 
@@ -363,8 +425,9 @@ class TestNotesContract:
 class TestAIContract:
     """Test /api/ai/* endpoints match frontend expectations"""
 
-    def test_parse_goal_request_format(self, client, auth_headers_a):
+    def test_parse_goal_request_format(self, client, auth_headers_a, monkeypatch):
         """Frontend sends: {input, userBackground: {occupation, education, programmingLevel, mathLevel, abilities, masteredKnowledge}}"""
+        _use_fake_ai(monkeypatch)
         resp = client.post(
             "/api/ai/parse-goal",
             headers=auth_headers_a,
@@ -389,8 +452,9 @@ class TestAIContract:
         assert "suggestedNodeCount" in data
         assert "shouldSplit" in data
 
-    def test_generate_graph_request_format(self, client, auth_headers_a):
+    def test_generate_graph_request_format(self, client, auth_headers_a, monkeypatch):
         """Frontend sends: {input, interpretation, userBackground}"""
+        _use_fake_ai(monkeypatch)
         resp = client.post(
             "/api/ai/generate-graph",
             headers=auth_headers_a,
@@ -408,16 +472,17 @@ class TestAIContract:
             },
         )
         assert resp.status_code == 200
-        body = resp.json()
-        assert body["success"] is True
-        data = body["data"]
-        assert "interpretation" in data
-        assert "nodes" in data
-        assert "edges" in data
-        assert "targetNodeId" in data
+        events = _sse_events(resp)
+        assert [event["type"] for event in events] == ["meta", "node", "edges", "done"]
+        meta = events[0]
+        assert "interpretation" in meta
+        assert "targetNodeId" in meta
+        assert events[1]["node"]["id"] == "n1"
+        assert "edges" in events[2]
 
-    def test_clarify_goal_request_format(self, client, auth_headers_a):
+    def test_clarify_goal_request_format(self, client, auth_headers_a, monkeypatch):
         """Frontend sends: {originalGoal, newGoal, planId?}"""
+        _use_fake_ai(monkeypatch)
         resp = client.post(
             "/api/ai/clarify-goal",
             headers=auth_headers_a,
@@ -565,19 +630,20 @@ class TestEdgeFieldContract:
         edge = edges[0]
         assert "from_node" in edge
         assert "to_node" in edge
-        assert edge["from_node"] == "n1"
-        assert edge["to_node"] == "n2"
+        assert edge["from_node"] == f"{plan_id}_n1"
+        assert edge["to_node"] == f"{plan_id}_n2"
 
 
 class TestUserBackgroundFieldContract:
     """Test userBackground field naming consistency"""
 
     def test_parse_goal_accepts_all_background_fields(
-        self, client, auth_headers_a
+        self, client, auth_headers_a, monkeypatch
     ):
         """Frontend sends all 6 fields in userBackground
         Backend should accept: occupation, education, programmingLevel, mathLevel, abilities, masteredKnowledge
         """
+        _use_fake_ai(monkeypatch)
         resp = client.post(
             "/api/ai/parse-goal",
             headers=auth_headers_a,
@@ -600,9 +666,10 @@ class TestUserBackgroundFieldContract:
         assert resp.json()["success"] is True
 
     def test_generate_graph_accepts_all_background_fields(
-        self, client, auth_headers_a
+        self, client, auth_headers_a, monkeypatch
     ):
         """Frontend sends all 6 fields in userBackground for generate-graph too"""
+        _use_fake_ai(monkeypatch)
         resp = client.post(
             "/api/ai/generate-graph",
             headers=auth_headers_a,
@@ -620,4 +687,6 @@ class TestUserBackgroundFieldContract:
             },
         )
         assert resp.status_code == 200
-        assert resp.json()["success"] is True
+        events = _sse_events(resp)
+        assert events[-1]["type"] == "done"
+        assert not [event for event in events if event["type"] == "error"]

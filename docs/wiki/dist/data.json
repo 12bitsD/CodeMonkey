@@ -184,20 +184,20 @@
     },
     "teaching_run": {
       "path": "ConceptTree/backend/services/deep_learn/teaching_flow.py",
-      "start": 100,
-      "end": 145,
-      "def_start": 100,
+      "start": 106,
+      "end": 151,
+      "def_start": 106,
       "hl": [
-        104,
-        108,
-        112,
+        110,
+        114,
         118,
-        122,
-        125,
+        124,
         128,
-        138
+        131,
+        134,
+        144
       ],
-      "code": " 100      async def run(\n 101          self, ctx: _LessonContext, mode: TeachingMode\n 102      ) -> AsyncGenerator[str, None]:\n 103          session = ctx.session\n 104          yield self._enter_state(session, TEACHING)\n 105          idx = session.current_concept_index\n 106          current_concept = ctx.current_concept()\n 107  \n 108          yield _sse(\"assistant_start\")\n 109          streamed_content = \"\"\n 110          try:\n 111              output = None\n 112              async for item in self._service.teaching_agent.stream_run(\n 113                  node_name=ctx.node_meta[\"node_name\"],\n 114                  node_why=ctx.node_meta[\"node_why\"],\n 115                  current_concept=current_concept,\n 116                  concept_index=idx,\n 117                  total_concepts=len(ctx.display_concepts()),\n 118                  difficulty_level=session.difficulty_level,\n 119                  weak_points=session.weak_points,\n 120                  recent_turns=session.recent_turns[-RECENT_TURNS_WINDOW:],\n 121                  mode=mode,\n 122                  memory_context=self._build_memory(session),\n 123                  language=ctx.language,\n 124              ):\n 125                  if item.get(\"type\") == \"content\":\n 126                      text = item.get(\"text\", \"\")\n 127                      streamed_content += text\n 128                      yield _sse(\"chunk\", text=text)\n 129                  elif item.get(\"type\") == \"done\":\n 130                      output = item.get(\"output\")\n 131              if output is None:\n 132                  raise ValueError(\"teaching stream ended without output\")\n 133          except _TEACHING_ERRORS as error:\n 134              logger.error(\"TeachingAgent.run raised: %s\", error)\n 135              yield _error_sse(AI_ERROR, error)\n 136              return\n 137  \n 138          async for event in self._emit_post_teaching(\n 139              ctx,\n 140              idx=idx,\n 141              current_concept=current_concept,\n 142              output=output,\n 143              streamed_content=streamed_content,\n 144          ):\n 145              yield event"
+      "code": " 106      async def run(\n 107          self, ctx: _LessonContext, mode: TeachingMode\n 108      ) -> AsyncGenerator[str, None]:\n 109          session = ctx.session\n 110          yield self._enter_state(session, TEACHING)\n 111          idx = session.current_concept_index\n 112          current_concept = ctx.current_concept()\n 113  \n 114          yield _sse(\"assistant_start\")\n 115          streamed_content = \"\"\n 116          try:\n 117              output = None\n 118              async for item in self._service.teaching_agent.stream_run(\n 119                  node_name=ctx.node_meta[\"node_name\"],\n 120                  node_why=ctx.node_meta[\"node_why\"],\n 121                  current_concept=current_concept,\n 122                  concept_index=idx,\n 123                  total_concepts=len(ctx.display_concepts()),\n 124                  difficulty_level=session.difficulty_level,\n 125                  weak_points=session.weak_points,\n 126                  recent_turns=session.recent_turns[-RECENT_TURNS_WINDOW:],\n 127                  mode=mode,\n 128                  memory_context=self._build_memory(session),\n 129                  language=ctx.language,\n 130              ):\n 131                  if item.get(\"type\") == \"content\":\n 132                      text = item.get(\"text\", \"\")\n 133                      streamed_content += text\n 134                      yield _sse(\"chunk\", text=text)\n 135                  elif item.get(\"type\") == \"done\":\n 136                      output = item.get(\"output\")\n 137              if output is None:\n 138                  raise ValueError(\"teaching stream ended without output\")\n 139          except _TEACHING_ERRORS as error:\n 140              logger.error(\"TeachingAgent.run raised: %s\", error)\n 141              yield _error_sse(AI_ERROR, error)\n 142              return\n 143  \n 144          async for event in self._emit_post_teaching(\n 145              ctx,\n 146              idx=idx,\n 147              current_concept=current_concept,\n 148              output=output,\n 149              streamed_content=streamed_content,\n 150          ):\n 151              yield event"
     },
     "memory_fire": {
       "path": "ConceptTree/backend/services/deep_learn/memory/update_service.py",
@@ -393,14 +393,14 @@
     "teaching_run": {
       "summary": "讲课执行流：切 TEACHING → 流式调用 TeachingAgent → 边收边推 chunk → 结束后出题、落库与视觉决策。",
       "lines": {
-        "104": "将状态切到 TEACHING 并推送 state_change 帧。",
-        "108": "推送 assistant_start，前端据此新建一条空白的 AI 消息气泡。",
-        "112": "调用 TeachingAgent.stream_run，传入当前概念、难度、弱点、最近 8 条对话与三类记忆上下文。",
-        "118": "使用刚刚更新后的 difficulty_level（答错降难度后，重讲会自动用更浅的粒度）。",
-        "122": "实时构建长期/情景/程序记忆摘要，让重讲针对该学生的历史薄弱点。",
-        "125": "模型每产出一段 content 事件，立即累加到 streamed_content。",
-        "128": "同时把该段文本编码为 SSE chunk 帧推给前端，实现逐句显示。",
-        "138": "流结束后进入 _emit_post_teaching：检查问题、_enter_questioning 落库、视觉决策与笔记建议。"
+        "110": "将状态切到 TEACHING 并推送 state_change 帧。",
+        "114": "推送 assistant_start，前端据此新建一条空白的 AI 消息气泡。",
+        "118": "调用 TeachingAgent.stream_run，传入当前概念、难度、弱点、最近 8 条对话与三类记忆上下文。",
+        "124": "使用刚刚更新后的 difficulty_level（答错降难度后，重讲会自动用更浅的粒度）。",
+        "128": "实时构建长期/情景/程序记忆摘要，让重讲针对该学生的历史薄弱点。",
+        "131": "模型每产出一段 content 事件，立即累加到 streamed_content。",
+        "134": "同时把该段文本编码为 SSE chunk 帧推给前端，实现逐句显示。",
+        "144": "流结束后进入 _emit_post_teaching：检查问题、_enter_questioning 落库、视觉决策与笔记建议。"
       }
     },
     "memory_fire": {
@@ -1090,7 +1090,7 @@
           "code": [
             "teaching_run"
           ],
-          "loc": "services/deep_learn/teaching_flow.py:100",
+          "loc": "services/deep_learn/teaching_flow.py:106",
           "recv": "_LessonContext + TeachingMode",
           "act": "调 TeachingAgent 流式生成 → 推 chunk → 落库对话 → 视觉决策 → 笔记建议。",
           "next": "SSE chunk / questions / diagram",
@@ -1680,11 +1680,11 @@
             "teaching_run"
           ],
           "hl": [
-            104,
-            112,
-            128
+            110,
+            118,
+            134
           ],
-          "loc": "services/deep_learn/teaching_flow.py:100",
+          "loc": "services/deep_learn/teaching_flow.py:106",
           "recv": "teach_mode=\"probe_stuck\"。",
           "act": "换角度流式重讲当前概念，切句推送 chunk，附检查问题，状态切回 QUESTIONING。",
           "next": "SSE 帧流芯片链 → done。",

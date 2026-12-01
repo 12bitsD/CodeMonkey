@@ -48,12 +48,15 @@ async def test_generate_illustration_requires_offer_and_appends_result(
         def __exit__(self, *_args):
             return False
 
-    async def fake_upload(*, user_id, session_id, image_bytes, file_ext="png"):
+    async def fake_upload(
+        *, user_id, session_id, image_bytes, file_ext="png", operation_id=None
+    ):
         assert (user_id, session_id, image_bytes) == (
             "user-1",
             "session-1",
             b"png-bytes",
         )
+        assert operation_id == "session-1:image:offer-1"
         return "/static/deep_learn_images/user-1/session-1/result.png"
 
     monkeypatch.setattr(service_module, "get_llm_client", lambda: FakeLlm())

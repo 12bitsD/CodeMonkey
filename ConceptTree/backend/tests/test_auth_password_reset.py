@@ -34,7 +34,7 @@ def test_password_reset_rotates_credentials_sessions_and_consumes_token(client, 
             (hash_password("OldPass123"),),
         )
     db.commit()
-    old_token = create_access_token({"sub": "u_a"})
+    old_token = create_access_token({"sub": "u_a", "sv": 0})
     old_headers = {"Authorization": f"Bearer {old_token}"}
     assert client.get("/api/user/profile", headers=old_headers).status_code == 200
 

@@ -151,15 +151,29 @@ class TestErrorResponseSafety:
 
     def test_500_does_not_expose_traceback(self, client, auth_headers_a):
         """触发服务端 500 时，响应体不含 Python traceback 关键字。"""
-        with patch(
-            "routers.plans.get_db_context",
-            side_effect=RuntimeError("internal db error details"),
-        ):
-            resp = client.post(
+        from fastapi.testclient import TestClient
+        from main import app
+        from routers.plans import get_db
+
+        def broken_db():
+            raise RuntimeError("internal db error details")
+
+        app.dependency_overrides[get_db] = broken_db
+        safe_client = TestClient(app, raise_server_exceptions=False)
+        try:
+            resp = safe_client.post(
                 "/api/plans",
-                json={"title": "test", "nodes": [], "edges": []},
+                json={
+                    "title": "test",
+                    "originalInput": "test",
+                    "targetNodeId": "n1",
+                    "nodes": [],
+                    "edges": [],
+                },
                 headers=auth_headers_a,
             )
+        finally:
+            app.dependency_overrides.pop(get_db, None)
         body = resp.text
         assert "Traceback" not in body
         assert "internal db error details" not in body
@@ -336,7 +350,7 @@ class TestNotesPydanticValidation:
             json={"planId": "p_any"},  # 缺少 content
             headers={"Authorization": f"Bearer {token}"},
         )
-        assert resp.status_code == 422  # FastAPI Pydantic 校验失败
+        assert resp.status_code == 400  # 统一 BAD_REQUEST 响应
 
     def test_create_note_api_rejects_no_body(self, client):
         from utils.auth import create_access_token
@@ -346,7 +360,7 @@ class TestNotesPydanticValidation:
             "/api/notes",
             headers={"Authorization": f"Bearer {token}"},
         )
-        assert resp.status_code == 422
+        assert resp.status_code == 400
 
 
 # ──────────────────────────────────────────────────────────────────────────────

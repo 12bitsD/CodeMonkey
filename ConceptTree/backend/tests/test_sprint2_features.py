@@ -196,8 +196,10 @@ def _make_plans_app(schema: str, user_id: str = "u_s2"):
     """Minimal FastAPI app with only the plans + graph routers, real DB."""
     import routers.plans as plans_router
     import routers.graph as graph_router
-    from database import DbSession, get_db
+    from database import DbSession
     from utils.auth import get_current_user_id
+
+    get_db = plans_router.get_db
 
     def _override_user():
         return user_id
@@ -256,6 +258,11 @@ def s2_db_schema():
 @pytest.fixture()
 def s2_client(s2_db_schema):
     app = _make_plans_app(s2_db_schema)
+    with psycopg2.connect(_require_db_url()) as conn:
+        with conn.cursor() as cur:
+            cur.execute(f'SET search_path TO "{s2_db_schema}"')
+            cur.execute("SELECT id FROM users WHERE id = 'u_s2'")
+            assert cur.fetchone() is not None, "s2 seed user is missing"
     with TestClient(app) as c:
         yield c
 
