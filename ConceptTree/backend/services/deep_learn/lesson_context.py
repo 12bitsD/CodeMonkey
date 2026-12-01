@@ -6,6 +6,12 @@ from typing import Any, AsyncGenerator, Callable, Optional
 
 from fastapi import BackgroundTasks
 
+from concepttree.core.session import (
+    concept_outcome_fields,
+    merge_assessment_update,
+    questioning_turn_fields,
+)
+from concepttree.core.session_models import AssessmentUpdate, ConceptOutcome
 from models_deep_learn import (
     AssessmentOverallOutput,
     AssessmentPerQuestionOutput,
@@ -22,24 +28,18 @@ from services.llm.client import (
 from services.llm.language import ZH_CN, apply_response_language
 from .state_machine import (
     CHOOSING_AFTER_FAIL,
-    CONCEPT_CURRENT,
-    CONCEPT_PENDING,
     DEFAULT_TEST_TOTAL,
     QUESTIONING,
     TEACHING,
     TESTING,
 )
 from .stream_events import (
-    ASSISTANT_ROLE,
     RECENT_TURNS_WINDOW,
     _sse,
     _state_change_sse,
 )
 
 logger = logging.getLogger(__name__)
-
-_MIN_DIFFICULTY = 1
-_MAX_DIFFICULTY = 5
 
 PersistFn = Callable[..., None]
 EnterStateFn = Callable[[SessionState, DeepLearnState], str]
@@ -100,17 +100,11 @@ class _AssessmentUpdate:
     def from_result(
         cls, session: SessionState, result: AssessmentPerQuestionOutput
     ) -> _AssessmentUpdate:
-        merged_weak = list(
-            dict.fromkeys([*session.weak_points, *result.update_weak_points])
+        merged = merge_assessment_update(session, result)
+        return cls(
+            weak_points=merged.weak_points,
+            difficulty_level=merged.difficulty_level,
         )
-        difficulty = max(
-            _MIN_DIFFICULTY,
-            min(
-                _MAX_DIFFICULTY,
-                session.difficulty_level + result.difficulty_delta,
-            ),
-        )
-        return cls(weak_points=merged_weak, difficulty_level=difficulty)
 
 
 @dataclass(frozen=True)
@@ -127,47 +121,27 @@ class _ConceptOutcome:
 def _apply_concept_outcome(
     session: SessionState, outcome: _ConceptOutcome, persist: PersistFn
 ) -> None:
-    concepts_status = {
-        **session.concepts_status,
-        str(outcome.idx): outcome.status,
-    }
-    fields: dict[str, Any] = {
-        "wrong_count_current": outcome.wrong_count,
-        "concepts_status": concepts_status,
-        "weak_points": outcome.update.weak_points,
-        "difficulty_level": outcome.update.difficulty_level,
-    }
-    if outcome.next_state:
-        fields["state"] = outcome.next_state
-    persist(session, **fields)
+    update = AssessmentUpdate(
+        weak_points=outcome.update.weak_points,
+        difficulty_level=outcome.update.difficulty_level,
+    )
+    core_outcome = ConceptOutcome(
+        idx=outcome.idx,
+        status=outcome.status,
+        wrong_count=outcome.wrong_count,
+        update=update,
+        next_state=outcome.next_state,
+    )
+    persist(session, **concept_outcome_fields(session, core_outcome))
 
 
 def _enter_questioning(
     session: SessionState, idx: int, output: TeachingOutput, persist: PersistFn
 ) -> str:
-    assistant_turns = [
-        {"role": ASSISTANT_ROLE, "kind": "text", "content": output.content}
-    ]
-    if output.questions:
-        assistant_turns.append(
-            {
-                "role": ASSISTANT_ROLE,
-                "kind": "questions",
-                "content": output.questions,
-            }
-        )
-    recent_turns = (session.recent_turns + assistant_turns)[
-        -RECENT_TURNS_WINDOW:
-    ]
-    concepts_status = dict(session.concepts_status)
-    if concepts_status.get(str(idx), CONCEPT_PENDING) == CONCEPT_PENDING:
-        concepts_status[str(idx)] = CONCEPT_CURRENT
-    persist(
-        session,
-        state=QUESTIONING,
-        recent_turns=recent_turns,
-        concepts_status=concepts_status,
+    fields = questioning_turn_fields(
+        session, idx, output, window=RECENT_TURNS_WINDOW
     )
+    persist(session, **fields)
     return _state_change_sse(TEACHING, QUESTIONING)
 
 

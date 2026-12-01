@@ -1,3 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "concepttree-harness"
+version = "0.1.0"
+description = "Headless ConceptTree learning workflow engine, CLI, and Agent Harness"
+requires-python = ">=3.10"
+dependencies = [
+  "pydantic>=2.5.0",
+  "openai>=1.3.0",
+  "httpx>=0.25.0",
+  "python-dotenv>=1.0.0",
+  "jinja2>=3.1.0",
+]
+
+[project.optional-dependencies]
+cli = ["typer>=0.12.0"]
+render = ["playwright>=1.45.0"]
+mcp = ["mcp>=1.2.0"]
+
+[tool.setuptools]
+py-modules = ["models", "models_deep_learn", "models_memory", "config"]
+
+[tool.setuptools.packages.find]
+include = ["concepttree*", "services*"]
+
+[tool.setuptools.package-data]
+"services.llm.configs" = ["*.json"]
+
 [tool.black]
 line-length = 80
 target-version = ["py310"]

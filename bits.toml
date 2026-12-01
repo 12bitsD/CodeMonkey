@@ -41,6 +41,25 @@ forbid_imports = [
 ]
 
 [[layers]]
+name = "concepttree_core"
+paths = ["ConceptTree/backend/concepttree/core/**"]
+pure = true
+forbid_imports = [
+  "database",
+  "config",
+  "fastapi",
+  "psycopg2",
+  "psycopg2.*",
+  "openai",
+  "httpx",
+  "backend_routers",
+  "services.llm",
+  "services.llm.*",
+  "services.admin",
+  "services.admin.*",
+]
+
+[[layers]]
 name = "backend_routers"
 paths = ["ConceptTree/backend/routers/**"]
 forbid_imports = ["openai", "openai.*", "frontend_utils", "frontend_api"]
