@@ -113,13 +113,13 @@ def command_specs() -> list[CommandSpec]:
 def _run_render(
     kind: str, input_raw: Optional[str], out_dir: Optional[str]
 ) -> None:
-    from dataclasses import replace
+    from concepttree.cli.context import CliOptions
+    from concepttree.cli.runner import CliInvocation
 
     spec = CommandRegistry(command_specs()).get(f"render {kind}")
-    ctx = CommandContext()
-    if out_dir:
-        ctx = replace(ctx, output_dir=Path(out_dir))
-    run_cli_command(spec, input_raw, ctx)
+    run_cli_command(
+        CliInvocation(spec, input_raw, CliOptions(), out_dir=out_dir)
+    )
 
 
 @render_app.command("graph")

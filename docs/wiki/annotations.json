@@ -88,16 +88,16 @@
     "assessment_update": {
       "summary": "学习者状态增量适配：委托 concepttree.core.session.merge_assessment_update 完成弱点保序去重与难度 [1, 5] 钳制，与 CLI/MCP 共用同一套纯逻辑。",
       "lines": {
-        "103": "调用 concepttree.core.session.merge_assessment_update 纯函数（dict.fromkeys 保序去重弱点，max(1, min(5, ...)) 钳制难度）。",
-        "104": "把纯层计算结果包装为冻结的 _AssessmentUpdate（仅包含弱点列表与难度两个派生值）。"
+        "100": "调用 concepttree.core.session.merge_assessment_update 纯函数（dict.fromkeys 保序去重弱点，max(1, min(5, ...)) 钳制难度）。",
+        "101": "把纯层计算结果包装为冻结的 _AssessmentUpdate（仅包含弱点列表与难度两个派生值）。"
       }
     },
     "update_outcome": {
       "summary": "把一次判题产生的概念状态、连错数、弱点、难度转换为 concepttree.core 的 ConceptOutcome，算出更新字段后合并为单次 UPDATE 写库。",
       "lines": {
-        "122": "把 Web 层的 _AssessmentUpdate 转换为 concepttree.core 的 AssessmentUpdate 值对象。",
-        "126": "组装不可变的 ConceptOutcome（概念下标、状态、连错数、增量、下一状态）。",
-        "133": "调用 concept_outcome_fields 纯函数计算更新字段，再通过 persist（即 _persist_session）一次提交数据库并同步内存。"
+        "119": "把 Web 层的 _AssessmentUpdate 转换为 concepttree.core 的 AssessmentUpdate 值对象。",
+        "123": "组装不可变的 ConceptOutcome（概念下标、状态、连错数、增量、下一状态）。",
+        "130": "调用 concept_outcome_fields 纯函数计算更新字段，再通过 persist（即 _persist_session）一次提交数据库并同步内存。"
       }
     },
     "agent_judge": {
@@ -115,10 +115,10 @@
     "llm_chat_json": {
       "summary": "JSON 模式模型调用：强制模型返回 JSON Object，并统一把解析失败转成 LLMServiceError。",
       "lines": {
-        "566": "底层调用 self.chat，进入统一的 Provider 选择、超时与重试逻辑。",
-        "569": "传入 response_format={'type': 'json_object'}，要求兼容模型只输出合法 JSON。",
-        "575": "json.loads(..., strict=False) 兼容模型输出中的换行符，返回 Python dict。",
-        "576": "若模型仍输出了非 JSON 文本，包装成 LLMServiceError 交给上层 Agent 兜底。"
+        "614": "底层调用 self.chat，进入统一的 Provider 选择、超时与重试逻辑。",
+        "617": "传入 response_format={'type': 'json_object'}，要求兼容模型只输出合法 JSON。",
+        "623": "json.loads(..., strict=False) 兼容模型输出中的换行符，返回 Python dict。",
+        "624": "若模型仍输出了非 JSON 文本，包装成 LLMServiceError 交给上层 Agent 兜底。"
       }
     },
     "teaching_run": {

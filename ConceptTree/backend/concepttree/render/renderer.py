@@ -4,6 +4,7 @@ import base64
 import json
 from pathlib import Path
 from typing import Any, Optional
+from uuid import uuid4
 
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 SUPPORTED_KINDS = frozenset({"graph", "diagram", "note"})
@@ -123,7 +124,7 @@ async def render_artifact(
     html = build_standalone_html(kind, payload, language=language)
     target_dir = Path(out_dir)
     target_dir.mkdir(parents=True, exist_ok=True)
-    base = stem or kind
+    base = stem or f"{kind}-{uuid4().hex[:8]}"
     html_path = target_dir / f"{base}.html"
     png_path = target_dir / f"{base}.png"
     html_path.write_text(html, encoding="utf-8")

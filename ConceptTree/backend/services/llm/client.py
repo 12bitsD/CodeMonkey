@@ -134,6 +134,26 @@ def _is_non_retryable_provider_error(error: Exception) -> bool:
     return status_code in {400, 401, 403, 404}
 
 
+def redact_secrets(text: str, secrets: list[str] | tuple[str, ...]) -> str:
+    """Replace configured API credentials in upstream errors with [REDACTED]."""
+    redacted = text
+    for secret in secrets:
+        token = (secret or "").strip()
+        if len(token) >= 4:
+            redacted = redacted.replace(f"Bearer {token}", "[REDACTED]")
+            redacted = redacted.replace(token, "[REDACTED]")
+    return redacted
+
+
+def _sanitize_provider_error(
+    error: Exception, secrets: tuple[str, ...]
+) -> Exception:
+    safe = redact_secrets(str(error), secrets)
+    if isinstance(error, LLMProviderError):
+        return LLMProviderError(safe, status_code=error.status_code)
+    return LLMTimeoutError(safe)
+
+
 def _resolve_sink(sink: Optional[TraceSink]) -> Optional[TraceSink]:
     return sink if sink is not None else _trace_sinks.sink
 
@@ -145,6 +165,7 @@ class _AttemptContext:
     request: ChatRequest
     attempt: int
     trace_sink: Optional[TraceSink] = None
+    secrets: tuple[str, ...] = ()
 
 
 def _trace_chat_attempt(
@@ -222,8 +243,9 @@ async def _chat_attempt(
         _trace_chat_attempt(ctx, error=timeout_error)
         raise timeout_error from error
     except (LLMTimeoutError, LLMProviderError) as error:
-        _trace_chat_attempt(ctx, error=error)
-        raise
+        safe_error = _sanitize_provider_error(error, ctx.secrets)
+        _trace_chat_attempt(ctx, error=safe_error)
+        raise safe_error from error
     _trace_chat_attempt(ctx, response=response)
     return response
 
@@ -254,6 +276,28 @@ class UnifiedLLMClient:
         return (
             cfg if cfg is not None else LLMClientConfig.from_settings(settings)
         )
+
+    def _secrets(self) -> tuple[str, ...]:
+        providers = (
+            getattr(self, "primary", None),
+            getattr(self, "fallback", None),
+            getattr(self, "image", None),
+        )
+        keys = [getattr(p, "api_key", "") for p in providers if p]
+        cfg = self._cfg
+        return tuple(
+            dict.fromkeys(
+                [
+                    *keys,
+                    cfg.api_key,
+                    cfg.fallback_api_key,
+                    cfg.image_api_key,
+                ]
+            )
+        )
+
+    def _redact(self, text: str) -> str:
+        return redact_secrets(text, self._secrets())
 
     def _emit(self, **event: Any) -> None:
         sink = _resolve_sink(getattr(self, "_trace_sink", None))
@@ -350,7 +394,7 @@ class UnifiedLLMClient:
                 error_code=type(error).__name__,
                 attributes={"promptLength": len(prompt)},
             )
-            raise
+            raise LLMServiceError(self._redact(str(error))) from error
         self._emit(
             event_type="image",
             event_name="generate",
@@ -382,6 +426,7 @@ class UnifiedLLMClient:
                 request=request,
                 attempt=attempt,
                 trace_sink=getattr(self, "_trace_sink", None),
+                secrets=self._secrets(),
             )
             try:
                 return await _chat_attempt(
@@ -405,7 +450,8 @@ class UnifiedLLMClient:
                 )
 
         raise LLMServiceError(
-            f"LLM request failed after {retry_count} retries: {last_error}"
+            f"LLM request failed after {retry_count} retries: "
+            f"{self._redact(str(last_error))}"
         )
 
     async def chat(
@@ -535,7 +581,7 @@ class UnifiedLLMClient:
                     yield chunk
                 return
             except (LLMTimeoutError, LLMProviderError) as error:
-                last_error = error
+                last_error = _sanitize_provider_error(error, self._secrets())
                 has_next_provider = index < len(providers) - 1
                 if progress.emitted_any_chunk or not has_next_provider:
                     break
@@ -543,10 +589,12 @@ class UnifiedLLMClient:
                     "Stream chat failed on %s provider before first chunk, "
                     "trying fallback: %s",
                     provider_name,
-                    error,
+                    last_error,
                 )
 
-        raise LLMServiceError(f"LLM stream failed: {last_error}")
+        raise LLMServiceError(
+            f"LLM stream failed: {self._redact(str(last_error))}"
+        )
 
     async def chat_json(
         self,

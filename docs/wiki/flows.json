@@ -235,7 +235,7 @@
           "code": [
             "llm_chat_json"
           ],
-          "loc": "ConceptTree/backend/services/llm/client.py:551",
+          "loc": "ConceptTree/backend/services/llm/client.py:599",
           "recv": "system_prompt + user_prompt（JSON 模式或流式）。",
           "act": "UnifiedLLMClient 负责超时、重试、错误分类、JSON 解析与调用链追踪。",
           "next": "返回结构化 JSON 或 token 流。",
@@ -988,7 +988,7 @@
           "code": [
             "llm_chat_json"
           ],
-          "loc": "services/llm/client.py:551",
+          "loc": "services/llm/client.py:599",
           "recv": "步骤⑤判题 Prompt；步骤⑦重讲 Prompt。",
           "act": "JSON 模式返回判题结构；流式模式逐 token 返回重讲内容。",
           "next": "AssessmentPerQuestionOutput / 文本流",
@@ -1144,11 +1144,11 @@
             "update_outcome"
           ],
           "hl": [
-            103,
-            104,
-            133
+            97,
+            98,
+            127
           ],
-          "loc": "services/deep_learn/lesson_context.py:96",
+          "loc": "services/deep_learn/lesson_context.py:90",
           "recv": "session 当前状态 + 判题输出。",
           "act": "委托 concepttree.core 纯函数合并弱点去重、钳制难度 [1,5]，算出字段后一次 UPDATE 写回。",
           "next": "写入 deep_learn_sessions + user_learning_profile。",
@@ -1647,7 +1647,7 @@
           "code": [
             "llm_chat_json"
           ],
-          "loc": "services/llm/client.py:551",
+          "loc": "services/llm/client.py:599",
           "recv": "Prompt + 参数",
           "act": "统一重试与追踪",
           "next": "JSON / Token 流",

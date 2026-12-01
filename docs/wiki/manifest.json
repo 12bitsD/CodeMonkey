@@ -81,8 +81,8 @@
       "path": "ConceptTree/backend/services/deep_learn/lesson_context.py",
       "symbol": "_AssessmentUpdate",
       "lines": [
-        92,
-        107
+        89,
+        104
       ],
       "sha256": "41fcaab7249f3a03f1ce5c37d45929f349f43ed9746dfd4e7a20519d1d11cd91",
       "guard_sha256": "41fcaab7249f3a03f1ce5c37d45929f349f43ed9746dfd4e7a20519d1d11cd91"
@@ -94,8 +94,8 @@
         "_apply_concept_outcome"
       ],
       "lines": [
-        110,
-        135
+        107,
+        132
       ],
       "sha256": "fee026fb16c87af1950c895c648f02b59f1e008276338e915ed65e7c8c3454c1",
       "guard_sha256": "fee026fb16c87af1950c895c648f02b59f1e008276338e915ed65e7c8c3454c1"
@@ -114,8 +114,8 @@
       "path": "ConceptTree/backend/services/llm/client.py",
       "symbol": "UnifiedLLMClient.chat_json",
       "lines": [
-        551,
-        579
+        599,
+        627
       ],
       "sha256": "dfccc426eba648fc12c238fab8e00d092f6df293898bdb80d12ed5bfd71313aa",
       "guard_sha256": "dfccc426eba648fc12c238fab8e00d092f6df293898bdb80d12ed5bfd71313aa"

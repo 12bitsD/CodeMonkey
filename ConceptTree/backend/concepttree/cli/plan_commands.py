@@ -21,7 +21,6 @@ from .io import (
     INPUT_OPTION,
     INVALID_INPUT,
     CliError,
-    emit_error,
     emit_json,
     read_json_input,
 )
@@ -35,7 +34,7 @@ from .plan_schemas import (
     apply_revisions,
 )
 from .registry import CommandRegistry, CommandSpec
-from .runner import context_for, run_cli_command
+from .runner import CliInvocation, run_cli_command
 
 # bits:allow(BCS011): Typer 子命令注册表
 plan_app = typer.Typer(help="Knowledge graph planning nodes and pipeline")
@@ -228,8 +227,9 @@ def command_registry() -> CommandRegistry:
 def _run_named(
     name: str, input_raw: Optional[str], options: CliOptions
 ) -> None:
-    spec = command_registry().get(name)
-    run_cli_command(spec, input_raw, context_for(spec, options))
+    run_cli_command(
+        CliInvocation(command_registry().get(name), input_raw, options)
+    )
 
 
 @plan_app.command("skeleton")
@@ -265,18 +265,22 @@ def generate_cmd(
     out_dir: Optional[str] = typer.Option(None, "--out-dir"),
 ) -> None:
     if not stream:
-        from dataclasses import replace
-        from pathlib import Path
-
-        spec = command_registry().get("plan generate")
-        ctx = replace(
-            context_for(spec, typer_ctx.obj),
-            render=render,
-            output_dir=Path(out_dir) if out_dir else None,
+        run_cli_command(
+            CliInvocation(
+                command_registry().get("plan generate"),
+                input_raw,
+                typer_ctx.obj,
+                render=render,
+                out_dir=out_dir,
+            )
         )
-        run_cli_command(spec, input_raw, ctx)
         return
     _stream_generate(input_raw, typer_ctx.obj)
+
+
+def _stream_error(code: str, message: str) -> None:
+    emit_json({"type": "error", "error": {"code": code, "message": message}})
+    raise typer.Exit(code=1)
 
 
 def _stream_generate(input_raw: Optional[str], options: CliOptions) -> None:
@@ -284,8 +288,10 @@ def _stream_generate(input_raw: Optional[str], options: CliOptions) -> None:
 
     async def _run() -> None:
         payload = PlanGenerateInput(**read_json_input(input_raw))
-        spec = command_registry().get("plan generate")
-        ctx = context_for(spec, options)
+        inv = CliInvocation(
+            command_registry().get("plan generate"), input_raw, options
+        )
+        ctx = inv.build_context()
         service = AIService(llm_client=ctx.llm_client)
         async for event in service.generate_graph_v2_events(_spec_of(payload)):
             emit_json(event)
@@ -295,10 +301,8 @@ def _stream_generate(input_raw: Optional[str], options: CliOptions) -> None:
     try:
         asyncio.run(_run())
     except CliError as error:
-        raise typer.Exit(code=1) from error
+        _stream_error(error.code, error.message)
     except (LLMServiceError, ConfigLoadError) as error:
-        emit_error("AI_SERVICE_ERROR", str(error))
-        raise typer.Exit(code=1) from error
+        _stream_error("AI_SERVICE_ERROR", str(error))
     except ValueError as error:
-        emit_error(INVALID_INPUT, str(error))
-        raise typer.Exit(code=1) from error
+        _stream_error(INVALID_INPUT, str(error))

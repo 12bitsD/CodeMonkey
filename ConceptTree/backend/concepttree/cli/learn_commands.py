@@ -18,10 +18,7 @@ from services.deep_learn.agents.assessment_per_question import (
 )
 from services.deep_learn.agents.note_generator import NoteGeneratorAgent
 from services.deep_learn.agents.teaching import TeachingAgent
-from services.deep_learn.lesson_context import (
-    QuizSpec,
-    _generate_test_questions,
-)
+from services.deep_learn.quiz import QuizSpec, _generate_test_questions
 from services.deep_learn.memory.update_agent import MemoryUpdateAgent
 
 from .context import CommandContext

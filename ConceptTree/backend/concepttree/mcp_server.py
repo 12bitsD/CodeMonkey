@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from config import current_env
 from services.llm import LLMServiceError
+from services.llm.client import redact_secrets
 from services.llm.configs import ConfigLoadError
 
 from .cli.catalog import get_catalog
@@ -55,10 +56,7 @@ def _mcp_context(
     spec: CommandSpec, render_dir: Optional[Path]
 ) -> CommandContext:
     client = build_llm_client(CliOptions()) if spec.requires_llm else None
-    output_dir = render_dir
-    if spec.name.startswith("render ") and output_dir is None:
-        output_dir = Path(tempfile.mkdtemp(prefix="concepttree-mcp-"))
-    return CommandContext(llm_client=client, output_dir=output_dir)
+    return CommandContext(llm_client=client, output_dir=render_dir)
 
 
 def _error_blocks(code: str, message: str) -> list[TextContent | ImageContent]:
@@ -69,20 +67,27 @@ def _error_blocks(code: str, message: str) -> list[TextContent | ImageContent]:
 
 
 def _success_blocks(
-    spec: CommandSpec, output: Any, ctx: CommandContext
+    spec: CommandSpec,
+    output: Any,
+    ctx: CommandContext,
+    *,
+    include_paths: bool,
 ) -> list[TextContent | ImageContent]:
     data = to_jsonable(output)
     blocks: list[TextContent | ImageContent] = []
     if spec.name.startswith("render "):
         png_path = Path(ctx.artifacts["png"])
         html_text = Path(ctx.artifacts["html"]).read_text(encoding="utf-8")
-        data["html"] = html_text
+        data = {
+            "kind": spec.name.split(" ", 1)[1],
+            "html": html_text,
+        }
         encoded = base64.b64encode(png_path.read_bytes()).decode("ascii")
         blocks.append(
             ImageContent(type="image", data=encoded, mimeType="image/png")
         )
     envelope = {"success": True, "data": data}
-    if ctx.artifacts:
+    if include_paths and ctx.artifacts:
         envelope["artifacts"] = dict(ctx.artifacts)
     blocks.insert(
         0,
@@ -91,20 +96,41 @@ def _success_blocks(
     return blocks
 
 
+async def _guarded_invoke(
+    spec: CommandSpec,
+    kwargs: dict[str, Any],
+    ctx: CommandContext,
+    *,
+    include_paths: bool,
+) -> list[TextContent | ImageContent]:
+    try:
+        output = await run_registered_command(spec, kwargs, ctx)
+    except CliError as error:
+        return _error_blocks(error.code, error.message)
+    except (LLMServiceError, ConfigLoadError) as error:
+        secrets = list(ctx.llm_client._secrets()) if ctx.llm_client else []
+        return _error_blocks(
+            "AI_SERVICE_ERROR", redact_secrets(str(error), secrets)
+        )
+    except ValueError as error:
+        return _error_blocks(INVALID_INPUT, str(error))
+    except OSError as error:
+        return _error_blocks("IO_ERROR", str(error))
+    except RuntimeError as error:
+        return _error_blocks("RENDER_ERROR", str(error))
+    return _success_blocks(spec, output, ctx, include_paths=include_paths)
+
+
 def _make_tool(spec: CommandSpec, render_dir: Optional[Path]) -> Any:
     async def _invoke(**kwargs: Any) -> list[TextContent | ImageContent]:
-        try:
-            ctx = _mcp_context(spec, render_dir)
-            output = await run_registered_command(spec, kwargs, ctx)
-        except CliError as error:
-            return _error_blocks(error.code, error.message)
-        except (LLMServiceError, ConfigLoadError) as error:
-            return _error_blocks("AI_SERVICE_ERROR", str(error))
-        except ValueError as error:
-            return _error_blocks(INVALID_INPUT, str(error))
-        except RuntimeError as error:
-            return _error_blocks("RENDER_ERROR", str(error))
-        return _success_blocks(spec, output, ctx)
+        if spec.name.startswith("render ") and render_dir is None:
+            with tempfile.TemporaryDirectory(prefix="concepttree-mcp-") as tmp:
+                ctx = _mcp_context(spec, Path(tmp))
+                return await _guarded_invoke(
+                    spec, kwargs, ctx, include_paths=False
+                )
+        ctx = _mcp_context(spec, render_dir)
+        return await _guarded_invoke(spec, kwargs, ctx, include_paths=True)
 
     _invoke.__name__ = spec.key.replace("-", "_")
     _invoke.__signature__ = _signature_for(spec.input_model)

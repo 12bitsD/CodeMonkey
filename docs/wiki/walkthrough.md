@@ -150,7 +150,7 @@ def get_db_context() -> Generator[DbSession, None, None]:
 - **收到什么**：system_prompt + user_prompt（JSON 模式或流式）。
 - **做什么**：UnifiedLLMClient 负责超时、重试、错误分类、JSON 解析与调用链追踪。
 - **交给谁**：返回结构化 JSON 或 token 流。
-- **代码位置**：`ConceptTree/backend/services/llm/client.py:551`
+- **代码位置**：`ConceptTree/backend/services/llm/client.py:599`
 - **术语白话**：惰性初始化：第一次调模型时才创建 SDK 客户端，启动与单测无需 API Key。
 - **数据变化**：`chat_json → Dict`；`chat_stream → AsyncGenerator[str]`
 
@@ -1066,7 +1066,7 @@ def _persist_session(session: SessionState, **fields: Any) -> None:
 - **收到什么**：session 当前状态 + 判题输出。
 - **做什么**：委托 concepttree.core 纯函数合并弱点去重、钳制难度 [1,5]，算出字段后一次 UPDATE 写回。
 - **交给谁**：写入 deep_learn_sessions + user_learning_profile。
-- **代码位置**：`services/deep_learn/lesson_context.py:96`
+- **代码位置**：`services/deep_learn/lesson_context.py:90`
 - **术语白话**：钳制（Clamp）：把数值限制在合法区间，难度最低 1、最高 5。
 - **数据变化**：`W difficulty_level: 3 → 2`；`W weak_points: ["链式求导"] → ["链式求导","误用乘法法则"]`；`W wrong_count_current: 1 → 2`；`W concepts_status["0"]: current → failed`
 
@@ -1330,7 +1330,7 @@ class AIService:
 - **收到什么**：Prompt + 参数
 - **做什么**：统一重试与追踪
 - **交给谁**：JSON / Token 流
-- **代码位置**：`services/llm/client.py:551`
+- **代码位置**：`services/llm/client.py:599`
 - **术语白话**：Prompt 外置：调提示词只改 JSON。
 - **数据变化**：`W session_trace_events`
 

@@ -138,6 +138,51 @@ describe("DiagramStaticView", () => {
   });
 });
 
+describe("DiagramStaticView long Chinese content", () => {
+  it("clamps card titles and overlays labels above nodes", () => {
+    const longTitle = "反向传播中链式法则与梯度消失的数学推导过程详解";
+    const longSummary = "当网络层数较深且激活函数导数小于 1 时梯度逐层衰减";
+    const spec = {
+      version: 1,
+      title: "长文本测试",
+      layout: "flow",
+      nodes: [
+        {
+          id: "a",
+          title: longTitle,
+          summary: longSummary,
+          details: {},
+        },
+        { id: "b", title: "输出", summary: "结果", details: {} },
+      ],
+      edges: [
+        {
+          source: "a",
+          target: "b",
+          relation: "causes",
+          label: "检查数值稳定性",
+        },
+      ],
+    };
+    const { container } = render(
+      <DiagramStaticView spec={spec} language="zh-CN" />,
+    );
+    const cardTitle = container.querySelector(
+      '[data-testid="diagram-node-a"] [data-testid="diagram-node-title"]',
+    );
+    expect(cardTitle.className).toContain("line-clamp-2");
+
+    const detail = screen.getByTestId("diagram-detail-a");
+    expect(within(detail).getByText(longTitle)).toBeInTheDocument();
+    expect(within(detail).getByText(longSummary)).toBeInTheDocument();
+
+    const overlay = screen.getByTestId("diagram-edge-labels");
+    expect(
+      within(overlay).getByText("检查数值稳定性"),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("NoteStaticView", () => {
   it("renders title, markdown, and KaTeX formulas", () => {
     const formula =

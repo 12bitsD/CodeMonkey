@@ -131,26 +131,26 @@
     },
     "assessment_update": {
       "path": "ConceptTree/backend/services/deep_learn/lesson_context.py",
-      "start": 92,
-      "end": 107,
-      "def_start": 93,
+      "start": 89,
+      "end": 104,
+      "def_start": 90,
       "hl": [
-        103,
-        104
+        100,
+        101
       ],
-      "code": "  92  @dataclass(frozen=True)\n  93  class _AssessmentUpdate:\n  94      \"\"\"Merged learner-model changes produced by one assessment.\"\"\"\n  95  \n  96      weak_points: list[str]\n  97      difficulty_level: int\n  98  \n  99      @classmethod\n 100      def from_result(\n 101          cls, session: SessionState, result: AssessmentPerQuestionOutput\n 102      ) -> _AssessmentUpdate:\n 103          merged = merge_assessment_update(session, result)\n 104          return cls(\n 105              weak_points=merged.weak_points,\n 106              difficulty_level=merged.difficulty_level,\n 107          )"
+      "code": "  89  @dataclass(frozen=True)\n  90  class _AssessmentUpdate:\n  91      \"\"\"Merged learner-model changes produced by one assessment.\"\"\"\n  92  \n  93      weak_points: list[str]\n  94      difficulty_level: int\n  95  \n  96      @classmethod\n  97      def from_result(\n  98          cls, session: SessionState, result: AssessmentPerQuestionOutput\n  99      ) -> _AssessmentUpdate:\n 100          merged = merge_assessment_update(session, result)\n 101          return cls(\n 102              weak_points=merged.weak_points,\n 103              difficulty_level=merged.difficulty_level,\n 104          )"
     },
     "update_outcome": {
       "path": "ConceptTree/backend/services/deep_learn/lesson_context.py",
-      "start": 110,
-      "end": 135,
-      "def_start": 111,
+      "start": 107,
+      "end": 132,
+      "def_start": 108,
       "hl": [
-        122,
-        126,
-        133
+        119,
+        123,
+        130
       ],
-      "code": " 110  @dataclass(frozen=True)\n 111  class _ConceptOutcome:\n 112      \"\"\"Complete state transition for the active concept after assessment.\"\"\"\n 113  \n 114      idx: int\n 115      status: str\n 116      wrong_count: int\n 117      update: _AssessmentUpdate\n 118      next_state: Optional[DeepLearnState] = None\n 119  \n 120  \n 121  def _apply_concept_outcome(\n 122      session: SessionState, outcome: _ConceptOutcome, persist: PersistFn\n 123  ) -> None:\n 124      update = AssessmentUpdate(\n 125          weak_points=outcome.update.weak_points,\n 126          difficulty_level=outcome.update.difficulty_level,\n 127      )\n 128      core_outcome = ConceptOutcome(\n 129          idx=outcome.idx,\n 130          status=outcome.status,\n 131          wrong_count=outcome.wrong_count,\n 132          update=update,\n 133          next_state=outcome.next_state,\n 134      )\n 135      persist(session, **concept_outcome_fields(session, core_outcome))"
+      "code": " 107  @dataclass(frozen=True)\n 108  class _ConceptOutcome:\n 109      \"\"\"Complete state transition for the active concept after assessment.\"\"\"\n 110  \n 111      idx: int\n 112      status: str\n 113      wrong_count: int\n 114      update: _AssessmentUpdate\n 115      next_state: Optional[DeepLearnState] = None\n 116  \n 117  \n 118  def _apply_concept_outcome(\n 119      session: SessionState, outcome: _ConceptOutcome, persist: PersistFn\n 120  ) -> None:\n 121      update = AssessmentUpdate(\n 122          weak_points=outcome.update.weak_points,\n 123          difficulty_level=outcome.update.difficulty_level,\n 124      )\n 125      core_outcome = ConceptOutcome(\n 126          idx=outcome.idx,\n 127          status=outcome.status,\n 128          wrong_count=outcome.wrong_count,\n 129          update=update,\n 130          next_state=outcome.next_state,\n 131      )\n 132      persist(session, **concept_outcome_fields(session, core_outcome))"
     },
     "agent_judge": {
       "path": "ConceptTree/backend/services/deep_learn/agents/assessment_per_question.py",
@@ -170,16 +170,16 @@
     },
     "llm_chat_json": {
       "path": "ConceptTree/backend/services/llm/client.py",
-      "start": 551,
-      "end": 579,
-      "def_start": 551,
+      "start": 599,
+      "end": 627,
+      "def_start": 599,
       "hl": [
-        566,
-        569,
-        575,
-        576
+        614,
+        617,
+        623,
+        624
       ],
-      "code": " 551      async def chat_json(\n 552          self,\n 553          *,\n 554          system_prompt: str,\n 555          user_prompt: str,\n 556          temperature: Optional[float] = None,\n 557          max_tokens: int = _DEFAULT_CHAT_MAX_TOKENS,\n 558          model: Optional[str] = None,\n 559          max_retries: Optional[int] = None,\n 560      ) -> Dict[str, Any]:\n 561          \"\"\"Send a JSON-mode chat request and parse the JSON object response.\"\"\"\n 562          messages = [\n 563              LLMMessage(role=\"system\", content=system_prompt),\n 564              LLMMessage(role=\"user\", content=user_prompt),\n 565          ]\n 566          response = await self.chat(\n 567              messages=messages,\n 568              temperature=temperature,\n 569              response_format=_JSON_OBJECT_FORMAT,\n 570              max_tokens=max_tokens,\n 571              model=model,\n 572              max_retries=max_retries,\n 573          )\n 574          try:\n 575              return json.loads(response.content, strict=False)\n 576          except json.JSONDecodeError as error:\n 577              raise LLMServiceError(\n 578                  f\"Failed to parse JSON response: {error}\"\n 579              ) from error"
+      "code": " 599      async def chat_json(\n 600          self,\n 601          *,\n 602          system_prompt: str,\n 603          user_prompt: str,\n 604          temperature: Optional[float] = None,\n 605          max_tokens: int = _DEFAULT_CHAT_MAX_TOKENS,\n 606          model: Optional[str] = None,\n 607          max_retries: Optional[int] = None,\n 608      ) -> Dict[str, Any]:\n 609          \"\"\"Send a JSON-mode chat request and parse the JSON object response.\"\"\"\n 610          messages = [\n 611              LLMMessage(role=\"system\", content=system_prompt),\n 612              LLMMessage(role=\"user\", content=user_prompt),\n 613          ]\n 614          response = await self.chat(\n 615              messages=messages,\n 616              temperature=temperature,\n 617              response_format=_JSON_OBJECT_FORMAT,\n 618              max_tokens=max_tokens,\n 619              model=model,\n 620              max_retries=max_retries,\n 621          )\n 622          try:\n 623              return json.loads(response.content, strict=False)\n 624          except json.JSONDecodeError as error:\n 625              raise LLMServiceError(\n 626                  f\"Failed to parse JSON response: {error}\"\n 627              ) from error"
     },
     "teaching_run": {
       "path": "ConceptTree/backend/services/deep_learn/teaching_flow.py",
@@ -354,16 +354,16 @@
     "assessment_update": {
       "summary": "学习者状态增量适配：委托 concepttree.core.session.merge_assessment_update 完成弱点保序去重与难度 [1, 5] 钳制，与 CLI/MCP 共用同一套纯逻辑。",
       "lines": {
-        "103": "调用 concepttree.core.session.merge_assessment_update 纯函数（dict.fromkeys 保序去重弱点，max(1, min(5, ...)) 钳制难度）。",
-        "104": "把纯层计算结果包装为冻结的 _AssessmentUpdate（仅包含弱点列表与难度两个派生值）。"
+        "100": "调用 concepttree.core.session.merge_assessment_update 纯函数（dict.fromkeys 保序去重弱点，max(1, min(5, ...)) 钳制难度）。",
+        "101": "把纯层计算结果包装为冻结的 _AssessmentUpdate（仅包含弱点列表与难度两个派生值）。"
       }
     },
     "update_outcome": {
       "summary": "把一次判题产生的概念状态、连错数、弱点、难度转换为 concepttree.core 的 ConceptOutcome，算出更新字段后合并为单次 UPDATE 写库。",
       "lines": {
-        "122": "把 Web 层的 _AssessmentUpdate 转换为 concepttree.core 的 AssessmentUpdate 值对象。",
-        "126": "组装不可变的 ConceptOutcome（概念下标、状态、连错数、增量、下一状态）。",
-        "133": "调用 concept_outcome_fields 纯函数计算更新字段，再通过 persist（即 _persist_session）一次提交数据库并同步内存。"
+        "119": "把 Web 层的 _AssessmentUpdate 转换为 concepttree.core 的 AssessmentUpdate 值对象。",
+        "123": "组装不可变的 ConceptOutcome（概念下标、状态、连错数、增量、下一状态）。",
+        "130": "调用 concept_outcome_fields 纯函数计算更新字段，再通过 persist（即 _persist_session）一次提交数据库并同步内存。"
       }
     },
     "agent_judge": {
@@ -381,10 +381,10 @@
     "llm_chat_json": {
       "summary": "JSON 模式模型调用：强制模型返回 JSON Object，并统一把解析失败转成 LLMServiceError。",
       "lines": {
-        "566": "底层调用 self.chat，进入统一的 Provider 选择、超时与重试逻辑。",
-        "569": "传入 response_format={'type': 'json_object'}，要求兼容模型只输出合法 JSON。",
-        "575": "json.loads(..., strict=False) 兼容模型输出中的换行符，返回 Python dict。",
-        "576": "若模型仍输出了非 JSON 文本，包装成 LLMServiceError 交给上层 Agent 兜底。"
+        "614": "底层调用 self.chat，进入统一的 Provider 选择、超时与重试逻辑。",
+        "617": "传入 response_format={'type': 'json_object'}，要求兼容模型只输出合法 JSON。",
+        "623": "json.loads(..., strict=False) 兼容模型输出中的换行符，返回 Python dict。",
+        "624": "若模型仍输出了非 JSON 文本，包装成 LLMServiceError 交给上层 Agent 兜底。"
       }
     },
     "teaching_run": {
@@ -683,7 +683,7 @@
           "code": [
             "llm_chat_json"
           ],
-          "loc": "ConceptTree/backend/services/llm/client.py:551",
+          "loc": "ConceptTree/backend/services/llm/client.py:599",
           "recv": "system_prompt + user_prompt（JSON 模式或流式）。",
           "act": "UnifiedLLMClient 负责超时、重试、错误分类、JSON 解析与调用链追踪。",
           "next": "返回结构化 JSON 或 token 流。",
@@ -1436,7 +1436,7 @@
           "code": [
             "llm_chat_json"
           ],
-          "loc": "services/llm/client.py:551",
+          "loc": "services/llm/client.py:599",
           "recv": "步骤⑤判题 Prompt；步骤⑦重讲 Prompt。",
           "act": "JSON 模式返回判题结构；流式模式逐 token 返回重讲内容。",
           "next": "AssessmentPerQuestionOutput / 文本流",
@@ -1592,11 +1592,11 @@
             "update_outcome"
           ],
           "hl": [
-            103,
-            104,
-            133
+            97,
+            98,
+            127
           ],
-          "loc": "services/deep_learn/lesson_context.py:96",
+          "loc": "services/deep_learn/lesson_context.py:90",
           "recv": "session 当前状态 + 判题输出。",
           "act": "委托 concepttree.core 纯函数合并弱点去重、钳制难度 [1,5]，算出字段后一次 UPDATE 写回。",
           "next": "写入 deep_learn_sessions + user_learning_profile。",
@@ -2095,7 +2095,7 @@
           "code": [
             "llm_chat_json"
           ],
-          "loc": "services/llm/client.py:551",
+          "loc": "services/llm/client.py:599",
           "recv": "Prompt + 参数",
           "act": "统一重试与追踪",
           "next": "JSON / Token 流",

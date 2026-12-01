@@ -10,7 +10,7 @@ from .io import INPUT_OPTION, CliError, emit_error, emit_success
 from .learn_typer import register_learn_commands, session_app
 from .plan_commands import plan_app
 from .render_commands import render_app
-from .runner import context_for, run_cli_command
+from .runner import CliInvocation, run_cli_command
 
 # bits:allow(BCS011): Typer 应用注册表
 app = typer.Typer(
@@ -66,7 +66,7 @@ def parse_goal_cmd(
     input_raw: Optional[str] = typer.Option(None, INPUT_OPTION),
 ) -> None:
     spec = get_catalog().get("parse-goal")
-    run_cli_command(spec, input_raw, context_for(spec, typer_ctx.obj))
+    run_cli_command(CliInvocation(spec, input_raw, typer_ctx.obj))
 
 
 @app.command("recommend-next")
@@ -75,7 +75,7 @@ def recommend_next_cmd(
     input_raw: Optional[str] = typer.Option(None, INPUT_OPTION),
 ) -> None:
     spec = get_catalog().get("recommend-next")
-    run_cli_command(spec, input_raw, context_for(spec, typer_ctx.obj))
+    run_cli_command(CliInvocation(spec, input_raw, typer_ctx.obj))
 
 
 def main() -> None:

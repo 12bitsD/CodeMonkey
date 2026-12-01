@@ -57,6 +57,34 @@ export function DiagramToolbar({ scale, onZoom, onFit, onReset, t }) {
   );
 }
 
+function SvgEdgeLabel({ label, position }) {
+  const labelWidth = Math.min(
+    168,
+    Math.max(72, [...label].length * 12 + 24),
+  );
+  return (
+    <g transform={`translate(${position.x} ${position.y})`}>
+      <title>{label}</title>
+      <rect
+        x={-labelWidth / 2}
+        y="-13"
+        width={labelWidth}
+        height="26"
+        rx="13"
+        fill="#fff"
+        stroke="#d4d4d8"
+      />
+      <text
+        textAnchor="middle"
+        dominantBaseline="middle"
+        className="fill-zinc-700 text-[12px] font-medium"
+      >
+        {label}
+      </text>
+    </g>
+  );
+}
+
 export function DiagramEdge({
   edge,
   index,
@@ -65,6 +93,7 @@ export function DiagramEdge({
   compact,
   markerId,
   t,
+  showLabel = true,
 }) {
   const from = positionById[edge.source];
   const to = positionById[edge.target];
@@ -76,10 +105,6 @@ export function DiagramEdge({
   const labelPos = edgeLabelPosition(from, to, nodeSize, compact);
   const label =
     edge.label || t(`deep.diagram.relation.${edge.relation}`);
-  const labelWidth = Math.min(
-    168,
-    Math.max(72, [...label].length * 12 + 24),
-  );
 
   return (
     <g key={`${edge.source}-${edge.target}-${index}`}>
@@ -92,26 +117,8 @@ export function DiagramEdge({
         markerStart={style.both ? `url(#${markerId}-end)` : undefined}
         markerEnd={`url(#${markerId}-end)`}
       />
-      {label && (
-        <g transform={`translate(${labelPos.x} ${labelPos.y})`}>
-          <title>{label}</title>
-          <rect
-            x={-labelWidth / 2}
-            y="-13"
-            width={labelWidth}
-            height="26"
-            rx="13"
-            fill="#fff"
-            stroke="#d4d4d8"
-          />
-          <text
-            textAnchor="middle"
-            dominantBaseline="middle"
-            className="fill-zinc-700 text-[12px] font-medium"
-          >
-            {label}
-          </text>
-        </g>
+      {showLabel && label && (
+        <SvgEdgeLabel label={label} position={labelPos} />
       )}
     </g>
   );

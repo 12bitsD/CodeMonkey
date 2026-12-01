@@ -195,9 +195,8 @@ class DeepLearnService:
         )
         return session, node_meta
 
-    @staticmethod
     async def generate_illustration(
-        session: SessionState, offer_id: str
+        self, session: SessionState, offer_id: str
     ) -> dict:
         existing = _find_turn(
             session.recent_turns, kind="dalle_image", source_offer_id=offer_id
@@ -213,7 +212,7 @@ class DeepLearnService:
         offer = _find_turn(
             session.recent_turns, kind="illustration_offer", id=offer_id
         )
-        image_bytes = await get_llm_client().generate_image(prompt=prompt)
+        image_bytes = await self._llm.generate_image(prompt=prompt)
         url = await image_storage.upload_image(
             user_id=session.user_id,
             session_id=session.id,
@@ -246,8 +245,8 @@ class DeepLearnService:
         ) + "[illustration_generated]"
         return {"id": turn["id"], "url": url, "source_offer_id": offer_id}
 
-    @staticmethod
     def _context(
+        self,
         session: SessionState,
         node_meta: dict,
         background_tasks: Optional[BackgroundTasks],
@@ -258,6 +257,7 @@ class DeepLearnService:
             node_meta,
             language=language,
             background_tasks=background_tasks,
+            llm_client=self._llm,
         )
 
     async def _run_teach(
