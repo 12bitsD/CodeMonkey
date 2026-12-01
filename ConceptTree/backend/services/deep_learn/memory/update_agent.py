@@ -13,7 +13,11 @@ from models_memory import (
     ProceduralPattern,
     VALID_PROCEDURAL_KEYS,
 )
-from services.llm.client import LLMServiceError, get_llm_client
+from services.llm.client import (
+    LLMServiceError,
+    UnifiedLLMClient,
+    get_llm_client,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -79,8 +83,13 @@ def _parse_patterns(items: list[dict]) -> list[ProceduralPattern]:
 
 
 class MemoryUpdateAgent:
-    def __init__(self) -> None:
+    def __init__(self, llm_client: Optional[UnifiedLLMClient] = None) -> None:
+        self._llm_client = llm_client
         self._config: Optional[dict] = None
+
+    @property
+    def _llm(self) -> UnifiedLLMClient:
+        return getattr(self, "_llm_client", None) or get_llm_client()
 
     def _get_config(self) -> dict:
         if self._config is None:
@@ -90,7 +99,7 @@ class MemoryUpdateAgent:
     async def _run_prompt(self, *, user: str) -> dict:
         cfg = self._get_config()
         params = cfg.get("model_params", {})
-        return await get_llm_client().chat_json(
+        return await self._llm.chat_json(
             system_prompt=cfg["system_prompt"],
             user_prompt=user,
             temperature=params.get("temperature", 0.4),

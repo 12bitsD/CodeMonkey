@@ -3,9 +3,10 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
+from typing import Optional
 
 from models_deep_learn import NoteGeneratorOutput, SessionState
-from services.llm.client import get_llm_client
+from services.llm.client import UnifiedLLMClient, get_llm_client
 from services.llm.language import ZH_CN, apply_response_language
 from services.llm.providers import LLMMessage
 
@@ -60,8 +61,12 @@ def _summarize_turns(
 
 
 class NoteGeneratorAgent:
-    def __init__(self) -> None:
-        self.llm_client = get_llm_client()
+    def __init__(self, llm_client: Optional[UnifiedLLMClient] = None) -> None:
+        self._llm_client = llm_client
+
+    @property
+    def _llm(self) -> UnifiedLLMClient:
+        return getattr(self, "_llm_client", None) or get_llm_client()
 
     async def generate(
         self,
@@ -89,7 +94,7 @@ class NoteGeneratorAgent:
             LLMMessage(role="system", content=sys_prompt),
             LLMMessage(role="user", content=user_prompt),
         ]
-        response = await self.llm_client.chat(
+        response = await self._llm.chat(
             messages=messages,
             temperature=model_params.get("temperature", 0.7),
             max_tokens=model_params.get("max_tokens", 2000),

@@ -7,7 +7,11 @@ from pathlib import Path
 from typing import AsyncGenerator, Optional
 
 from models_deep_learn import TeachingMode, TeachingOutput
-from services.llm.client import LLMServiceError, get_llm_client
+from services.llm.client import (
+    LLMServiceError,
+    UnifiedLLMClient,
+    get_llm_client,
+)
 from services.llm.language import ZH_CN, apply_response_language
 from services.llm.providers import LLMMessage
 
@@ -159,8 +163,13 @@ def _extract_json_string_value(buffer: str, key: str) -> tuple[str, bool]:
 
 
 class TeachingAgent:
-    def __init__(self) -> None:
+    def __init__(self, llm_client: Optional[UnifiedLLMClient] = None) -> None:
+        self._llm_client = llm_client
         self._system_prompt: Optional[str] = None
+
+    @property
+    def _llm(self) -> UnifiedLLMClient:
+        return getattr(self, "_llm_client", None) or get_llm_client()
 
     def _get_system_prompt(self) -> str:
         if self._system_prompt is None:
@@ -199,7 +208,7 @@ class TeachingAgent:
         system_prompt, user_prompt = self._build_prompts(ctx)
         for attempt in range(2):
             try:
-                raw = await get_llm_client().chat_json(
+                raw = await self._llm.chat_json(
                     system_prompt=system_prompt,
                     user_prompt=user_prompt,
                     temperature=0.6,
@@ -236,7 +245,7 @@ class TeachingAgent:
                 LLMMessage(role="system", content=system_prompt),
                 LLMMessage(role="user", content=user_prompt),
             ]
-            async for chunk in get_llm_client().chat_stream(
+            async for chunk in self._llm.chat_stream(
                 messages,
                 temperature=0.6,
                 max_tokens=2048,

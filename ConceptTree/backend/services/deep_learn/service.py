@@ -59,7 +59,7 @@ from services.deep_learn.stream_events import (
 from services.deep_learn.teaching_flow import TeachingFlow
 from services.deep_learn.test_flow import TestFlow
 from services.deep_learn.visuals import _extract_offer_prompt, _find_turn
-from services.llm.client import get_llm_client
+from services.llm.client import UnifiedLLMClient, get_llm_client
 from services.llm.language import ZH_CN
 
 logger = logging.getLogger(__name__)
@@ -105,15 +105,21 @@ def _enter_session_state(
 class DeepLearnService:
     """Facade coordinating localization, teaching, assessment, and commands."""
 
-    def __init__(self) -> None:
-        self.teaching_agent = TeachingAgent()
-        self.visual_decision = VisualDecisionAgent()
-        self.assessment_per_q = AssessmentPerQuestionAgent()
-        self.assessment_overall = AssessmentOverallAgent()
-        self.note_generator = NoteGeneratorAgent()
+    def __init__(self, llm_client: Optional[UnifiedLLMClient] = None) -> None:
+        self._llm_client = llm_client
+        self.teaching_agent = TeachingAgent(llm_client=llm_client)
+        self.visual_decision = VisualDecisionAgent(llm_client=llm_client)
+        self.assessment_per_q = AssessmentPerQuestionAgent(
+            llm_client=llm_client
+        )
+        self.assessment_overall = AssessmentOverallAgent(llm_client=llm_client)
+        self.note_generator = NoteGeneratorAgent(llm_client=llm_client)
         self.memory_builder = build_memory_context
         self.memory_updater = MemoryUpdateService()
-        self._localizer = NodeLocalizer(lambda: get_llm_client())
+        self._localizer = NodeLocalizer(lambda: self._llm)
+        self._init_flows()
+
+    def _init_flows(self) -> None:
         self._teaching = TeachingFlow(
             self,
             persist=_persist_session,
@@ -135,6 +141,10 @@ class DeepLearnService:
             enter_state=_enter_session_state,
             teach=self._teach_delegate,
         )
+
+    @property
+    def _llm(self) -> UnifiedLLMClient:
+        return self._llm_client or get_llm_client()
 
     def _teach_delegate(self, *args: Any, **kwargs: Any):
         return self._run_teach(*args, **kwargs)
