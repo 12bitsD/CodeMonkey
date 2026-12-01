@@ -14,17 +14,9 @@ from models import (
 )
 from services.ai_graph_pipeline import GraphGenSpec, GraphGenerationPipeline
 from services.ai_service import AIService
-from services.llm import LLMServiceError
-from services.llm.configs import ConfigLoadError
 
 from .context import CliOptions, CommandContext
-from .io import (
-    INPUT_OPTION,
-    INVALID_INPUT,
-    CliError,
-    emit_json,
-    read_json_input,
-)
+from .io import INPUT_OPTION, CliError, emit_json, read_json_input
 from .plan_schemas import (
     ParseGoalInput,
     PlanGenerateInput,
@@ -35,7 +27,12 @@ from .plan_schemas import (
     apply_revisions,
 )
 from .registry import CommandRegistry, CommandSpec
-from .runner import CliInvocation, run_cli_command
+from .runner import (
+    CliInvocation,
+    classify_error,
+    redacted_error,
+    run_cli_command,
+)
 
 # bits:allow(BCS011): Typer 子命令注册表
 plan_app = typer.Typer(help="Knowledge graph planning nodes and pipeline")
@@ -304,6 +301,14 @@ def _stream_error(code: str, message: str) -> None:
     raise typer.Exit(code=1)
 
 
+def _redacted_stream_event(ctx: CommandContext, event: dict) -> dict:
+    data = event.get("data", {})
+    if event["type"] not in {"error", "node_error"} or "message" not in data:
+        return event
+    message = redacted_error(ctx, data["message"])
+    return {**event, "data": {**data, "message": message}}
+
+
 def _stream_generate(
     input_raw: Optional[str],
     options: CliOptions,
@@ -313,19 +318,15 @@ def _stream_generate(
 ) -> None:
     import asyncio
 
-    async def _run() -> None:
-        payload = PlanGenerateInput(**read_json_input(input_raw))
-        inv = CliInvocation(
-            command_registry().get("plan generate"),
-            input_raw,
-            options,
-            render=render,
-            out_dir=out_dir,
-        )
-        ctx = inv.build_context()
+    ctx: Optional[CommandContext] = None
+
+    async def _run(payload: PlanGenerateInput, ctx: CommandContext) -> None:
         service = AIService(llm_client=ctx.llm_client)
         accumulated = _GenerateAccumulator()
-        async for event in service.generate_graph_v2_events(_spec_of(payload)):
+        async for raw_event in service.generate_graph_v2_events(
+            _spec_of(payload)
+        ):
+            event = _redacted_stream_event(ctx, raw_event)
             if event["type"] == "done":
                 continue
             emit_json(event)
@@ -339,10 +340,17 @@ def _stream_generate(
         emit_json({"type": "done"})
 
     try:
-        asyncio.run(_run())
-    except CliError as error:
-        _stream_error(error.code, error.message)
-    except (LLMServiceError, ConfigLoadError) as error:
-        _stream_error("AI_SERVICE_ERROR", str(error))
-    except ValueError as error:
-        _stream_error(INVALID_INPUT, str(error))
+        inv = CliInvocation(
+            command_registry().get("plan generate"),
+            input_raw,
+            options,
+            render=render,
+            out_dir=out_dir,
+        )
+        ctx = inv.build_context()
+        payload = PlanGenerateInput(**read_json_input(input_raw))
+        asyncio.run(_run(payload, ctx))
+    except typer.Exit:
+        raise
+    except Exception as error:  # bits:allow(BCS013): CLI 最外层 NDJSON 错误契约
+        _stream_error(*classify_error(ctx, error))

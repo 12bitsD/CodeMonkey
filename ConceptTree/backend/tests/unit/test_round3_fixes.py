@@ -635,3 +635,146 @@ async def test_render_preserves_dotted_custom_stem(tmp_path: Path) -> None:
     )
 
     assert Path(artifacts["html"]).name == "lesson.v1.html"
+
+
+_STREAM_SECRET = "stream-secret-key"
+_STREAM_ENV = {"LLM_API_KEY": _STREAM_SECRET, "LLM_MODEL": "stub-model"}
+
+
+async def _successful_plan_events(*_args: Any, **_kwargs: Any):
+    yield {
+        "type": "skeleton",
+        "data": {
+            "nodes": [{"id": "n1", "name": "导数", "domain": "数学"}],
+            "edges": [],
+            "targetNodeId": "n1",
+            "total_nodes": 1,
+        },
+    }
+    yield {
+        "type": "node_ready",
+        "data": {
+            "node_id": "n1",
+            "why": "前置",
+            "what": ["定义"],
+            "mastery": ["理解"],
+            "prompt": "举例",
+            "resources": [],
+        },
+    }
+    yield {"type": "integration_done", "data": {"revised_nodes": []}}
+    yield {"type": "done"}
+
+
+@pytest.mark.parametrize(
+    ("error_type", "expected_code"),
+    [
+        (RuntimeError, "RENDER_ERROR"),
+        (OSError, "IO_ERROR"),
+        (Exception, "INTERNAL_ERROR"),
+    ],
+)
+def test_stream_render_errors_are_single_redacted_frames(
+    monkeypatch: pytest.MonkeyPatch,
+    error_type: type[Exception],
+    expected_code: str,
+) -> None:
+    async def _fail_render(*_args: Any, **_kwargs: Any) -> dict:
+        raise error_type(
+            f"render failed; Authorization: Bearer {_STREAM_SECRET}"
+        )
+
+    monkeypatch.setattr(
+        AIService, "generate_graph_v2_events", _successful_plan_events
+    )
+    monkeypatch.setattr(
+        "concepttree.render.renderer.render_artifact", _fail_render
+    )
+    result = _runner.invoke(
+        app,
+        [
+            "plan",
+            "generate",
+            "--stream",
+            "--render",
+            "--input",
+            json.dumps({"interpretation": "学会导数"}),
+        ],
+        env=_STREAM_ENV,
+    )
+
+    assert result.exit_code == 1
+    frames = _ndjson_lines(result)
+    error_frames = [frame for frame in frames if frame["type"] == "error"]
+    assert len(error_frames) == 1
+    assert error_frames[0]["data"]["code"] == expected_code
+    assert "[REDACTED]" in error_frames[0]["data"]["message"]
+    assert _STREAM_SECRET not in result.output
+    assert "Traceback" not in result.output
+    assert "done" not in [frame["type"] for frame in frames]
+
+
+def test_stream_pipeline_and_node_errors_are_redacted_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def _events(*_args: Any, **_kwargs: Any):
+        yield {
+            "type": "node_error",
+            "data": {"message": f"node failed; Bearer {_STREAM_SECRET}"},
+        }
+        yield {
+            "type": "error",
+            "data": {
+                "code": "PHASE1_FAILED",
+                "message": f"Authorization: Bearer {_STREAM_SECRET}",
+            },
+        }
+        yield {"type": "done"}
+
+    monkeypatch.setattr(AIService, "generate_graph_v2_events", _events)
+    result = _runner.invoke(
+        app,
+        [
+            "plan",
+            "generate",
+            "--stream",
+            "--input",
+            json.dumps({"interpretation": "学会导数"}),
+        ],
+        env=_STREAM_ENV,
+    )
+
+    assert result.exit_code == 1
+    frames = _ndjson_lines(result)
+    assert [frame["type"] for frame in frames] == ["node_error", "error"]
+    assert frames[0]["data"]["message"] == "node failed; [REDACTED]"
+    assert frames[1]["data"]["message"] == "Authorization: [REDACTED]"
+    assert _STREAM_SECRET not in result.output
+
+
+def test_non_stream_cli_error_is_redacted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def _fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise CliError(
+            "PHASE1_FAILED", f"Authorization: Bearer {_STREAM_SECRET}"
+        )
+
+    monkeypatch.setattr("concepttree.cli.runner.run_registered_command", _fail)
+    result = _runner.invoke(
+        app,
+        [
+            "plan",
+            "generate",
+            "--input",
+            json.dumps({"interpretation": "学会导数"}),
+        ],
+        env=_STREAM_ENV,
+    )
+
+    assert result.exit_code == 1
+    body = json.loads(result.output)
+    assert body["success"] is False
+    assert body["error"]["code"] == "PHASE1_FAILED"
+    assert body["error"]["message"] == "Authorization: [REDACTED]"
+    assert _STREAM_SECRET not in result.output

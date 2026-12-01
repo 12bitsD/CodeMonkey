@@ -69,9 +69,28 @@ def _persist_session_state(ctx: CommandContext, output: Any) -> None:
             ) from error
 
 
-def _redacted_error(ctx: Optional[CommandContext], error: Exception) -> str:
+def redacted_error(
+    ctx: Optional[CommandContext], error: Exception | str
+) -> str:
     secrets = list(ctx.llm_client._secrets()) if ctx and ctx.llm_client else []
     return redact_secrets(str(error), secrets)
+
+
+def classify_error(
+    ctx: Optional[CommandContext], error: Exception
+) -> tuple[str, str]:
+    code = INTERNAL_ERROR
+    if isinstance(error, CliError):
+        code = error.code
+    elif isinstance(error, (LLMServiceError, ConfigLoadError)):
+        code = "AI_SERVICE_ERROR"
+    elif isinstance(error, ValueError):
+        code = INVALID_INPUT
+    elif isinstance(error, OSError):
+        code = IO_ERROR
+    elif isinstance(error, RuntimeError):
+        code = "RENDER_ERROR"
+    return code, redacted_error(ctx, error)
 
 
 def _fail(code: str, message: str) -> None:
@@ -90,15 +109,5 @@ def run_cli_command(inv: CliInvocation) -> None:
         output = asyncio.run(run_registered_command(inv.spec, payload, ctx))
         _persist_session_state(ctx, output)
         emit_success(output, artifacts=ctx.artifacts or None)
-    except CliError as error:
-        _fail(error.code, error.message)
-    except (LLMServiceError, ConfigLoadError) as error:
-        _fail("AI_SERVICE_ERROR", _redacted_error(ctx, error))
-    except ValueError as error:
-        _fail(INVALID_INPUT, str(error))
-    except OSError as error:
-        _fail(IO_ERROR, str(error))
-    except RuntimeError as error:
-        _fail("RENDER_ERROR", str(error))
     except Exception as error:  # bits:allow(BCS013): CLI 最外层 JSON 错误契约
-        _fail(INTERNAL_ERROR, _redacted_error(ctx, error))
+        _fail(*classify_error(ctx, error))
