@@ -1068,13 +1068,13 @@
             "assessment_run"
           ],
           "hl": [
-            136,
-            158,
-            165
+            143,
+            162,
+            169
           ],
-          "loc": "agents/assessment_per_question.py:125",
+          "loc": "agents/assessment_per_question.py:133",
           "recv": "concept=\"链式法则\", answer, prev_wrong_count=1。",
-          "act": "先拦截过短/抄题；调 LLM（temp=0.3）；normalize 将 quality_score<0.65 判错，wrong_count=2。",
+          "act": "先拦截过短/抄题；调 LLM（temp=0.3）；normalize 将 quality_score<0.65 判错，wrong_count=2。Web 默认失败兜底；CLI/MCP strict_errors=True 时上游错误直接抛出。",
           "next": "返回 AssessmentPerQuestionOutput。",
           "term": "启发式拦截：先用字数与文本重合度挡掉敷衍作答，省一次模型调用。",
           "diffs": [
@@ -1470,9 +1470,9 @@
           ],
           "label": "LLM 判题",
           "hl": [
-            126,
-            148,
-            155
+            134,
+            150,
+            157
           ]
         },
         {

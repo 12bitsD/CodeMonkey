@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 import typer
 
-from concepttree.render.renderer import render_artifact
+from concepttree.render.renderer import DEFAULT_RENDER_FORMAT, render_artifact
 
 from .context import CommandContext
 from .io import INPUT_OPTION
@@ -18,6 +18,8 @@ from pydantic import BaseModel, Field
 render_app = typer.Typer(help="Render flow JSON artifacts to PNG and HTML")
 
 OUT_DIR_OPTION = "--out-dir"
+FORMAT_OPTION = "--format"
+RenderFormat = Literal["png", "html", "both"]
 
 
 class RenderGraphInput(BaseModel):
@@ -27,6 +29,7 @@ class RenderGraphInput(BaseModel):
     edges: list[dict] = Field(default_factory=list)
     recommendedNodeId: Optional[str] = None
     language: LanguageCode = "zh-CN"
+    format: RenderFormat = DEFAULT_RENDER_FORMAT
 
 
 class RenderDiagramInput(BaseModel):
@@ -36,6 +39,7 @@ class RenderDiagramInput(BaseModel):
     nodes: list[dict]
     edges: list[dict]
     language: LanguageCode = "zh-CN"
+    format: RenderFormat = DEFAULT_RENDER_FORMAT
 
 
 class RenderNoteInput(BaseModel):
@@ -43,17 +47,20 @@ class RenderNoteInput(BaseModel):
     markdown: str = ""
     content: str = ""
     language: LanguageCode = "zh-CN"
+    format: RenderFormat = DEFAULT_RENDER_FORMAT
 
 
 class RenderedArtifactOutput(BaseModel):
     kind: str
-    png: str
-    html: str
+    png: Optional[str] = None
+    html: Optional[str] = None
 
 
 def _strip_language(data: BaseModel) -> dict[str, Any]:
     return {
-        k: v for k, v in data.model_dump(mode="json").items() if k != "language"
+        k: v
+        for k, v in data.model_dump(mode="json").items()
+        if k not in {"language", "format"}
     }
 
 
@@ -62,8 +69,13 @@ async def _render_into_context(
 ) -> RenderedArtifactOutput:
     out_dir = ctx.output_dir or Path.cwd()
     language = getattr(data, "language", "zh-CN")
+    render_format = getattr(data, "format", DEFAULT_RENDER_FORMAT)
     paths = await render_artifact(
-        kind, _strip_language(data), out_dir, language=language
+        kind,
+        _strip_language(data),
+        out_dir,
+        language=language,
+        format=render_format,
     )
     ctx.artifacts.update(paths)
     return RenderedArtifactOutput(kind=kind, **paths)
@@ -110,15 +122,26 @@ def command_specs() -> list[CommandSpec]:
     ]
 
 
+# bits:allow(BCS004): Typer 命令选项属于框架回调签名
 def _run_render(
-    kind: str, input_raw: Optional[str], out_dir: Optional[str]
+    kind: str,
+    input_raw: Optional[str],
+    out_dir: Optional[str],
+    *,
+    format: Optional[str] = None,
 ) -> None:
     from concepttree.cli.context import CliOptions
     from concepttree.cli.runner import CliInvocation
 
     spec = CommandRegistry(command_specs()).get(f"render {kind}")
     run_cli_command(
-        CliInvocation(spec, input_raw, CliOptions(), out_dir=out_dir)
+        CliInvocation(
+            spec,
+            input_raw,
+            CliOptions(),
+            out_dir=out_dir,
+            input_overrides={"format": format} if format else None,
+        )
     )
 
 
@@ -126,21 +149,24 @@ def _run_render(
 def render_graph_cmd(
     input_raw: Optional[str] = typer.Option(None, INPUT_OPTION),
     out_dir: Optional[str] = typer.Option(None, OUT_DIR_OPTION),
+    format: Optional[str] = typer.Option(None, FORMAT_OPTION),
 ) -> None:
-    _run_render("graph", input_raw, out_dir)
+    _run_render("graph", input_raw, out_dir, format=format)
 
 
 @render_app.command("diagram")
 def render_diagram_cmd(
     input_raw: Optional[str] = typer.Option(None, INPUT_OPTION),
     out_dir: Optional[str] = typer.Option(None, OUT_DIR_OPTION),
+    format: Optional[str] = typer.Option(None, FORMAT_OPTION),
 ) -> None:
-    _run_render("diagram", input_raw, out_dir)
+    _run_render("diagram", input_raw, out_dir, format=format)
 
 
 @render_app.command("note")
 def render_note_cmd(
     input_raw: Optional[str] = typer.Option(None, INPUT_OPTION),
     out_dir: Optional[str] = typer.Option(None, OUT_DIR_OPTION),
+    format: Optional[str] = typer.Option(None, FORMAT_OPTION),
 ) -> None:
-    _run_render("note", input_raw, out_dir)
+    _run_render("note", input_raw, out_dir, format=format)

@@ -23,7 +23,7 @@ from .plan_schemas import LanguageCode
 
 class SessionInitInput(BaseModel):
     node_id: str = Field(min_length=1)
-    what_list: list[str]
+    what_list: list[str] = Field(min_length=1)
     plan_id: str = "local-plan"
     user_id: str = "local-user"
     session_id: Optional[str] = None

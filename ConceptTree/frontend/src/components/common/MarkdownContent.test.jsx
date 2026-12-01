@@ -36,6 +36,44 @@ const value = 1;
     );
   });
 
+  it("allows safe link schemes and renders unsafe labels as plain text", () => {
+    const { container } = render(
+      <MarkdownContent
+        content={`[Web](https://example.com)
+[Mail](mailto:test@example.com)
+[Section](#details)
+[Relative](/docs)
+[JavaScript](javascript:alert)
+[Data](data:text/html,unsafe)`}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "Web" })).toHaveAttribute(
+      "href",
+      "https://example.com",
+    );
+    expect(screen.getByRole("link", { name: "Mail" })).toHaveAttribute(
+      "href",
+      "mailto:test@example.com",
+    );
+    expect(screen.getByRole("link", { name: "Section" })).toHaveAttribute(
+      "href",
+      "#details",
+    );
+    expect(screen.getByRole("link", { name: "Relative" })).toHaveAttribute(
+      "href",
+      "/docs",
+    );
+    expect(container.textContent).toContain("JavaScript");
+    expect(container.textContent).toContain("Data");
+    expect(
+      screen.queryByRole("link", { name: "JavaScript" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Data" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("renders inline and block math formulas with katex", () => {
     const { container } = render(
       <MarkdownContent

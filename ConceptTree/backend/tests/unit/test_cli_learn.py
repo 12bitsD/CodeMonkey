@@ -103,6 +103,7 @@ def test_teach_and_two_wrong_answers_update_session(
         [
             {"content": "导数是瞬时变化率。", "questions": ["什么是导数？"]},
             _WRONG_RESULT,
+            {"content": "再讲一次导数。", "questions": ["什么是导数？"]},
             wrong_twice,
         ],
     )
@@ -121,6 +122,12 @@ def test_teach_and_two_wrong_answers_update_session(
     assert first["data"]["result"]["is_correct"] is False
     assert _read_state(state_file)["wrong_count_current"] == 1
 
+    _state_cmd(
+        ["session", "decide"],
+        state_file,
+        {"event": {"kind": "command", "command": "reteach"}},
+    )
+    _state_cmd(["teach"], state_file, {"node_name": "导数", "mode": "reteach"})
     second = _state_cmd(
         ["assess-answer"],
         state_file,

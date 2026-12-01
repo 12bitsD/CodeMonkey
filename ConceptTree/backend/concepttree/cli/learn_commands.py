@@ -5,6 +5,9 @@ from typing import Any, Optional
 from concepttree.core.session import (
     CONCEPT_DONE,
     CONCEPT_SKIPPED,
+    INITIALIZING,
+    QUESTIONING,
+    TEACHING,
     TESTING,
     create_initial_session,
     decide_session_step,
@@ -43,6 +46,7 @@ from .learn_schemas import (
     UpdateMemoryInput,
     UpdateMemoryOutput,
 )
+from .learn_guards import require_llm_state
 from .registry import CommandSpec
 
 
@@ -99,6 +103,7 @@ async def _session_decide(data: SessionDecideInput, ctx: CommandContext) -> Any:
 
 async def _teach(data: TeachInput, ctx: CommandContext) -> Any:
     session = _require_session(data, ctx)
+    require_llm_state(session, (INITIALIZING, TEACHING))
     idx = session.current_concept_index
     output = await TeachingAgent(llm_client=ctx.llm_client).run(
         node_name=data.node_name,
@@ -126,7 +131,6 @@ async def _teach(data: TeachInput, ctx: CommandContext) -> Any:
             {"title": data.node_name, "markdown": output.content},
             ctx.output_dir or Path.cwd(),
             language=data.language,
-            stem="lesson",
         )
         ctx.artifacts.update(paths)
     return TeachOutput(teaching=output, session=step.session)
@@ -134,6 +138,7 @@ async def _teach(data: TeachInput, ctx: CommandContext) -> Any:
 
 async def _assess_answer(data: AssessAnswerInput, ctx: CommandContext) -> Any:
     session = _require_session(data, ctx)
+    require_llm_state(session, (TESTING if data.is_test else QUESTIONING,))
     concept = data.concept or _current_concept(session)
     q_idx = session.test_current_index
     test_q = (
@@ -143,7 +148,9 @@ async def _assess_answer(data: AssessAnswerInput, ctx: CommandContext) -> Any:
     )
     question = data.question or test_q or concept
     weak_points = session.weak_points or data.weak_points
-    result = await AssessmentPerQuestionAgent(llm_client=ctx.llm_client).run(
+    result = await AssessmentPerQuestionAgent(
+        llm_client=ctx.llm_client, strict_errors=True
+    ).run(
         concept=concept,
         question=question,
         user_answer=data.user_answer,
@@ -182,7 +189,7 @@ async def _check_readiness(
     )
     weak = session.weak_points if session else data.weak_points
     result = await AssessmentOverallAgent(
-        llm_client=ctx.llm_client
+        llm_client=ctx.llm_client, strict_errors=True
     ).run_readiness(
         node_name=data.node_name,
         concepts_done=done,
@@ -233,7 +240,7 @@ async def _judge_quiz(data: JudgeQuizInput, ctx: CommandContext) -> Any:
     pairs = session.test_results if session else data.test_qa_pairs
     weak = session.weak_points if session else data.weak_points
     result = await AssessmentOverallAgent(
-        llm_client=ctx.llm_client
+        llm_client=ctx.llm_client, strict_errors=True
     ).run_final_judge(
         node_name=data.node_name,
         test_qa_pairs=pairs,

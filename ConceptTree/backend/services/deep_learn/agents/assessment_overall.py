@@ -43,8 +43,14 @@ def _fallback(language: str) -> AssessmentOverallOutput:
 
 
 class AssessmentOverallAgent:
-    def __init__(self, llm_client: Optional[UnifiedLLMClient] = None) -> None:
+    def __init__(
+        self,
+        llm_client: Optional[UnifiedLLMClient] = None,
+        *,
+        strict_errors: bool = False,
+    ) -> None:
         self._llm_client = llm_client
+        self._strict_errors = strict_errors
         self._system_prompt: str | None = None
 
     @property
@@ -73,6 +79,8 @@ class AssessmentOverallAgent:
             )
             return AssessmentOverallOutput(**raw)
         except (LLMServiceError, ValueError, TypeError) as e:
+            if self._strict_errors and isinstance(e, LLMServiceError):
+                raise
             logger.error("AssessmentOverallAgent.%s failed: %s", operation, e)
             return _fallback(language)
 

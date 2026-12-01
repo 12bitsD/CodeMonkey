@@ -861,9 +861,9 @@ def _persist_session(session: SessionState, **fields: Any) -> None:
 ### 第 4 步 · 切入评估态 — 判题 Agent
 
 - **收到什么**：concept="链式法则", answer, prev_wrong_count=1。
-- **做什么**：先拦截过短/抄题；调 LLM（temp=0.3）；normalize 将 quality_score<0.65 判错，wrong_count=2。
+- **做什么**：先拦截过短/抄题；调 LLM（temp=0.3）；normalize 将 quality_score<0.65 判错，wrong_count=2。Web 默认失败兜底；CLI/MCP strict_errors=True 时上游错误直接抛出。
 - **交给谁**：返回 AssessmentPerQuestionOutput。
-- **代码位置**：`agents/assessment_per_question.py:125`
+- **代码位置**：`agents/assessment_per_question.py:133`
 - **术语白话**：启发式拦截：先用字数与文本重合度挡掉敷衍作答，省一次模型调用。
 - **数据变化**：`④ state → EVALUATING`；`⑤ LLM 返回 is_correct=false, delta=-1, weak=["误用乘法法则"]`；`normalize → wrong_count=2`
 
@@ -930,9 +930,9 @@ def _persist_session(session: SessionState, **fields: Any) -> None:
 ### 第 5 步 · LLM 判题 — 判题 Agent
 
 - **收到什么**：concept="链式法则", answer, prev_wrong_count=1。
-- **做什么**：先拦截过短/抄题；调 LLM（temp=0.3）；normalize 将 quality_score<0.65 判错，wrong_count=2。
+- **做什么**：先拦截过短/抄题；调 LLM（temp=0.3）；normalize 将 quality_score<0.65 判错，wrong_count=2。Web 默认失败兜底；CLI/MCP strict_errors=True 时上游错误直接抛出。
 - **交给谁**：返回 AssessmentPerQuestionOutput。
-- **代码位置**：`agents/assessment_per_question.py:125`
+- **代码位置**：`agents/assessment_per_question.py:133`
 - **术语白话**：启发式拦截：先用字数与文本重合度挡掉敷衍作答，省一次模型调用。
 - **数据变化**：`④ state → EVALUATING`；`⑤ LLM 返回 is_correct=false, delta=-1, weak=["误用乘法法则"]`；`normalize → wrong_count=2`
 
@@ -957,18 +957,11 @@ def _persist_session(session: SessionState, **fields: Any) -> None:
                 prev_wrong_count=prev_wrong_count,
             )
 
-        system_prompt = apply_response_language(
-            self._get_system_prompt(),
-            # ▶ 不调模型先做两道检查：回答过短（_looks_too_thin）或直接照抄题目（_looks_like_question_copy）。
-            language,
-            json_mode=True,
-        )
-        # ▶ 命中拦截时直接返回本地生成的拒绝反馈，省去一次 LLM 调用，wrong_count 照常 +1。
+        system_prompt = self._get_system_prompt(language)
+        # ▶ 不调模型先做两道检查：回答过短（_looks_too_thin）或直接照抄题目（_looks_like_question_copy）。；命中拦截时直接返回本地生成的拒绝反馈，省去一次 LLM 调用，wrong_count 照常 +1。
         user_prompt = (
-            f"[概念] {concept}\n"
-            f"[题目] {question}\n"
-            f"[用户回答] {user_answer}\n"
-            f"[当前累计错误次数] {prev_wrong_count}\n"
+            f"[概念] {concept}\n[题目] {question}\n"
+            f"[用户回答] {user_answer}\n[当前累计错误次数] {prev_wrong_count}\n"
             f"[已记录弱点] {weak_points}"
             # ▶ 加载 deep_learn_assessment_per_question.json，并追加中英文输出与保持 JSON 键名不变的指令。
         )
@@ -982,6 +975,8 @@ def _persist_session(session: SessionState, **fields: Any) -> None:
             output = AssessmentPerQuestionOutput(**raw)
             return output.normalize(prev_wrong_count=prev_wrong_count)
         except (LLMServiceError, ValueError, TypeError) as e:
+            if self._strict_errors and isinstance(e, LLMServiceError):
+                raise
             logger.error("AssessmentPerQuestionAgent failed: %s", e)
             explanation = (
             # ▶ 通过 self._llm（优先使用外部注入的客户端，未注入时回退全局单例）调用 chat_json，temperature=0.3，max_tokens=800。
@@ -990,7 +985,7 @@ def _persist_session(session: SessionState, **fields: Any) -> None:
                 else "Assessment is temporarily unavailable."
             )
             return AssessmentPerQuestionOutput(
-            # ▶ 模型超时或返回非法 JSON 时兜底判为未通过，wrong_count + 1，保证流程不卡死。
+            # ▶ strict_errors=True 时直接重新抛出 LLMServiceError，供 CLI/MCP 返回 AI_SERVICE_ERROR；Web 默认 strict_errors=False，模型超时或非法 JSON 仍兜底判为未通过，wrong_count + 1。
                 is_correct=False,
                 # ▶ 用 Pydantic 把模型返回的 dict 校验为 AssessmentPerQuestionOutput。
                 quality_score=0.0,

@@ -101,15 +101,14 @@
       }
     },
     "agent_judge": {
-      "summary": "单题判题 Agent：先本地启发式拦截敷衍回答，再通过注入或默认的 LLM 客户端判题，最后校准分数与连错计数。",
+      "summary": "单题判题 Agent：先本地启发式拦截敷衍回答，再通过注入或默认的 LLM 客户端判题并校准结果；Web 默认失败兜底，CLI/MCP 可启用 strict_errors 直接抛出上游错误。",
       "lines": {
-        "136": "不调模型先做两道检查：回答过短（_looks_too_thin）或直接照抄题目（_looks_like_question_copy）。",
-        "139": "命中拦截时直接返回本地生成的拒绝反馈，省去一次 LLM 调用，wrong_count 照常 +1。",
-        "145": "加载 deep_learn_assessment_per_question.json，并追加中英文输出与保持 JSON 键名不变的指令。",
-        "158": "通过 self._llm（优先使用外部注入的客户端，未注入时回退全局单例）调用 chat_json，temperature=0.3，max_tokens=800。",
-        "163": "模型超时或返回非法 JSON 时兜底判为未通过，wrong_count + 1，保证流程不卡死。",
-        "164": "用 Pydantic 把模型返回的 dict 校验为 AssessmentPerQuestionOutput。",
-        "165": "normalize 校准：quality_score < 0.65 强制判错，wrong_count = prev_wrong_count + 1，delta 限制在 -1/0/1。"
+        "143": "不调模型先做两道检查：回答过短（_looks_too_thin）或直接照抄题目（_looks_like_question_copy）。；命中拦截时直接返回本地生成的拒绝反馈，省去一次 LLM 调用，wrong_count 照常 +1。",
+        "147": "加载 deep_learn_assessment_per_question.json，并追加中英文输出与保持 JSON 键名不变的指令。",
+        "162": "通过 self._llm（优先使用外部注入的客户端，未注入时回退全局单例）调用 chat_json，temperature=0.3，max_tokens=800。",
+        "167": "strict_errors=True 时直接重新抛出 LLMServiceError，供 CLI/MCP 返回 AI_SERVICE_ERROR；Web 默认 strict_errors=False，模型超时或非法 JSON 仍兜底判为未通过，wrong_count + 1。",
+        "168": "用 Pydantic 把模型返回的 dict 校验为 AssessmentPerQuestionOutput。",
+        "169": "normalize 校准：quality_score < 0.65 强制判错，wrong_count = prev_wrong_count + 1，delta 限制在 -1/0/1。"
       }
     },
     "llm_chat_json": {

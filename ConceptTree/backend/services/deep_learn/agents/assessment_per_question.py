@@ -99,18 +99,26 @@ def _heuristic_rejection(
 
 
 class AssessmentPerQuestionAgent:
-    def __init__(self, llm_client: Optional[UnifiedLLMClient] = None) -> None:
+    def __init__(
+        self,
+        llm_client: Optional[UnifiedLLMClient] = None,
+        *,
+        strict_errors: bool = False,
+    ) -> None:
         self._llm_client = llm_client
+        self._strict_errors = strict_errors
         self._system_prompt: str | None = None
 
     @property
     def _llm(self) -> UnifiedLLMClient:
         return getattr(self, "_llm_client", None) or get_llm_client()
 
-    def _get_system_prompt(self) -> str:
+    def _get_system_prompt(self, language: str) -> str:
         if self._system_prompt is None:
             self._system_prompt = _load_system_prompt()
-        return self._system_prompt
+        return apply_response_language(
+            self._system_prompt, language, json_mode=True
+        )
 
     async def run(
         self,
@@ -132,16 +140,10 @@ class AssessmentPerQuestionAgent:
                 prev_wrong_count=prev_wrong_count,
             )
 
-        system_prompt = apply_response_language(
-            self._get_system_prompt(),
-            language,
-            json_mode=True,
-        )
+        system_prompt = self._get_system_prompt(language)
         user_prompt = (
-            f"[概念] {concept}\n"
-            f"[题目] {question}\n"
-            f"[用户回答] {user_answer}\n"
-            f"[当前累计错误次数] {prev_wrong_count}\n"
+            f"[概念] {concept}\n[题目] {question}\n"
+            f"[用户回答] {user_answer}\n[当前累计错误次数] {prev_wrong_count}\n"
             f"[已记录弱点] {weak_points}"
         )
         try:
@@ -154,6 +156,8 @@ class AssessmentPerQuestionAgent:
             output = AssessmentPerQuestionOutput(**raw)
             return output.normalize(prev_wrong_count=prev_wrong_count)
         except (LLMServiceError, ValueError, TypeError) as e:
+            if self._strict_errors and isinstance(e, LLMServiceError):
+                raise
             logger.error("AssessmentPerQuestionAgent failed: %s", e)
             explanation = (
                 "评估暂不可用"

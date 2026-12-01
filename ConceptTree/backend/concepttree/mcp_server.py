@@ -59,6 +59,11 @@ def _mcp_context(
     return CommandContext(llm_client=client, output_dir=render_dir)
 
 
+def _redacted_error(ctx: Optional[CommandContext], error: Exception) -> str:
+    secrets = list(ctx.llm_client._secrets()) if ctx and ctx.llm_client else []
+    return redact_secrets(str(error), secrets)
+
+
 def _error_blocks(code: str, message: str) -> list[TextContent | ImageContent]:
     payload = {"success": False, "error": {"code": code, "message": message}}
     return [
@@ -76,16 +81,17 @@ def _success_blocks(
     data = to_jsonable(output)
     blocks: list[TextContent | ImageContent] = []
     if spec.name.startswith("render "):
-        png_path = Path(ctx.artifacts["png"])
-        html_text = Path(ctx.artifacts["html"]).read_text(encoding="utf-8")
-        data = {
-            "kind": spec.name.split(" ", 1)[1],
-            "html": html_text,
-        }
-        encoded = base64.b64encode(png_path.read_bytes()).decode("ascii")
-        blocks.append(
-            ImageContent(type="image", data=encoded, mimeType="image/png")
-        )
+        data = {"kind": spec.name.split(" ", 1)[1]}
+        if "html" in ctx.artifacts:
+            data["html"] = Path(ctx.artifacts["html"]).read_text(
+                encoding="utf-8"
+            )
+        if "png" in ctx.artifacts:
+            png_path = Path(ctx.artifacts["png"])
+            encoded = base64.b64encode(png_path.read_bytes()).decode("ascii")
+            blocks.append(
+                ImageContent(type="image", data=encoded, mimeType="image/png")
+            )
     envelope = {"success": True, "data": data}
     if include_paths and ctx.artifacts:
         envelope["artifacts"] = dict(ctx.artifacts)
@@ -107,22 +113,19 @@ async def _guarded_invoke(
     try:
         ctx = _mcp_context(spec, render_dir)
         output = await run_registered_command(spec, kwargs, ctx)
+        return _success_blocks(spec, output, ctx, include_paths=include_paths)
     except CliError as error:
         return _error_blocks(error.code, error.message)
     except (LLMServiceError, ConfigLoadError) as error:
-        secrets = (
-            list(ctx.llm_client._secrets()) if ctx and ctx.llm_client else []
-        )
-        return _error_blocks(
-            "AI_SERVICE_ERROR", redact_secrets(str(error), secrets)
-        )
+        return _error_blocks("AI_SERVICE_ERROR", _redacted_error(ctx, error))
     except ValueError as error:
         return _error_blocks(INVALID_INPUT, str(error))
     except OSError as error:
         return _error_blocks("IO_ERROR", str(error))
     except RuntimeError as error:
         return _error_blocks("RENDER_ERROR", str(error))
-    return _success_blocks(spec, output, ctx, include_paths=include_paths)
+    except Exception as error:  # bits:allow(BCS013): MCP 最外层 JSON 错误契约
+        return _error_blocks("INTERNAL_ERROR", _redacted_error(ctx, error))
 
 
 def _make_tool(spec: CommandSpec, render_dir: Optional[Path]) -> Any:

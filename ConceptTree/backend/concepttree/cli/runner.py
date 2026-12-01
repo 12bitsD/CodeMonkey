@@ -38,6 +38,7 @@ class CliInvocation:
     state: Optional[str] = None
     render: bool = False
     out_dir: Optional[str] = None
+    input_overrides: Optional[dict[str, Any]] = None
 
     def build_context(self) -> CommandContext:
         client = (
@@ -68,6 +69,11 @@ def _persist_session_state(ctx: CommandContext, output: Any) -> None:
             ) from error
 
 
+def _redacted_error(ctx: Optional[CommandContext], error: Exception) -> str:
+    secrets = list(ctx.llm_client._secrets()) if ctx and ctx.llm_client else []
+    return redact_secrets(str(error), secrets)
+
+
 def _fail(code: str, message: str) -> None:
     emit_error(code, message)
     raise typer.Exit(code=1)
@@ -77,20 +83,22 @@ def run_cli_command(inv: CliInvocation) -> None:
     ctx: Optional[CommandContext] = None
     try:
         ctx = inv.build_context()
-        payload = read_json_input(inv.input_raw)
+        payload = {
+            **read_json_input(inv.input_raw),
+            **(inv.input_overrides or {}),
+        }
         output = asyncio.run(run_registered_command(inv.spec, payload, ctx))
         _persist_session_state(ctx, output)
+        emit_success(output, artifacts=ctx.artifacts or None)
     except CliError as error:
         _fail(error.code, error.message)
     except (LLMServiceError, ConfigLoadError) as error:
-        secrets = (
-            list(ctx.llm_client._secrets()) if ctx and ctx.llm_client else []
-        )
-        _fail("AI_SERVICE_ERROR", redact_secrets(str(error), secrets))
+        _fail("AI_SERVICE_ERROR", _redacted_error(ctx, error))
     except ValueError as error:
         _fail(INVALID_INPUT, str(error))
     except OSError as error:
         _fail(IO_ERROR, str(error))
     except RuntimeError as error:
         _fail("RENDER_ERROR", str(error))
-    emit_success(output, artifacts=ctx.artifacts or None)
+    except Exception as error:  # bits:allow(BCS013): CLI 最外层 JSON 错误契约
+        _fail(INTERNAL_ERROR, _redacted_error(ctx, error))

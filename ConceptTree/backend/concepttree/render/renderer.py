@@ -8,6 +8,8 @@ from uuid import uuid4
 
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 SUPPORTED_KINDS = frozenset({"graph", "diagram", "note"})
+SUPPORTED_FORMATS = frozenset({"png", "html", "both"})
+DEFAULT_RENDER_FORMAT = "both"
 _VIEWPORT_WIDTH = 2000
 _VIEWPORT_HEIGHT = 1600
 _RENDER_TIMEOUT_MS = 30_000
@@ -126,14 +128,22 @@ async def render_artifact(
     *,
     language: str = "zh-CN",
     stem: Optional[str] = None,
+    format: str = DEFAULT_RENDER_FORMAT,
 ) -> dict[str, str]:
-    """Render a flow artifact to a self-contained HTML file and a PNG image."""
+    """Render a flow artifact to the requested HTML and/or PNG files."""
+    if format not in SUPPORTED_FORMATS:
+        raise ValueError(f"unsupported artifact format: {format}")
     html = build_standalone_html(kind, payload, language=language)
-    target_dir = Path(out_dir)
-    target_dir.mkdir(parents=True, exist_ok=True)
-    base = stem or f"{kind}-{uuid4().hex[:8]}"
-    html_path = target_dir / f"{base}.html"
-    png_path = target_dir / f"{base}.png"
+    base_path = Path(out_dir) / (stem or f"{kind}-{uuid4().hex[:8]}")
+    base_path.parent.mkdir(parents=True, exist_ok=True)
+    html_path = base_path.with_name(f"{base_path.name}.html")
+    png_path = base_path.with_name(f"{base_path.name}.png")
+    if format == "html":
+        html_path.write_text(html, encoding="utf-8")
+        return {"html": str(html_path)}
+    if format == "png":
+        await _screenshot_html(html, png_path)
+        return {"png": str(png_path)}
     html_path.write_text(html, encoding="utf-8")
     await _screenshot_html(html, png_path)
     return {"png": str(png_path), "html": str(html_path)}

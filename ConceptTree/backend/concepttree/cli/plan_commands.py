@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import Any, Optional
 
 import typer
@@ -102,32 +103,46 @@ async def _recommend_next(data: RecommendNextInput, ctx: CommandContext) -> Any:
     return _unwrap(result)
 
 
-async def _collect_generate(
-    service: AIService, spec: GraphGenSpec
-) -> PlanGenerateOutput:
+@dataclass
+class _GenerateAccumulator:
     skeleton: Optional[SkeletonGraph] = None
-    nodes: list[GeneratedNodeContent] = []
-    integration = IntegrationResult()
-    errors: list[dict] = []
-    async for event in service.generate_graph_v2_events(spec):
+    nodes: list[GeneratedNodeContent] = field(default_factory=list)
+    integration: IntegrationResult = field(default_factory=IntegrationResult)
+    errors: list[dict] = field(default_factory=list)
+
+    def add(self, event: dict) -> None:
         kind = event["type"]
         if kind == "skeleton":
             raw = {k: v for k, v in event["data"].items() if k != "total_nodes"}
-            skeleton = SkeletonGraph(**raw)
+            self.skeleton = SkeletonGraph(**raw)
         elif kind == "node_ready":
-            nodes.append(GeneratedNodeContent(**event["data"]))
+            self.nodes.append(GeneratedNodeContent(**event["data"]))
         elif kind == "integration_done":
-            integration = IntegrationResult(**event["data"])
+            self.integration = IntegrationResult(**event["data"])
         elif kind == "node_error":
-            errors.append(event["data"])
+            self.errors.append(event["data"])
         elif kind == "error":
             raise CliError(event["data"]["code"], event["data"]["message"])
-    if skeleton is None:
-        raise CliError("PHASE1_FAILED", "pipeline produced no skeleton")
-    revised = apply_revisions(nodes, integration.revised_nodes)
-    return PlanGenerateOutput(
-        skeleton=skeleton, nodes=revised, integration=integration, errors=errors
-    )
+
+    def build(self) -> PlanGenerateOutput:
+        if self.skeleton is None:
+            raise CliError("PHASE1_FAILED", "pipeline produced no skeleton")
+        revised = apply_revisions(self.nodes, self.integration.revised_nodes)
+        return PlanGenerateOutput(
+            skeleton=self.skeleton,
+            nodes=revised,
+            integration=self.integration,
+            errors=self.errors,
+        )
+
+
+async def _collect_generate(
+    service: AIService, spec: GraphGenSpec
+) -> PlanGenerateOutput:
+    accumulated = _GenerateAccumulator()
+    async for event in service.generate_graph_v2_events(spec):
+        accumulated.add(event)
+    return accumulated.build()
 
 
 def _graph_render_payload(
@@ -154,22 +169,28 @@ def _graph_render_payload(
     }
 
 
-async def _plan_generate(data: PlanGenerateInput, ctx: CommandContext) -> Any:
+async def _render_generated_plan(
+    data: PlanGenerateInput, output: PlanGenerateOutput, ctx: CommandContext
+) -> dict[str, str]:
     from pathlib import Path
 
     from concepttree.render.renderer import render_artifact
 
+    paths = await render_artifact(
+        "graph",
+        _graph_render_payload(data, output),
+        ctx.output_dir or Path.cwd(),
+        language=data.language,
+    )
+    ctx.artifacts.update(paths)
+    return paths
+
+
+async def _plan_generate(data: PlanGenerateInput, ctx: CommandContext) -> Any:
     service = AIService(llm_client=ctx.llm_client)
     output = await _collect_generate(service, _spec_of(data))
     if ctx.render:
-        payload = _graph_render_payload(data, output)
-        paths = await render_artifact(
-            "graph",
-            payload,
-            ctx.output_dir or Path.cwd(),
-            language=data.language,
-        )
-        ctx.artifacts.update(paths)
+        await _render_generated_plan(data, output, ctx)
     return output
 
 
@@ -275,28 +296,47 @@ def generate_cmd(
             )
         )
         return
-    _stream_generate(input_raw, typer_ctx.obj)
+    _stream_generate(input_raw, typer_ctx.obj, render=render, out_dir=out_dir)
 
 
 def _stream_error(code: str, message: str) -> None:
-    emit_json({"type": "error", "error": {"code": code, "message": message}})
+    emit_json({"type": "error", "data": {"code": code, "message": message}})
     raise typer.Exit(code=1)
 
 
-def _stream_generate(input_raw: Optional[str], options: CliOptions) -> None:
+def _stream_generate(
+    input_raw: Optional[str],
+    options: CliOptions,
+    *,
+    render: bool = False,
+    out_dir: Optional[str] = None,
+) -> None:
     import asyncio
 
     async def _run() -> None:
         payload = PlanGenerateInput(**read_json_input(input_raw))
         inv = CliInvocation(
-            command_registry().get("plan generate"), input_raw, options
+            command_registry().get("plan generate"),
+            input_raw,
+            options,
+            render=render,
+            out_dir=out_dir,
         )
         ctx = inv.build_context()
         service = AIService(llm_client=ctx.llm_client)
+        accumulated = _GenerateAccumulator()
         async for event in service.generate_graph_v2_events(_spec_of(payload)):
+            if event["type"] == "done":
+                continue
             emit_json(event)
             if event["type"] == "error":
-                raise CliError(event["data"]["code"], event["data"]["message"])
+                raise typer.Exit(code=1)
+            accumulated.add(event)
+        output = accumulated.build()
+        if ctx.render:
+            paths = await _render_generated_plan(payload, output, ctx)
+            emit_json({"type": "artifacts", "data": paths})
+        emit_json({"type": "done"})
 
     try:
         asyncio.run(_run())

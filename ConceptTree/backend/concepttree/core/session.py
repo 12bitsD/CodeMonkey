@@ -313,9 +313,18 @@ def _on_teaching_done(
 def _on_assessment(session: SessionState, event: SessionEvent) -> SessionStep:
     if event.result is None:
         raise ValueError("assessment_done requires an assessment result")
+    updated = session
+    if event.user_answer:
+        turns = session.recent_turns + [
+            {"role": "user", "content": event.user_answer}
+        ]
+        updated = session.model_copy(
+            update={"recent_turns": turns[-DEFAULT_RECENT_TURNS_WINDOW:]},
+            deep=True,
+        )
     if event.is_test:
-        return _on_test_assessment(session, event)
-    return _on_concept_assessment(session, event.result)
+        return _on_test_assessment(updated, event)
+    return _on_concept_assessment(updated, event.result)
 
 
 def _on_readiness(session: SessionState, event: SessionEvent) -> SessionStep:

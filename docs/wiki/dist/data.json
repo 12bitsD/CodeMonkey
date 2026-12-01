@@ -154,19 +154,18 @@
     },
     "agent_judge": {
       "path": "ConceptTree/backend/services/deep_learn/agents/assessment_per_question.py",
-      "start": 115,
-      "end": 169,
-      "def_start": 115,
+      "start": 123,
+      "end": 173,
+      "def_start": 123,
       "hl": [
-        136,
-        139,
-        145,
-        158,
-        163,
-        164,
-        165
+        143,
+        147,
+        162,
+        167,
+        168,
+        169
       ],
-      "code": " 115      async def run(\n 116          self,\n 117          *,\n 118          concept: str,\n 119          question: str,\n 120          user_answer: str,\n 121          prev_wrong_count: int,\n 122          weak_points: list[str],\n 123          language: str = ZH_CN,\n 124      ) -> AssessmentPerQuestionOutput:\n 125          is_chinese = language == ZH_CN\n 126          if _looks_too_thin(user_answer) or _looks_like_question_copy(\n 127              question, user_answer\n 128          ):\n 129              return _heuristic_rejection(\n 130                  is_chinese=is_chinese,\n 131                  is_copy=not _looks_too_thin(user_answer),\n 132                  prev_wrong_count=prev_wrong_count,\n 133              )\n 134  \n 135          system_prompt = apply_response_language(\n 136              self._get_system_prompt(),\n 137              language,\n 138              json_mode=True,\n 139          )\n 140          user_prompt = (\n 141              f\"[概念] {concept}\\n\"\n 142              f\"[题目] {question}\\n\"\n 143              f\"[用户回答] {user_answer}\\n\"\n 144              f\"[当前累计错误次数] {prev_wrong_count}\\n\"\n 145              f\"[已记录弱点] {weak_points}\"\n 146          )\n 147          try:\n 148              raw = await self._llm.chat_json(\n 149                  system_prompt=system_prompt,\n 150                  user_prompt=user_prompt,\n 151                  temperature=0.3,\n 152                  max_tokens=800,\n 153              )\n 154              output = AssessmentPerQuestionOutput(**raw)\n 155              return output.normalize(prev_wrong_count=prev_wrong_count)\n 156          except (LLMServiceError, ValueError, TypeError) as e:\n 157              logger.error(\"AssessmentPerQuestionAgent failed: %s\", e)\n 158              explanation = (\n 159                  \"评估暂不可用\"\n 160                  if is_chinese\n 161                  else \"Assessment is temporarily unavailable.\"\n 162              )\n 163              return AssessmentPerQuestionOutput(\n 164                  is_correct=False,\n 165                  quality_score=0.0,\n 166                  explanation=explanation,\n 167                  feedback=\"\",\n 168                  wrong_count=prev_wrong_count + 1,\n 169              )"
+      "code": " 123      async def run(\n 124          self,\n 125          *,\n 126          concept: str,\n 127          question: str,\n 128          user_answer: str,\n 129          prev_wrong_count: int,\n 130          weak_points: list[str],\n 131          language: str = ZH_CN,\n 132      ) -> AssessmentPerQuestionOutput:\n 133          is_chinese = language == ZH_CN\n 134          if _looks_too_thin(user_answer) or _looks_like_question_copy(\n 135              question, user_answer\n 136          ):\n 137              return _heuristic_rejection(\n 138                  is_chinese=is_chinese,\n 139                  is_copy=not _looks_too_thin(user_answer),\n 140                  prev_wrong_count=prev_wrong_count,\n 141              )\n 142  \n 143          system_prompt = self._get_system_prompt(language)\n 144          user_prompt = (\n 145              f\"[概念] {concept}\\n[题目] {question}\\n\"\n 146              f\"[用户回答] {user_answer}\\n[当前累计错误次数] {prev_wrong_count}\\n\"\n 147              f\"[已记录弱点] {weak_points}\"\n 148          )\n 149          try:\n 150              raw = await self._llm.chat_json(\n 151                  system_prompt=system_prompt,\n 152                  user_prompt=user_prompt,\n 153                  temperature=0.3,\n 154                  max_tokens=800,\n 155              )\n 156              output = AssessmentPerQuestionOutput(**raw)\n 157              return output.normalize(prev_wrong_count=prev_wrong_count)\n 158          except (LLMServiceError, ValueError, TypeError) as e:\n 159              if self._strict_errors and isinstance(e, LLMServiceError):\n 160                  raise\n 161              logger.error(\"AssessmentPerQuestionAgent failed: %s\", e)\n 162              explanation = (\n 163                  \"评估暂不可用\"\n 164                  if is_chinese\n 165                  else \"Assessment is temporarily unavailable.\"\n 166              )\n 167              return AssessmentPerQuestionOutput(\n 168                  is_correct=False,\n 169                  quality_score=0.0,\n 170                  explanation=explanation,\n 171                  feedback=\"\",\n 172                  wrong_count=prev_wrong_count + 1,\n 173              )"
     },
     "llm_chat_json": {
       "path": "ConceptTree/backend/services/llm/client.py",
@@ -367,15 +366,14 @@
       }
     },
     "agent_judge": {
-      "summary": "单题判题 Agent：先本地启发式拦截敷衍回答，再通过注入或默认的 LLM 客户端判题，最后校准分数与连错计数。",
+      "summary": "单题判题 Agent：先本地启发式拦截敷衍回答，再通过注入或默认的 LLM 客户端判题并校准结果；Web 默认失败兜底，CLI/MCP 可启用 strict_errors 直接抛出上游错误。",
       "lines": {
-        "136": "不调模型先做两道检查：回答过短（_looks_too_thin）或直接照抄题目（_looks_like_question_copy）。",
-        "139": "命中拦截时直接返回本地生成的拒绝反馈，省去一次 LLM 调用，wrong_count 照常 +1。",
-        "145": "加载 deep_learn_assessment_per_question.json，并追加中英文输出与保持 JSON 键名不变的指令。",
-        "158": "通过 self._llm（优先使用外部注入的客户端，未注入时回退全局单例）调用 chat_json，temperature=0.3，max_tokens=800。",
-        "163": "模型超时或返回非法 JSON 时兜底判为未通过，wrong_count + 1，保证流程不卡死。",
-        "164": "用 Pydantic 把模型返回的 dict 校验为 AssessmentPerQuestionOutput。",
-        "165": "normalize 校准：quality_score < 0.65 强制判错，wrong_count = prev_wrong_count + 1，delta 限制在 -1/0/1。"
+        "143": "不调模型先做两道检查：回答过短（_looks_too_thin）或直接照抄题目（_looks_like_question_copy）。；命中拦截时直接返回本地生成的拒绝反馈，省去一次 LLM 调用，wrong_count 照常 +1。",
+        "147": "加载 deep_learn_assessment_per_question.json，并追加中英文输出与保持 JSON 键名不变的指令。",
+        "162": "通过 self._llm（优先使用外部注入的客户端，未注入时回退全局单例）调用 chat_json，temperature=0.3，max_tokens=800。",
+        "167": "strict_errors=True 时直接重新抛出 LLMServiceError，供 CLI/MCP 返回 AI_SERVICE_ERROR；Web 默认 strict_errors=False，模型超时或非法 JSON 仍兜底判为未通过，wrong_count + 1。",
+        "168": "用 Pydantic 把模型返回的 dict 校验为 AssessmentPerQuestionOutput。",
+        "169": "normalize 校准：quality_score < 0.65 强制判错，wrong_count = prev_wrong_count + 1，delta 限制在 -1/0/1。"
       }
     },
     "llm_chat_json": {
@@ -1516,13 +1514,13 @@
             "assessment_run"
           ],
           "hl": [
-            136,
-            158,
-            165
+            143,
+            162,
+            169
           ],
-          "loc": "agents/assessment_per_question.py:125",
+          "loc": "agents/assessment_per_question.py:133",
           "recv": "concept=\"链式法则\", answer, prev_wrong_count=1。",
-          "act": "先拦截过短/抄题；调 LLM（temp=0.3）；normalize 将 quality_score<0.65 判错，wrong_count=2。",
+          "act": "先拦截过短/抄题；调 LLM（temp=0.3）；normalize 将 quality_score<0.65 判错，wrong_count=2。Web 默认失败兜底；CLI/MCP strict_errors=True 时上游错误直接抛出。",
           "next": "返回 AssessmentPerQuestionOutput。",
           "term": "启发式拦截：先用字数与文本重合度挡掉敷衍作答，省一次模型调用。",
           "diffs": [
@@ -1918,9 +1916,9 @@
           ],
           "label": "LLM 判题",
           "hl": [
-            126,
-            148,
-            155
+            134,
+            150,
+            157
           ]
         },
         {
