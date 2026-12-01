@@ -35,7 +35,12 @@ from routers import (
     stats,
     user,
 )
-from services.admin.tracing import start_trace_buffer, stop_trace_buffer
+from services.admin.tracing import (
+    emit_trace_event,
+    start_trace_buffer,
+    stop_trace_buffer,
+)
+from services.llm.client import set_default_trace_sink
 from utils.limiter import limiter
 from utils.observability import record_db_error, record_request
 
@@ -50,10 +55,12 @@ _openapi_url = "/openapi.json" if settings.DEBUG else None
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    set_default_trace_sink(emit_trace_event)
     start_trace_buffer()
     try:
         yield
     finally:
+        set_default_trace_sink(None)
         stop_trace_buffer()
         close_connection_pool()
 
