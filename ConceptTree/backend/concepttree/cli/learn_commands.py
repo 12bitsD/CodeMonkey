@@ -119,6 +119,19 @@ async def _teach(data: TeachInput, ctx: CommandContext) -> Any:
     step = decide_session_step(
         session, SessionEvent(kind="teaching_done", teaching=output)
     )
+    if ctx.render:
+        from pathlib import Path
+
+        from concepttree.render.renderer import render_artifact
+
+        paths = await render_artifact(
+            "note",
+            {"title": data.node_name, "markdown": output.content},
+            ctx.output_dir or Path.cwd(),
+            language=data.language,
+            stem="lesson",
+        )
+        ctx.artifacts.update(paths)
     return TeachOutput(teaching=output, session=step.session)
 
 

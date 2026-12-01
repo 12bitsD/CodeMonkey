@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import replace
 from pathlib import Path
 from typing import Any, Optional
 
@@ -29,10 +28,10 @@ def context_for(
     spec: CommandSpec, options: CliOptions, state: Optional[str] = None
 ) -> CommandContext:
     client = build_llm_client(options) if spec.requires_llm else None
-    ctx = CommandContext(llm_client=client)
-    if state:
-        return replace(ctx, state_path=Path(state))
-    return ctx
+    return CommandContext(
+        llm_client=client,
+        state_path=Path(state) if state else None,
+    )
 
 
 def _persist_session_state(ctx: CommandContext, output: Any) -> None:
@@ -63,4 +62,7 @@ def run_cli_command(
     except ValueError as error:
         emit_error(INVALID_INPUT, str(error))
         raise typer.Exit(code=1) from error
-    emit_success(output)
+    except RuntimeError as error:
+        emit_error("RENDER_ERROR", str(error))
+        raise typer.Exit(code=1) from error
+    emit_success(output, artifacts=ctx.artifacts or None)

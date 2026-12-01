@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Optional
 
@@ -23,6 +23,7 @@ class CommandContext:
     state_path: Optional[Path] = None
     output_dir: Optional[Path] = None
     render: bool = False
+    artifacts: dict[str, str] = field(default_factory=dict)
 
 
 def build_llm_client(options: CliOptions) -> UnifiedLLMClient:

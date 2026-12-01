@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+from dataclasses import replace
+from pathlib import Path
 from typing import Optional
 
 import typer
 
-from concepttree.cli.context import CliOptions
 from concepttree.cli.io import INPUT_OPTION
 from concepttree.cli.learn_commands import command_specs
 from concepttree.cli.registry import CommandRegistry
@@ -18,10 +19,11 @@ def _run_learn(
     name: str,
     input_raw: Optional[str],
     state: Optional[str],
-    options: CliOptions,
+    typer_ctx: typer.Context,
 ) -> None:
     spec = CommandRegistry(command_specs()).get(name)
-    run_cli_command(spec, input_raw, context_for(spec, options, state))
+    ctx = context_for(spec, typer_ctx.obj, state)
+    run_cli_command(spec, input_raw, ctx)
 
 
 @session_app.command("init")
@@ -30,7 +32,7 @@ def session_init_cmd(
     input_raw: Optional[str] = typer.Option(None, INPUT_OPTION),
     state: Optional[str] = typer.Option(None, STATE_OPTION),
 ) -> None:
-    _run_learn("session init", input_raw, state, typer_ctx.obj)
+    _run_learn("session init", input_raw, state, typer_ctx)
 
 
 @session_app.command("decide")
@@ -39,7 +41,7 @@ def session_decide_cmd(
     input_raw: Optional[str] = typer.Option(None, INPUT_OPTION),
     state: Optional[str] = typer.Option(None, STATE_OPTION),
 ) -> None:
-    _run_learn("session decide", input_raw, state, typer_ctx.obj)
+    _run_learn("session decide", input_raw, state, typer_ctx)
 
 
 def _single_command_app(name: str) -> typer.Typer:
@@ -50,8 +52,17 @@ def _single_command_app(name: str) -> typer.Typer:
         typer_ctx: typer.Context,
         input_raw: Optional[str] = typer.Option(None, INPUT_OPTION),
         state: Optional[str] = typer.Option(None, STATE_OPTION),
+        render: bool = typer.Option(False, "--render"),
+        out_dir: Optional[str] = typer.Option(None, "--out-dir"),
     ) -> None:
-        _run_learn(name, input_raw, state, typer_ctx.obj)
+        spec = CommandRegistry(command_specs()).get(name)
+        ctx = context_for(spec, typer_ctx.obj, state)
+        ctx = replace(
+            ctx,
+            render=render,
+            output_dir=Path(out_dir) if out_dir else None,
+        )
+        run_cli_command(spec, input_raw, ctx)
 
     return sub
 

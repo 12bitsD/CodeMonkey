@@ -131,9 +131,47 @@ async def _collect_generate(
     )
 
 
+def _graph_render_payload(
+    data: PlanGenerateInput, output: PlanGenerateOutput
+) -> dict:
+    content_by_id = {node.node_id: node for node in output.nodes}
+    nodes = []
+    for skeleton_node in output.skeleton.nodes:
+        content = content_by_id.get(skeleton_node.id)
+        nodes.append(
+            {
+                **skeleton_node.model_dump(),
+                "isTarget": skeleton_node.id == output.skeleton.targetNodeId,
+                "status": "unlearned",
+                "why": content.why if content else "",
+                "what": content.what if content else [],
+            }
+        )
+    return {
+        "title": data.original_input or data.interpretation,
+        "targetNodeId": output.skeleton.targetNodeId,
+        "nodes": nodes,
+        "edges": [edge.model_dump() for edge in output.skeleton.edges],
+    }
+
+
 async def _plan_generate(data: PlanGenerateInput, ctx: CommandContext) -> Any:
+    from pathlib import Path
+
+    from concepttree.render.renderer import render_artifact
+
     service = AIService(llm_client=ctx.llm_client)
-    return await _collect_generate(service, _spec_of(data))
+    output = await _collect_generate(service, _spec_of(data))
+    if ctx.render:
+        payload = _graph_render_payload(data, output)
+        paths = await render_artifact(
+            "graph",
+            payload,
+            ctx.output_dir or Path.cwd(),
+            language=data.language,
+        )
+        ctx.artifacts.update(paths)
+    return output
 
 
 def command_specs() -> list[CommandSpec]:
@@ -223,9 +261,20 @@ def generate_cmd(
     typer_ctx: typer.Context,
     input_raw: Optional[str] = typer.Option(None, INPUT_OPTION),
     stream: bool = typer.Option(False, "--stream", help="Emit NDJSON events"),
+    render: bool = typer.Option(False, "--render", help="Also render PNG/HTML"),
+    out_dir: Optional[str] = typer.Option(None, "--out-dir"),
 ) -> None:
     if not stream:
-        _run_named("plan generate", input_raw, typer_ctx.obj)
+        from dataclasses import replace
+        from pathlib import Path
+
+        spec = command_registry().get("plan generate")
+        ctx = replace(
+            context_for(spec, typer_ctx.obj),
+            render=render,
+            output_dir=Path(out_dir) if out_dir else None,
+        )
+        run_cli_command(spec, input_raw, ctx)
         return
     _stream_generate(input_raw, typer_ctx.obj)
 

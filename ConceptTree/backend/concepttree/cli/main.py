@@ -9,6 +9,7 @@ from .context import CliOptions
 from .io import INPUT_OPTION, CliError, emit_error, emit_success
 from .learn_typer import register_learn_commands, session_app
 from .plan_commands import plan_app
+from .render_commands import render_app
 from .runner import context_for, run_cli_command
 
 # bits:allow(BCS011): Typer 应用注册表
@@ -19,6 +20,7 @@ app = typer.Typer(
 )
 app.add_typer(plan_app, name="plan")
 app.add_typer(session_app, name="session")
+app.add_typer(render_app, name="render")
 register_learn_commands(app)
 
 
