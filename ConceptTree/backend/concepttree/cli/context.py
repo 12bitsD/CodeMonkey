@@ -4,7 +4,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Optional
 
-from config import settings
+from config import current_env
 from services.llm.client import LLMClientConfig, UnifiedLLMClient
 
 from .io import CliError
@@ -27,7 +27,7 @@ class CommandContext:
 
 
 def build_llm_client(options: CliOptions) -> UnifiedLLMClient:
-    base = LLMClientConfig.from_settings(settings)
+    base = LLMClientConfig.from_env(current_env())
     cfg = replace(
         base,
         api_key=options.api_key or base.api_key,

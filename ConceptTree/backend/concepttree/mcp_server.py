@@ -1,0 +1,130 @@
+from __future__ import annotations
+
+import asyncio
+import base64
+import inspect
+import json
+from pathlib import Path
+import tempfile
+from typing import Any, Optional
+
+from mcp.server.mcpserver import MCPServer
+from mcp.types import ImageContent, TextContent
+from pydantic import BaseModel
+
+from config import current_env
+from services.llm import LLMServiceError
+from services.llm.configs import ConfigLoadError
+
+from .cli.catalog import get_catalog
+from .cli.context import CliOptions, CommandContext, build_llm_client
+from .cli.io import INVALID_INPUT, CliError, to_jsonable
+from .cli.registry import CommandSpec, run_registered_command
+
+_SERVER_INSTRUCTIONS = (
+    "ConceptTree learning harness. Tools mirror the concepttree CLI nodes: "
+    "plan-generate builds a full knowledge DAG; session-init + session-decide "
+    "+ teach + assess-answer drive a 12-state pedagogical loop; render-* "
+    "tools return PNG images plus a self-contained HTML document."
+)
+
+
+def _parameter_for(name: str, field: Any) -> inspect.Parameter:
+    default = (
+        inspect.Parameter.empty
+        if field.is_required()
+        else field.get_default(call_default_factory=True)
+    )
+    return inspect.Parameter(
+        name,
+        inspect.Parameter.KEYWORD_ONLY,
+        default=default,
+        annotation=field.annotation,
+    )
+
+
+def _signature_for(model: type[BaseModel]) -> inspect.Signature:
+    params = [
+        _parameter_for(name, field)
+        for name, field in model.model_fields.items()
+    ]
+    return inspect.Signature(params)
+
+
+def _mcp_context(
+    spec: CommandSpec, render_dir: Optional[Path]
+) -> CommandContext:
+    client = build_llm_client(CliOptions()) if spec.requires_llm else None
+    output_dir = render_dir
+    if spec.name.startswith("render ") and output_dir is None:
+        output_dir = Path(tempfile.mkdtemp(prefix="concepttree-mcp-"))
+    return CommandContext(llm_client=client, output_dir=output_dir)
+
+
+def _error_blocks(code: str, message: str) -> list[TextContent | ImageContent]:
+    payload = {"success": False, "error": {"code": code, "message": message}}
+    return [
+        TextContent(type="text", text=json.dumps(payload, ensure_ascii=False))
+    ]
+
+
+def _success_blocks(
+    spec: CommandSpec, output: Any, ctx: CommandContext
+) -> list[TextContent | ImageContent]:
+    data = to_jsonable(output)
+    blocks: list[TextContent | ImageContent] = []
+    if spec.name.startswith("render "):
+        png_path = Path(ctx.artifacts["png"])
+        html_text = Path(ctx.artifacts["html"]).read_text(encoding="utf-8")
+        data["html"] = html_text
+        encoded = base64.b64encode(png_path.read_bytes()).decode("ascii")
+        blocks.append(
+            ImageContent(type="image", data=encoded, mimeType="image/png")
+        )
+    envelope = {"success": True, "data": data}
+    if ctx.artifacts:
+        envelope["artifacts"] = dict(ctx.artifacts)
+    blocks.insert(
+        0,
+        TextContent(type="text", text=json.dumps(envelope, ensure_ascii=False)),
+    )
+    return blocks
+
+
+def _make_tool(spec: CommandSpec, render_dir: Optional[Path]) -> Any:
+    async def _invoke(**kwargs: Any) -> list[TextContent | ImageContent]:
+        try:
+            ctx = _mcp_context(spec, render_dir)
+            output = await run_registered_command(spec, kwargs, ctx)
+        except CliError as error:
+            return _error_blocks(error.code, error.message)
+        except (LLMServiceError, ConfigLoadError) as error:
+            return _error_blocks("AI_SERVICE_ERROR", str(error))
+        except ValueError as error:
+            return _error_blocks(INVALID_INPUT, str(error))
+        except RuntimeError as error:
+            return _error_blocks("RENDER_ERROR", str(error))
+        return _success_blocks(spec, output, ctx)
+
+    _invoke.__name__ = spec.key.replace("-", "_")
+    _invoke.__signature__ = _signature_for(spec.input_model)
+    return _invoke
+
+
+def create_mcp_server(render_dir: Optional[Path] = None) -> MCPServer:
+    """Build a single MCP server exposing the full ConceptTree catalog."""
+    configured = current_env().get("CONCEPTTREE_RENDER_DIR", "").strip()
+    target_dir = render_dir or (Path(configured) if configured else None)
+    server = MCPServer("concepttree-harness", instructions=_SERVER_INSTRUCTIONS)
+    for spec in get_catalog().all():
+        server.add_tool(
+            _make_tool(spec, target_dir),
+            name=spec.key,
+            description=spec.summary,
+            structured_output=False,
+        )
+    return server
+
+
+def main() -> None:
+    asyncio.run(create_mcp_server().run_stdio_async())

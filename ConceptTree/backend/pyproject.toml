@@ -18,10 +18,11 @@ dependencies = [
 
 [project.optional-dependencies]
 render = ["playwright==1.58.0"]
-mcp = ["mcp>=1.2.0"]
+mcp = ["mcp>=2.0.0"]
 
 [project.scripts]
 concepttree = "concepttree.cli.main:main"
+concepttree-mcp = "concepttree.mcp_server:main"
 
 [tool.setuptools]
 py-modules = ["models", "models_deep_learn", "models_memory", "config"]

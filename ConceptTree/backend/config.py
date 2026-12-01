@@ -23,6 +23,11 @@ def _get_env(
     return value
 
 
+def current_env() -> dict[str, str]:
+    """Read the current process environment at a runtime entry boundary."""
+    return dict(os.environ)
+
+
 def _get_bool_env(
     name: str,
     *,

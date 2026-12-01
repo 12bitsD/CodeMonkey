@@ -6,10 +6,11 @@ import asyncio
 import json
 import logging
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, AsyncGenerator, Callable, Dict, List, Optional
 
-from config import settings
+from config import _get_env, settings
 from .providers import (
     ChatRequest,
     ImageRequest,
@@ -71,6 +72,21 @@ class LLMClientConfig:
     image_base_url: str = "https://openrouter.ai/api/v1"
     image_model: str = "openai/gpt-5.4-image-2"
     image_timeout: int = 300
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str]) -> "LLMClientConfig":
+        return cls(
+            provider=_get_env("LLM_PROVIDER", "kimi", env),
+            api_key=_get_env("LLM_API_KEY", "", env),
+            base_url=_get_env(
+                "LLM_BASE_URL", "https://api.moonshot.cn/v1", env
+            ),
+            model=_get_env("LLM_MODEL", "kimi-k3", env),
+            timeout=int(_get_env("LLM_TIMEOUT", "120", env)),
+            max_retries=int(_get_env("LLM_MAX_RETRIES", "2", env)),
+            temperature=float(_get_env("LLM_TEMPERATURE", "0.7", env)),
+            reasoning_effort=_get_env("LLM_REASONING_EFFORT", "low", env),
+        )
 
     @classmethod
     def from_settings(cls, source: Any) -> "LLMClientConfig":
