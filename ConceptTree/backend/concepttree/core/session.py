@@ -226,7 +226,9 @@ def _on_concept_assessment(
     )
     status = CONCEPT_DONE if result.is_correct else CONCEPT_FAILED
     next_state: Optional[DeepLearnState] = (
-        AWAITING_COMMAND if decision.action == "show_commands" else None
+        AWAITING_COMMAND
+        if decision.action == "show_commands"
+        else decision.next_state
     )
     done_status = {**session.concepts_status, str(idx): CONCEPT_DONE}
     done_session = session.model_copy(update={"concepts_status": done_status})

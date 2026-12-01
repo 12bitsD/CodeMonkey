@@ -4,9 +4,11 @@ from typing import Optional
 
 import typer
 
+from .catalog import get_catalog
 from .context import CliOptions
 from .io import INPUT_OPTION, CliError, emit_error, emit_success
-from .plan_commands import command_registry, plan_app
+from .learn_typer import register_learn_commands, session_app
+from .plan_commands import plan_app
 from .runner import context_for, run_cli_command
 
 # bits:allow(BCS011): Typer 应用注册表
@@ -16,6 +18,8 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 app.add_typer(plan_app, name="plan")
+app.add_typer(session_app, name="session")
+register_learn_commands(app)
 
 
 @app.callback()
@@ -39,7 +43,7 @@ def _root_callback(
 def schema_cmd(command: str) -> None:
     """Print input/output JSON Schemas for a command (e.g. plan-generate)."""
     try:
-        spec = command_registry().get(command)
+        spec = get_catalog().get(command)
     except CliError as error:
         emit_error(error.code, error.message)
         raise typer.Exit(code=1) from error
@@ -59,7 +63,7 @@ def parse_goal_cmd(
     typer_ctx: typer.Context,
     input_raw: Optional[str] = typer.Option(None, INPUT_OPTION),
 ) -> None:
-    spec = command_registry().get("parse-goal")
+    spec = get_catalog().get("parse-goal")
     run_cli_command(spec, input_raw, context_for(spec, typer_ctx.obj))
 
 
@@ -68,7 +72,7 @@ def recommend_next_cmd(
     typer_ctx: typer.Context,
     input_raw: Optional[str] = typer.Option(None, INPUT_OPTION),
 ) -> None:
-    spec = command_registry().get("recommend-next")
+    spec = get_catalog().get("recommend-next")
     run_cli_command(spec, input_raw, context_for(spec, typer_ctx.obj))
 
 
