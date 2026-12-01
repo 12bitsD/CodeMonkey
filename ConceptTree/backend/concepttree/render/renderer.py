@@ -74,8 +74,15 @@ def _missing_browser_message(error: Exception) -> Optional[str]:
 
 
 async def _screenshot_html(html: str, png_path: Path) -> None:
-    from playwright.async_api import Error as PlaywrightError
-    from playwright.async_api import async_playwright
+    try:
+        from playwright.async_api import Error as PlaywrightError
+        from playwright.async_api import async_playwright
+    except ImportError as error:
+        raise RuntimeError(
+            "PNG rendering requires Playwright. Install it with: "
+            "pip install 'concepttree-harness[render]' && "
+            "playwright install chromium"
+        ) from error
 
     page_errors: list[str] = []
     try:

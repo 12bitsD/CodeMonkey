@@ -394,7 +394,7 @@ class UnifiedLLMClient:
                 error_code=type(error).__name__,
                 attributes={"promptLength": len(prompt)},
             )
-            raise LLMServiceError(self._redact(str(error))) from error
+            raise _sanitize_provider_error(error, self._secrets()) from error
         self._emit(
             event_type="image",
             event_name="generate",

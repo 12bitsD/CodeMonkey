@@ -220,3 +220,77 @@ async def test_mcp_concurrent_renders_isolated_and_temp_cleaned(
     assert after == before
     auto_body = json.loads(auto_res.content[0].text)
     assert "artifacts" not in auto_body
+
+
+def test_cli_unknown_command_returns_json_envelope() -> None:
+    result = _runner.invoke(app, ["not-a-command"])
+    assert result.exit_code == 1
+    body = json.loads(result.output)
+    assert body["success"] is False
+    assert body["error"]["code"] == "INVALID_COMMAND"
+
+
+def test_cli_missing_playwright_returns_json_guidance(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import builtins
+
+    real_import = builtins.__import__
+
+    def _blocked(name: str, *args: Any, **kwargs: Any) -> Any:
+        if name.startswith("playwright"):
+            raise ModuleNotFoundError("No module named 'playwright'")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", _blocked)
+    result = _runner.invoke(
+        app,
+        [
+            "render",
+            "graph",
+            "--input",
+            '{"nodes": [{"id": "n1", "name": "A"}]}',
+        ],
+    )
+    assert result.exit_code == 1
+    assert "Traceback" not in result.output
+    body = json.loads(result.output)
+    assert body["success"] is False
+    assert "concepttree-harness[render]" in body["error"]["message"]
+
+
+@pytest.mark.asyncio
+async def test_mcp_missing_api_key_returns_structured_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "")
+    server = create_mcp_server()
+    result = await server.call_tool("parse-goal", {"input": "我想学导数"})
+    body = json.loads(result.content[0].text)
+    assert body["success"] is False
+    assert body["error"]["code"] == "MISSING_LLM_CONFIG"
+
+
+@pytest.mark.asyncio
+async def test_generate_image_redacts_and_preserves_web_error_code() -> None:
+    from routers.deep_learn import _illustration_failure_detail
+
+    client = UnifiedLLMClient(
+        config=LLMClientConfig(api_key="chat-key", image_api_key=SECRET)
+    )
+
+    class _FailImageProvider:
+        def is_available(self) -> bool:
+            return True
+
+        async def generate_image(self, **_kwargs: Any) -> bytes:
+            raise LLMProviderError(
+                f"401 Unauthorized: Bearer {SECRET}", status_code=401
+            )
+
+    client.image = _FailImageProvider()
+    with pytest.raises(Exception) as exc_info:
+        await client.generate_image("画一张图")
+    assert SECRET not in str(exc_info.value)
+    detail = _illustration_failure_detail(exc_info.value)
+    assert detail["code"] == "IMAGE_AUTH_FAILED"

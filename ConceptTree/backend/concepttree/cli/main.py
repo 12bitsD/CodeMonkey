@@ -1,8 +1,10 @@
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Optional
 
 import typer
+from typer import _click
+from typer.core import TyperGroup
 
 from .catalog import get_catalog
 from .context import CliOptions
@@ -12,9 +14,33 @@ from .plan_commands import plan_app
 from .render_commands import render_app
 from .runner import CliInvocation, run_cli_command
 
+
+class _JsonGroup(TyperGroup):
+    """Typer group that renders CLI usage errors as JSON envelopes."""
+
+    def main(self, *args: Any, **kwargs: Any) -> Any:
+        standalone = kwargs.get("standalone_mode", True)
+        kwargs["standalone_mode"] = False
+        try:
+            rv = super().main(*args, **kwargs)
+        except _click.exceptions.ClickException as error:
+            if not standalone:
+                raise
+            emit_error("INVALID_COMMAND", error.format_message())
+            raise SystemExit(1) from error
+        except typer.Exit as exit_signal:
+            if not standalone:
+                raise
+            raise SystemExit(exit_signal.exit_code) from exit_signal
+        if standalone and isinstance(rv, int) and rv != 0:
+            raise SystemExit(rv)
+        return rv
+
+
 # bits:allow(BCS011): Typer 应用注册表
 app = typer.Typer(
     name="concepttree",
+    cls=_JsonGroup,
     help="ConceptTree Agent Harness — stateless learning workflow nodes",
     no_args_is_help=True,
 )

@@ -99,16 +99,20 @@ def _success_blocks(
 async def _guarded_invoke(
     spec: CommandSpec,
     kwargs: dict[str, Any],
-    ctx: CommandContext,
+    render_dir: Optional[Path],
     *,
     include_paths: bool,
 ) -> list[TextContent | ImageContent]:
+    ctx: Optional[CommandContext] = None
     try:
+        ctx = _mcp_context(spec, render_dir)
         output = await run_registered_command(spec, kwargs, ctx)
     except CliError as error:
         return _error_blocks(error.code, error.message)
     except (LLMServiceError, ConfigLoadError) as error:
-        secrets = list(ctx.llm_client._secrets()) if ctx.llm_client else []
+        secrets = (
+            list(ctx.llm_client._secrets()) if ctx and ctx.llm_client else []
+        )
         return _error_blocks(
             "AI_SERVICE_ERROR", redact_secrets(str(error), secrets)
         )
@@ -125,12 +129,12 @@ def _make_tool(spec: CommandSpec, render_dir: Optional[Path]) -> Any:
     async def _invoke(**kwargs: Any) -> list[TextContent | ImageContent]:
         if spec.name.startswith("render ") and render_dir is None:
             with tempfile.TemporaryDirectory(prefix="concepttree-mcp-") as tmp:
-                ctx = _mcp_context(spec, Path(tmp))
                 return await _guarded_invoke(
-                    spec, kwargs, ctx, include_paths=False
+                    spec, kwargs, Path(tmp), include_paths=False
                 )
-        ctx = _mcp_context(spec, render_dir)
-        return await _guarded_invoke(spec, kwargs, ctx, include_paths=True)
+        return await _guarded_invoke(
+            spec, kwargs, render_dir, include_paths=True
+        )
 
     _invoke.__name__ = spec.key.replace("-", "_")
     _invoke.__signature__ = _signature_for(spec.input_model)
