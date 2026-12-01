@@ -192,6 +192,36 @@ class GraphGenerationPipeline:
             except _VALIDATION_ERRORS as error:
                 yield "node_error", {"message": str(error)}
 
+    async def build_skeleton(self, spec: GraphGenSpec) -> SkeletonGraph:
+        """Public Phase 1 capability: produce a validated DAG skeleton."""
+        return await self._run_phase1(spec)
+
+    async def generate_node_content(
+        self, spec: GraphGenSpec, *, node_id: str, skeleton: SkeletonGraph
+    ) -> GeneratedNodeContent:
+        """Public Phase 2 capability: generate content for one skeleton node."""
+        node = next((n for n in skeleton.nodes if n.id == node_id), None)
+        if node is None:
+            raise ValueError(f"node '{node_id}' not found in skeleton")
+        return await self._run_phase2_node(
+            spec,
+            node=node,
+            skeleton=skeleton,
+            semaphore=asyncio.Semaphore(1),
+        )
+
+    async def integrate_contents(
+        self,
+        *,
+        contents: list[GeneratedNodeContent],
+        learning_goal: str,
+        language: str = EN_US,
+    ) -> IntegrationResult:
+        """Public Phase 3 capability: deduplicate what lists across nodes."""
+        return await self._run_phase3(
+            contents=contents, learning_goal=learning_goal, language=language
+        )
+
     async def generate_v2_events(
         self, spec: GraphGenSpec
     ) -> AsyncGenerator[dict, None]:

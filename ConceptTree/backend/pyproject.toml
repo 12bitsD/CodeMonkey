@@ -13,12 +13,15 @@ dependencies = [
   "httpx>=0.25.0",
   "python-dotenv>=1.0.0",
   "jinja2>=3.1.0",
+  "typer>=0.12.0",
 ]
 
 [project.optional-dependencies]
-cli = ["typer>=0.12.0"]
 render = ["playwright>=1.45.0"]
 mcp = ["mcp>=1.2.0"]
+
+[project.scripts]
+concepttree = "concepttree.cli.main:main"
 
 [tool.setuptools]
 py-modules = ["models", "models_deep_learn", "models_memory", "config"]
