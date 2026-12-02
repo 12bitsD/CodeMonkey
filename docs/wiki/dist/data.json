@@ -1,6 +1,6 @@
 {
   "protocol_version": 1,
-  "generated_at": "2026-12-01",
+  "generated_at": "2026-12-02",
   "config": {
     "title": "ConceptTree 后端架构拆解",
     "subtitle": "从全局分层逐层点击进入子系统、运行流程与真实代码；点击连线查看模块间传递的数据契约。",
