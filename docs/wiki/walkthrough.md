@@ -22,7 +22,7 @@
 - **收到什么**：所有 /api/* HTTP 请求。
 - **做什么**：生成 request_id、写入安全响应头；把数据库/校验异常统一转为 {success:false, error:{code,message}}。
 - **交给谁**：按 URL 前缀分发给 routers/ 下 9 个路由文件。
-- **代码位置**：`ConceptTree/backend/main.py:90`
+- **代码位置**：`ConceptTree/backend/main.py:97`
 - **术语白话**：中间件：所有请求进出都要经过的公共层，集中处理限流、请求 ID 和安全头。
 - **数据变化**：`request.state.request_id = uuid`；`X-Frame-Options: DENY`
 
@@ -150,7 +150,7 @@ def get_db_context() -> Generator[DbSession, None, None]:
 - **收到什么**：system_prompt + user_prompt（JSON 模式或流式）。
 - **做什么**：UnifiedLLMClient 负责超时、重试、错误分类、JSON 解析与调用链追踪。
 - **交给谁**：返回结构化 JSON 或 token 流。
-- **代码位置**：`ConceptTree/backend/services/llm/client.py:429`
+- **代码位置**：`ConceptTree/backend/services/llm/client.py:599`
 - **术语白话**：惰性初始化：第一次调模型时才创建 SDK 客户端，启动与单测无需 API Key。
 - **数据变化**：`chat_json → Dict`；`chat_stream → AsyncGenerator[str]`
 
@@ -351,7 +351,7 @@ async def _load_localized_meta(session: SessionState, language: str) -> dict:
 - **收到什么**：SessionState, node_meta, content / command
 - **做什么**：问状态机拿 Decision → 持久化对话 → 派发给对应 Flow → finally 发 done。
 - **交给谁**：TeachingFlow / AssessmentFlow / TestFlow
-- **代码位置**：`services/deep_learn/service.py:311`
+- **代码位置**：`services/deep_learn/service.py:321`
 - **术语白话**：Mediator：Flow 之间不互相 import，都经 service 协作。
 - **数据变化**：`_persist_session：先写库再同步内存`
 
@@ -796,7 +796,7 @@ async def _load_localized_meta(session: SessionState, language: str) -> dict:
 - **收到什么**：已有 8 条对话 + 新 user 回答。
 - **做什么**：拼接后切片 [-8:] 保持 8 条，_persist_session 先 UPDATE 写库再更新内存。
 - **交给谁**：AssessmentFlow.run(ctx, content)。
-- **代码位置**：`services/deep_learn/service.py:322`
+- **代码位置**：`services/deep_learn/service.py:332`
 - **术语白话**：滑动窗口：只留最近 8 条对话，新消息进、最旧消息出。
 - **数据变化**：`W recent_turns: 8 条 → 9 条 → 截断为最新 8 条`
 
@@ -861,9 +861,9 @@ def _persist_session(session: SessionState, **fields: Any) -> None:
 ### 第 4 步 · 切入评估态 — 判题 Agent
 
 - **收到什么**：concept="链式法则", answer, prev_wrong_count=1。
-- **做什么**：先拦截过短/抄题；调 LLM（temp=0.3）；normalize 将 quality_score<0.65 判错，wrong_count=2。
+- **做什么**：先拦截过短/抄题；调 LLM（temp=0.3）；normalize 将 quality_score<0.65 判错，wrong_count=2。Web 默认失败兜底；CLI/MCP strict_errors=True 时上游错误直接抛出。
 - **交给谁**：返回 AssessmentPerQuestionOutput。
-- **代码位置**：`agents/assessment_per_question.py:105`
+- **代码位置**：`agents/assessment_per_question.py:133`
 - **术语白话**：启发式拦截：先用字数与文本重合度挡掉敷衍作答，省一次模型调用。
 - **数据变化**：`④ state → EVALUATING`；`⑤ LLM 返回 is_correct=false, delta=-1, weak=["误用乘法法则"]`；`normalize → wrong_count=2`
 
@@ -930,9 +930,9 @@ def _persist_session(session: SessionState, **fields: Any) -> None:
 ### 第 5 步 · LLM 判题 — 判题 Agent
 
 - **收到什么**：concept="链式法则", answer, prev_wrong_count=1。
-- **做什么**：先拦截过短/抄题；调 LLM（temp=0.3）；normalize 将 quality_score<0.65 判错，wrong_count=2。
+- **做什么**：先拦截过短/抄题；调 LLM（temp=0.3）；normalize 将 quality_score<0.65 判错，wrong_count=2。Web 默认失败兜底；CLI/MCP strict_errors=True 时上游错误直接抛出。
 - **交给谁**：返回 AssessmentPerQuestionOutput。
-- **代码位置**：`agents/assessment_per_question.py:105`
+- **代码位置**：`agents/assessment_per_question.py:133`
 - **术语白话**：启发式拦截：先用字数与文本重合度挡掉敷衍作答，省一次模型调用。
 - **数据变化**：`④ state → EVALUATING`；`⑤ LLM 返回 is_correct=false, delta=-1, weak=["误用乘法法则"]`；`normalize → wrong_count=2`
 
@@ -949,52 +949,47 @@ def _persist_session(session: SessionState, **fields: Any) -> None:
     ) -> AssessmentPerQuestionOutput:
         is_chinese = language == ZH_CN
         if _looks_too_thin(user_answer) or _looks_like_question_copy(
-        # ▶ 不调模型先做两道检查：回答过短（_looks_too_thin）或直接照抄题目（_looks_like_question_copy）。
             question, user_answer
         ):
             return _heuristic_rejection(
-            # ▶ 命中拦截时直接返回本地生成的拒绝反馈，省去一次 LLM 调用，wrong_count 照常 +1。
                 is_chinese=is_chinese,
                 is_copy=not _looks_too_thin(user_answer),
                 prev_wrong_count=prev_wrong_count,
             )
 
-        system_prompt = apply_response_language(
-        # ▶ 加载 deep_learn_assessment_per_question.json，并追加中英文输出与保持 JSON 键名不变的指令。
-            self._get_system_prompt(),
-            language,
-            json_mode=True,
-        )
+        system_prompt = self._get_system_prompt(language)
+        # ▶ 不调模型先做两道检查：回答过短（_looks_too_thin）或直接照抄题目（_looks_like_question_copy）。；命中拦截时直接返回本地生成的拒绝反馈，省去一次 LLM 调用，wrong_count 照常 +1。
         user_prompt = (
-            f"[概念] {concept}\n"
-            f"[题目] {question}\n"
-            f"[用户回答] {user_answer}\n"
-            f"[当前累计错误次数] {prev_wrong_count}\n"
+            f"[概念] {concept}\n[题目] {question}\n"
+            f"[用户回答] {user_answer}\n[当前累计错误次数] {prev_wrong_count}\n"
             f"[已记录弱点] {weak_points}"
+            # ▶ 加载 deep_learn_assessment_per_question.json，并追加中英文输出与保持 JSON 键名不变的指令。
         )
         try:
-            raw = await get_llm_client().chat_json(
-            # ▶ 调用 UnifiedLLMClient.chat_json，temperature=0.3 降低判题随机性，max_tokens=800。
+            raw = await self._llm.chat_json(
                 system_prompt=system_prompt,
                 user_prompt=user_prompt,
                 temperature=0.3,
                 max_tokens=800,
             )
             output = AssessmentPerQuestionOutput(**raw)
-            # ▶ 用 Pydantic 把模型返回的 dict 校验为 AssessmentPerQuestionOutput。
             return output.normalize(prev_wrong_count=prev_wrong_count)
-            # ▶ normalize 校准：quality_score < 0.65 强制判错，wrong_count = prev_wrong_count + 1，delta 限制在 -1/0/1。
         except (LLMServiceError, ValueError, TypeError) as e:
+            if self._strict_errors and isinstance(e, LLMServiceError):
+                raise
             logger.error("AssessmentPerQuestionAgent failed: %s", e)
             explanation = (
+            # ▶ 通过 self._llm（优先使用外部注入的客户端，未注入时回退全局单例）调用 chat_json，temperature=0.3，max_tokens=800。
                 "评估暂不可用"
                 if is_chinese
                 else "Assessment is temporarily unavailable."
             )
             return AssessmentPerQuestionOutput(
-            # ▶ 模型超时或返回非法 JSON 时兜底判为未通过，wrong_count + 1，保证流程不卡死。
+            # ▶ strict_errors=True 时直接重新抛出 LLMServiceError，供 CLI/MCP 返回 AI_SERVICE_ERROR；Web 默认 strict_errors=False，模型超时或非法 JSON 仍兜底判为未通过，wrong_count + 1。
                 is_correct=False,
+                # ▶ 用 Pydantic 把模型返回的 dict 校验为 AssessmentPerQuestionOutput。
                 quality_score=0.0,
+                # ▶ normalize 校准：quality_score < 0.65 强制判错，wrong_count = prev_wrong_count + 1，delta 限制在 -1/0/1。
                 explanation=explanation,
                 feedback="",
                 wrong_count=prev_wrong_count + 1,
@@ -1064,9 +1059,9 @@ def _persist_session(session: SessionState, **fields: Any) -> None:
 ### 第 6 步 · 合并状态写库 — 合并学习者状态（_AssessmentUpdate）
 
 - **收到什么**：session 当前状态 + 判题输出。
-- **做什么**：dict.fromkeys 合并弱点去重；max(1,min(5,...)) 钳制难度；一次 UPDATE 写回 4 个字段。
+- **做什么**：委托 concepttree.core 纯函数合并弱点去重、钳制难度 [1,5]，算出字段后一次 UPDATE 写回。
 - **交给谁**：写入 deep_learn_sessions + user_learning_profile。
-- **代码位置**：`services/deep_learn/lesson_context.py:88`
+- **代码位置**：`services/deep_learn/lesson_context.py:90`
 - **术语白话**：钳制（Clamp）：把数值限制在合法区间，难度最低 1、最高 5。
 - **数据变化**：`W difficulty_level: 3 → 2`；`W weak_points: ["链式求导"] → ["链式求导","误用乘法法则"]`；`W wrong_count_current: 1 → 2`；`W concepts_status["0"]: current → failed`
 
@@ -1082,20 +1077,13 @@ class _AssessmentUpdate:
     def from_result(
         cls, session: SessionState, result: AssessmentPerQuestionOutput
     ) -> _AssessmentUpdate:
-        merged_weak = list(
-        # ▶ dict.fromkeys([*旧弱点, *新弱点]) 保留原顺序并自动去除重复弱点。
-            dict.fromkeys([*session.weak_points, *result.update_weak_points])
+        merged = merge_assessment_update(session, result)
+        # ▶ 调用 concepttree.core.session.merge_assessment_update 纯函数（dict.fromkeys 保序去重弱点，max(1, min(5, ...)) 钳制难度）。
+        return cls(
+        # ▶ 把纯层计算结果包装为冻结的 _AssessmentUpdate（仅包含弱点列表与难度两个派生值）。
+            weak_points=merged.weak_points,
+            difficulty_level=merged.difficulty_level,
         )
-        difficulty = max(
-        # ▶ 用 max(1, min(5, 当前难度 + delta)) 把难度钳制在 1 到 5 之间，防止越界。
-            _MIN_DIFFICULTY,
-            min(
-                _MAX_DIFFICULTY,
-                session.difficulty_level + result.difficulty_delta,
-            ),
-        )
-        # ▶ 返回冻结的 _AssessmentUpdate（仅包含弱点列表与难度两个派生值）。
-        return cls(weak_points=merged_weak, difficulty_level=difficulty)
 ```
 
 ```python
@@ -1112,23 +1100,22 @@ class _ConceptOutcome:
 
 def _apply_concept_outcome(
     session: SessionState, outcome: _ConceptOutcome, persist: PersistFn
+    # ▶ 把 Web 层的 _AssessmentUpdate 转换为 concepttree.core 的 AssessmentUpdate 值对象。
 ) -> None:
-    concepts_status = {
-    # ▶ 浅拷贝 concepts_status 字典，只覆盖当前概念下标对应的状态。
-        **session.concepts_status,
-        str(outcome.idx): outcome.status,
-    }
-    fields: dict[str, Any] = {
-    # ▶ 将连错数、概念状态、弱点、难度装进同一个 fields 字典，合并为一条 UPDATE。
-        "wrong_count_current": outcome.wrong_count,
-        "concepts_status": concepts_status,
-        "weak_points": outcome.update.weak_points,
-        "difficulty_level": outcome.update.difficulty_level,
-    }
-    if outcome.next_state:
-        fields["state"] = outcome.next_state
-    persist(session, **fields)
-    # ▶ 通过 persist（即 _persist_session）一次提交数据库并同步内存。
+    update = AssessmentUpdate(
+        weak_points=outcome.update.weak_points,
+        difficulty_level=outcome.update.difficulty_level,
+        # ▶ 组装不可变的 ConceptOutcome（概念下标、状态、连错数、增量、下一状态）。
+    )
+    core_outcome = ConceptOutcome(
+        idx=outcome.idx,
+        status=outcome.status,
+        wrong_count=outcome.wrong_count,
+        update=update,
+        next_state=outcome.next_state,
+        # ▶ 调用 concept_outcome_fields 纯函数计算更新字段，再通过 persist（即 _persist_session）一次提交数据库并同步内存。
+    )
+    persist(session, **concept_outcome_fields(session, core_outcome))
 ```
 
 ### 第 7 步 · 重讲与 SSE — TeachingFlow
@@ -1232,9 +1219,9 @@ routers/ai.py → AIService 门面 → 图谱流水线 / 上下文聊天 → LLM
 class AIService:
     """AI service for learning goal parsing and graph generation"""
 
-    def __init__(self):
-        self.llm_client = get_llm_client()
-        # ▶ 获取统一的 UnifiedLLMClient 单例（内部 Provider 采用惰性 SDK 初始化）。
+    def __init__(self, llm_client: Optional[UnifiedLLMClient] = None):
+        self.llm_client = llm_client or get_llm_client()
+        # ▶ 优先使用外部注入的 llm_client（供 CLI/MCP BYOK 场景使用），未注入时回退 UnifiedLLMClient 全局单例。
         self.search_service = get_search_service()
         # ▶ 获取 SearchService 单例，用于资源推荐与联网聊天。
 
@@ -1270,9 +1257,9 @@ class AIService:
 class AIService:
     """AI service for learning goal parsing and graph generation"""
 
-    def __init__(self):
-        self.llm_client = get_llm_client()
-        # ▶ 获取统一的 UnifiedLLMClient 单例（内部 Provider 采用惰性 SDK 初始化）。
+    def __init__(self, llm_client: Optional[UnifiedLLMClient] = None):
+        self.llm_client = llm_client or get_llm_client()
+        # ▶ 优先使用外部注入的 llm_client（供 CLI/MCP BYOK 场景使用），未注入时回退 UnifiedLLMClient 全局单例。
         self.search_service = get_search_service()
         # ▶ 获取 SearchService 单例，用于资源推荐与联网聊天。
 
@@ -1308,9 +1295,9 @@ class AIService:
 class AIService:
     """AI service for learning goal parsing and graph generation"""
 
-    def __init__(self):
-        self.llm_client = get_llm_client()
-        # ▶ 获取统一的 UnifiedLLMClient 单例（内部 Provider 采用惰性 SDK 初始化）。
+    def __init__(self, llm_client: Optional[UnifiedLLMClient] = None):
+        self.llm_client = llm_client or get_llm_client()
+        # ▶ 优先使用外部注入的 llm_client（供 CLI/MCP BYOK 场景使用），未注入时回退 UnifiedLLMClient 全局单例。
         self.search_service = get_search_service()
         # ▶ 获取 SearchService 单例，用于资源推荐与联网聊天。
 
@@ -1338,7 +1325,7 @@ class AIService:
 - **收到什么**：Prompt + 参数
 - **做什么**：统一重试与追踪
 - **交给谁**：JSON / Token 流
-- **代码位置**：`services/llm/client.py:429`
+- **代码位置**：`services/llm/client.py:599`
 - **术语白话**：Prompt 外置：调提示词只改 JSON。
 - **数据变化**：`W session_trace_events`
 
@@ -1391,9 +1378,9 @@ class AIService:
 class AIService:
     """AI service for learning goal parsing and graph generation"""
 
-    def __init__(self):
-        self.llm_client = get_llm_client()
-        # ▶ 获取统一的 UnifiedLLMClient 单例（内部 Provider 采用惰性 SDK 初始化）。
+    def __init__(self, llm_client: Optional[UnifiedLLMClient] = None):
+        self.llm_client = llm_client or get_llm_client()
+        # ▶ 优先使用外部注入的 llm_client（供 CLI/MCP BYOK 场景使用），未注入时回退 UnifiedLLMClient 全局单例。
         self.search_service = get_search_service()
         # ▶ 获取 SearchService 单例，用于资源推荐与联网聊天。
 

@@ -23,16 +23,13 @@ class _Provider:
 
 @pytest.mark.no_db
 @pytest.mark.asyncio
-async def test_successful_chat_emits_usage_without_content(monkeypatch):
+async def test_successful_chat_emits_usage_without_content():
     client = UnifiedLLMClient.__new__(UnifiedLLMClient)
     client.primary = _Provider()
     client.fallback = None
     client.max_retries = 1
     events = []
-    monkeypatch.setattr(
-        "services.llm.client.emit_trace_event",
-        lambda **event: events.append(event),
-    )
+    client._trace_sink = lambda **event: events.append(event)
 
     response = await client.chat(
         [LLMMessage(role="user", content="private prompt")]

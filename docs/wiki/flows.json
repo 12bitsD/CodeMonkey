@@ -64,7 +64,7 @@
           "code": [
             "main_app"
           ],
-          "loc": "ConceptTree/backend/main.py:90",
+          "loc": "ConceptTree/backend/main.py:97",
           "recv": "所有 /api/* HTTP 请求。",
           "act": "生成 request_id、写入安全响应头；把数据库/校验异常统一转为 {success:false, error:{code,message}}。",
           "next": "按 URL 前缀分发给 routers/ 下 9 个路由文件。",
@@ -235,7 +235,7 @@
           "code": [
             "llm_chat_json"
           ],
-          "loc": "ConceptTree/backend/services/llm/client.py:429",
+          "loc": "ConceptTree/backend/services/llm/client.py:599",
           "recv": "system_prompt + user_prompt（JSON 模式或流式）。",
           "act": "UnifiedLLMClient 负责超时、重试、错误分类、JSON 解析与调用链追踪。",
           "next": "返回结构化 JSON 或 token 流。",
@@ -564,7 +564,7 @@
             "stream_message",
             "persist_session"
           ],
-          "loc": "services/deep_learn/service.py:311",
+          "loc": "services/deep_learn/service.py:321",
           "recv": "SessionState, node_meta, content / command",
           "act": "问状态机拿 Decision → 持久化对话 → 派发给对应 Flow → finally 发 done。",
           "next": "TeachingFlow / AssessmentFlow / TestFlow",
@@ -733,10 +733,10 @@
             "stream_message"
           ],
           "hl": [
-            344,
-            345
+            354,
+            355
           ],
-          "loc": "services/deep_learn/service.py:344",
+          "loc": "services/deep_learn/service.py:354",
           "recv": "各 Flow yield 出的事件字典。",
           "act": "编码为 data: {...}\\n\\n，由外层 finally 统一发送 done。",
           "next": "浏览器 useDeepLearnSession。",
@@ -988,7 +988,7 @@
           "code": [
             "llm_chat_json"
           ],
-          "loc": "services/llm/client.py:429",
+          "loc": "services/llm/client.py:599",
           "recv": "步骤⑤判题 Prompt；步骤⑦重讲 Prompt。",
           "act": "JSON 模式返回判题结构；流式模式逐 token 返回重讲内容。",
           "next": "AssessmentPerQuestionOutput / 文本流",
@@ -1013,10 +1013,10 @@
             "state_machine"
           ],
           "hl": [
-            320,
-            321
+            340,
+            341
           ],
-          "loc": "services/deep_learn/service.py:320",
+          "loc": "services/deep_learn/service.py:340",
           "recv": "session.state = \"QUESTIONING\"。",
           "act": "decide_on_user_message 返回 Decision(EVALUATING, assess_per_question)；否则发 INVALID_STATE。",
           "next": "放行 → 追加对话到滑动窗口。",
@@ -1040,10 +1040,10 @@
             "persist_session"
           ],
           "hl": [
-            322,
-            326
+            332,
+            336
           ],
-          "loc": "services/deep_learn/service.py:322",
+          "loc": "services/deep_learn/service.py:332",
           "recv": "已有 8 条对话 + 新 user 回答。",
           "act": "拼接后切片 [-8:] 保持 8 条，_persist_session 先 UPDATE 写库再更新内存。",
           "next": "AssessmentFlow.run(ctx, content)。",
@@ -1068,13 +1068,13 @@
             "assessment_run"
           ],
           "hl": [
-            116,
-            138,
-            145
+            143,
+            162,
+            169
           ],
-          "loc": "agents/assessment_per_question.py:105",
+          "loc": "agents/assessment_per_question.py:133",
           "recv": "concept=\"链式法则\", answer, prev_wrong_count=1。",
-          "act": "先拦截过短/抄题；调 LLM（temp=0.3）；normalize 将 quality_score<0.65 判错，wrong_count=2。",
+          "act": "先拦截过短/抄题；调 LLM（temp=0.3）；normalize 将 quality_score<0.65 判错，wrong_count=2。Web 默认失败兜底；CLI/MCP strict_errors=True 时上游错误直接抛出。",
           "next": "返回 AssessmentPerQuestionOutput。",
           "term": "启发式拦截：先用字数与文本重合度挡掉敷衍作答，省一次模型调用。",
           "diffs": [
@@ -1144,14 +1144,13 @@
             "update_outcome"
           ],
           "hl": [
-            99,
-            102,
-            108,
-            130
+            97,
+            98,
+            127
           ],
-          "loc": "services/deep_learn/lesson_context.py:88",
+          "loc": "services/deep_learn/lesson_context.py:90",
           "recv": "session 当前状态 + 判题输出。",
-          "act": "dict.fromkeys 合并弱点去重；max(1,min(5,...)) 钳制难度；一次 UPDATE 写回 4 个字段。",
+          "act": "委托 concepttree.core 纯函数合并弱点去重、钳制难度 [1,5]，算出字段后一次 UPDATE 写回。",
           "next": "写入 deep_learn_sessions + user_learning_profile。",
           "term": "钳制（Clamp）：把数值限制在合法区间，难度最低 1、最高 5。",
           "diffs": [
@@ -1265,10 +1264,10 @@
           ],
           "hl": [
             304,
-            344,
-            345
+            354,
+            355
           ],
-          "loc": "routers/deep_learn.py:155 · service.py:344",
+          "loc": "routers/deep_learn.py:155 · service.py:354",
           "recv": "各 Flow yield 出的事件字典。",
           "act": "编码为 data: {...}\\n\\n，追踪耗时写 session_trace_events，外层 finally 统一发 done。",
           "next": "浏览器 useDeepLearnSession。",
@@ -1445,9 +1444,9 @@
           "label": "状态与窗口",
           "animate": "queue",
           "hl": [
-            320,
-            322,
-            326
+            330,
+            332,
+            336
           ]
         },
         {
@@ -1471,9 +1470,9 @@
           ],
           "label": "LLM 判题",
           "hl": [
-            116,
-            138,
-            145
+            134,
+            150,
+            157
           ]
         },
         {
@@ -1648,7 +1647,7 @@
           "code": [
             "llm_chat_json"
           ],
-          "loc": "services/llm/client.py:429",
+          "loc": "services/llm/client.py:599",
           "recv": "Prompt + 参数",
           "act": "统一重试与追踪",
           "next": "JSON / Token 流",

@@ -3,6 +3,7 @@
 min_version = "0.7.1"
 exclude = [
   "**/generated/**",
+  "**/concepttree/render/assets/**",
   "**/vendor/**",
   "**/node_modules/**",
   "**/target/**",
@@ -38,6 +39,25 @@ forbid_imports = [
   "psycopg2.*",
   "openai",
   "httpx",
+]
+
+[[layers]]
+name = "concepttree_core"
+paths = ["ConceptTree/backend/concepttree/core/**"]
+pure = true
+forbid_imports = [
+  "database",
+  "config",
+  "fastapi",
+  "psycopg2",
+  "psycopg2.*",
+  "openai",
+  "httpx",
+  "backend_routers",
+  "services.llm",
+  "services.llm.*",
+  "services.admin",
+  "services.admin.*",
 ]
 
 [[layers]]

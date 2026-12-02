@@ -8,7 +8,11 @@ from pathlib import Path
 from typing import Optional
 
 from models_memory import VisualDecision
-from services.llm.client import LLMServiceError, get_llm_client
+from services.llm.client import (
+    LLMServiceError,
+    UnifiedLLMClient,
+    get_llm_client,
+)
 from services.llm.language import apply_response_language
 
 logger = logging.getLogger(__name__)
@@ -22,8 +26,13 @@ _CONFIG_PATH = (
 
 
 class VisualDecisionAgent:
-    def __init__(self) -> None:
+    def __init__(self, llm_client: Optional[UnifiedLLMClient] = None) -> None:
+        self._llm_client = llm_client
         self._config: Optional[dict] = None
+
+    @property
+    def _llm(self) -> UnifiedLLMClient:
+        return getattr(self, "_llm_client", None) or get_llm_client()
 
     def _get_config(self) -> dict:
         if self._config is None:
@@ -51,7 +60,7 @@ class VisualDecisionAgent:
                 f"[teaching_content]\n{teaching_content}\n\n"
                 "Return the visual decision JSON now."
             )
-            raw = await get_llm_client().chat_json(
+            raw = await self._llm.chat_json(
                 system_prompt=system,
                 user_prompt=user,
                 temperature=params.get("temperature", 0.2),

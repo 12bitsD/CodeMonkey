@@ -192,32 +192,58 @@ class GraphGenerationPipeline:
             except _VALIDATION_ERRORS as error:
                 yield "node_error", {"message": str(error)}
 
-    async def generate_v2_stream(
+    async def build_skeleton(self, spec: GraphGenSpec) -> SkeletonGraph:
+        """Public Phase 1 capability: produce a validated DAG skeleton."""
+        return await self._run_phase1(spec)
+
+    async def generate_node_content(
+        self, spec: GraphGenSpec, *, node_id: str, skeleton: SkeletonGraph
+    ) -> GeneratedNodeContent:
+        """Public Phase 2 capability: generate content for one skeleton node."""
+        node = next((n for n in skeleton.nodes if n.id == node_id), None)
+        if node is None:
+            raise ValueError(f"node '{node_id}' not found in skeleton")
+        return await self._run_phase2_node(
+            spec,
+            node=node,
+            skeleton=skeleton,
+            semaphore=asyncio.Semaphore(1),
+        )
+
+    async def integrate_contents(
+        self,
+        *,
+        contents: list[GeneratedNodeContent],
+        learning_goal: str,
+        language: str = EN_US,
+    ) -> IntegrationResult:
+        """Public Phase 3 capability: deduplicate what lists across nodes."""
+        return await self._run_phase3(
+            contents=contents, learning_goal=learning_goal, language=language
+        )
+
+    async def generate_v2_events(
         self, spec: GraphGenSpec
-    ) -> AsyncGenerator[str, None]:
-        """Multi-agent graph generation, yielding SSE-formatted strings."""
+    ) -> AsyncGenerator[dict, None]:
+        """Multi-agent graph generation yielding structured event dicts."""
         try:
             skeleton = await self._run_phase1(spec)
         except _VALIDATION_ERRORS as error:
-            yield _sse(
-                {
-                    "type": "error",
-                    "data": {"code": "PHASE1_FAILED", "message": str(error)},
-                }
-            )
+            yield {
+                "type": "error",
+                "data": {"code": "PHASE1_FAILED", "message": str(error)},
+            }
             return
 
-        yield _sse(
-            {
-                "type": "skeleton",
-                "data": {
-                    "nodes": [n.model_dump() for n in skeleton.nodes],
-                    "edges": [e.model_dump() for e in skeleton.edges],
-                    "targetNodeId": skeleton.targetNodeId,
-                    "total_nodes": len(skeleton.nodes),
-                },
-            }
-        )
+        yield {
+            "type": "skeleton",
+            "data": {
+                "nodes": [n.model_dump() for n in skeleton.nodes],
+                "edges": [e.model_dump() for e in skeleton.edges],
+                "targetNodeId": skeleton.targetNodeId,
+                "total_nodes": len(skeleton.nodes),
+            },
+        }
         await asyncio.sleep(0)
 
         completed: list[GeneratedNodeContent] = []
@@ -226,17 +252,22 @@ class GraphGenerationPipeline:
         ):
             if event_type == "node_ready":
                 completed.append(data)
-                yield _sse({"type": "node_ready", "data": data.model_dump()})
+                yield {"type": "node_ready", "data": data.model_dump()}
             else:
-                yield _sse({"type": "node_error", "data": data})
+                yield {"type": "node_error", "data": data}
 
         integration = await self._run_phase3(
             contents=completed,
             learning_goal=spec.interpretation,
             language=spec.language,
         )
-        yield _sse(
-            {"type": "integration_done", "data": integration.model_dump()}
-        )
+        yield {"type": "integration_done", "data": integration.model_dump()}
         await asyncio.sleep(0)
-        yield _sse({"type": "done"})
+        yield {"type": "done"}
+
+    async def generate_v2_stream(
+        self, spec: GraphGenSpec
+    ) -> AsyncGenerator[str, None]:
+        """Multi-agent graph generation, yielding SSE-formatted strings."""
+        async for event in self.generate_v2_events(spec):
+            yield _sse(event)

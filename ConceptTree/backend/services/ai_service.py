@@ -22,7 +22,7 @@ from services.ai_prompts import (
     _format_background,
     _translate_ai_errors,
 )
-from services.llm import get_llm_client
+from services.llm import UnifiedLLMClient, get_llm_client
 from services.llm.configs import load_ai_config
 from services.llm.language import apply_response_language
 from services.search_service import get_search_service
@@ -38,8 +38,8 @@ __all__ = [
 class AIService:
     """AI service for learning goal parsing and graph generation"""
 
-    def __init__(self):
-        self.llm_client = get_llm_client()
+    def __init__(self, llm_client: Optional[UnifiedLLMClient] = None):
+        self.llm_client = llm_client or get_llm_client()
         self.search_service = get_search_service()
 
     @property
@@ -144,6 +144,13 @@ class AIService:
             language=language,
         )
         async for event in self._graph.generate_v2_stream(spec):
+            yield event
+
+    async def generate_graph_v2_events(
+        self, spec: GraphGenSpec
+    ) -> AsyncGenerator[dict, None]:
+        """Multi-agent graph generation yielding structured event dicts."""
+        async for event in self._graph.generate_v2_events(spec):
             yield event
 
     @_translate_ai_errors(ClarifyGoalAIResult, "clarify goal")

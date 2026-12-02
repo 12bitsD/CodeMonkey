@@ -3,9 +3,14 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
+from typing import Optional
 
 from models_deep_learn import AssessmentOverallOutput
-from services.llm.client import LLMServiceError, get_llm_client
+from services.llm.client import (
+    LLMServiceError,
+    UnifiedLLMClient,
+    get_llm_client,
+)
 from services.llm.language import ZH_CN, apply_response_language
 
 logger = logging.getLogger(__name__)
@@ -38,8 +43,19 @@ def _fallback(language: str) -> AssessmentOverallOutput:
 
 
 class AssessmentOverallAgent:
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        llm_client: Optional[UnifiedLLMClient] = None,
+        *,
+        strict_errors: bool = False,
+    ) -> None:
+        self._llm_client = llm_client
+        self._strict_errors = strict_errors
         self._system_prompt: str | None = None
+
+    @property
+    def _llm(self) -> UnifiedLLMClient:
+        return getattr(self, "_llm_client", None) or get_llm_client()
 
     def _get_system_prompt(self) -> str:
         if self._system_prompt is None:
@@ -55,7 +71,7 @@ class AssessmentOverallAgent:
             json_mode=True,
         )
         try:
-            raw = await get_llm_client().chat_json(
+            raw = await self._llm.chat_json(
                 system_prompt=system_prompt,
                 user_prompt=user_prompt,
                 temperature=0.3,
@@ -63,6 +79,8 @@ class AssessmentOverallAgent:
             )
             return AssessmentOverallOutput(**raw)
         except (LLMServiceError, ValueError, TypeError) as e:
+            if self._strict_errors and isinstance(e, LLMServiceError):
+                raise
             logger.error("AssessmentOverallAgent.%s failed: %s", operation, e)
             return _fallback(language)
 

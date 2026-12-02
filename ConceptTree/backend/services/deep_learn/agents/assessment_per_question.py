@@ -5,9 +5,14 @@ import logging
 import re
 from difflib import SequenceMatcher
 from pathlib import Path
+from typing import Optional
 
 from models_deep_learn import AssessmentPerQuestionOutput
-from services.llm.client import LLMServiceError, get_llm_client
+from services.llm.client import (
+    LLMServiceError,
+    UnifiedLLMClient,
+    get_llm_client,
+)
 from services.llm.language import ZH_CN, apply_response_language
 
 logger = logging.getLogger(__name__)
@@ -94,13 +99,26 @@ def _heuristic_rejection(
 
 
 class AssessmentPerQuestionAgent:
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        llm_client: Optional[UnifiedLLMClient] = None,
+        *,
+        strict_errors: bool = False,
+    ) -> None:
+        self._llm_client = llm_client
+        self._strict_errors = strict_errors
         self._system_prompt: str | None = None
 
-    def _get_system_prompt(self) -> str:
+    @property
+    def _llm(self) -> UnifiedLLMClient:
+        return getattr(self, "_llm_client", None) or get_llm_client()
+
+    def _get_system_prompt(self, language: str) -> str:
         if self._system_prompt is None:
             self._system_prompt = _load_system_prompt()
-        return self._system_prompt
+        return apply_response_language(
+            self._system_prompt, language, json_mode=True
+        )
 
     async def run(
         self,
@@ -122,20 +140,14 @@ class AssessmentPerQuestionAgent:
                 prev_wrong_count=prev_wrong_count,
             )
 
-        system_prompt = apply_response_language(
-            self._get_system_prompt(),
-            language,
-            json_mode=True,
-        )
+        system_prompt = self._get_system_prompt(language)
         user_prompt = (
-            f"[概念] {concept}\n"
-            f"[题目] {question}\n"
-            f"[用户回答] {user_answer}\n"
-            f"[当前累计错误次数] {prev_wrong_count}\n"
+            f"[概念] {concept}\n[题目] {question}\n"
+            f"[用户回答] {user_answer}\n[当前累计错误次数] {prev_wrong_count}\n"
             f"[已记录弱点] {weak_points}"
         )
         try:
-            raw = await get_llm_client().chat_json(
+            raw = await self._llm.chat_json(
                 system_prompt=system_prompt,
                 user_prompt=user_prompt,
                 temperature=0.3,
@@ -144,6 +156,8 @@ class AssessmentPerQuestionAgent:
             output = AssessmentPerQuestionOutput(**raw)
             return output.normalize(prev_wrong_count=prev_wrong_count)
         except (LLMServiceError, ValueError, TypeError) as e:
+            if self._strict_errors and isinstance(e, LLMServiceError):
+                raise
             logger.error("AssessmentPerQuestionAgent failed: %s", e)
             explanation = (
                 "评估暂不可用"

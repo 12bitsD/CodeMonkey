@@ -6,6 +6,12 @@ from typing import Any, AsyncGenerator, Callable, Optional
 
 from fastapi import BackgroundTasks
 
+from concepttree.core.session import (
+    concept_outcome_fields,
+    merge_assessment_update,
+    questioning_turn_fields,
+)
+from concepttree.core.session_models import AssessmentUpdate, ConceptOutcome
 from models_deep_learn import (
     AssessmentOverallOutput,
     AssessmentPerQuestionOutput,
@@ -14,28 +20,22 @@ from models_deep_learn import (
     TeachingOutput,
 )
 from models_memory import MemoryEvent
-from services.llm.client import LLMServiceError, get_llm_client
-from services.llm.language import ZH_CN, apply_response_language
+from services.llm.client import UnifiedLLMClient
+from services.llm.language import ZH_CN
+from .quiz import QuizSpec, _generate_test_questions
 from .state_machine import (
     CHOOSING_AFTER_FAIL,
-    CONCEPT_CURRENT,
-    CONCEPT_PENDING,
-    DEFAULT_TEST_TOTAL,
     QUESTIONING,
     TEACHING,
     TESTING,
 )
 from .stream_events import (
-    ASSISTANT_ROLE,
     RECENT_TURNS_WINDOW,
     _sse,
     _state_change_sse,
 )
 
 logger = logging.getLogger(__name__)
-
-_MIN_DIFFICULTY = 1
-_MAX_DIFFICULTY = 5
 
 PersistFn = Callable[..., None]
 EnterStateFn = Callable[[SessionState, DeepLearnState], str]
@@ -49,6 +49,7 @@ class _LessonContext:
     node_meta: dict[str, Any]
     language: str = ZH_CN
     background_tasks: Optional[BackgroundTasks] = None
+    llm_client: Optional[UnifiedLLMClient] = None
 
     @property
     def node_name(self) -> str:
@@ -96,17 +97,11 @@ class _AssessmentUpdate:
     def from_result(
         cls, session: SessionState, result: AssessmentPerQuestionOutput
     ) -> _AssessmentUpdate:
-        merged_weak = list(
-            dict.fromkeys([*session.weak_points, *result.update_weak_points])
+        merged = merge_assessment_update(session, result)
+        return cls(
+            weak_points=merged.weak_points,
+            difficulty_level=merged.difficulty_level,
         )
-        difficulty = max(
-            _MIN_DIFFICULTY,
-            min(
-                _MAX_DIFFICULTY,
-                session.difficulty_level + result.difficulty_delta,
-            ),
-        )
-        return cls(weak_points=merged_weak, difficulty_level=difficulty)
 
 
 @dataclass(frozen=True)
@@ -123,99 +118,28 @@ class _ConceptOutcome:
 def _apply_concept_outcome(
     session: SessionState, outcome: _ConceptOutcome, persist: PersistFn
 ) -> None:
-    concepts_status = {
-        **session.concepts_status,
-        str(outcome.idx): outcome.status,
-    }
-    fields: dict[str, Any] = {
-        "wrong_count_current": outcome.wrong_count,
-        "concepts_status": concepts_status,
-        "weak_points": outcome.update.weak_points,
-        "difficulty_level": outcome.update.difficulty_level,
-    }
-    if outcome.next_state:
-        fields["state"] = outcome.next_state
-    persist(session, **fields)
+    update = AssessmentUpdate(
+        weak_points=outcome.update.weak_points,
+        difficulty_level=outcome.update.difficulty_level,
+    )
+    core_outcome = ConceptOutcome(
+        idx=outcome.idx,
+        status=outcome.status,
+        wrong_count=outcome.wrong_count,
+        update=update,
+        next_state=outcome.next_state,
+    )
+    persist(session, **concept_outcome_fields(session, core_outcome))
 
 
 def _enter_questioning(
     session: SessionState, idx: int, output: TeachingOutput, persist: PersistFn
 ) -> str:
-    assistant_turns = [
-        {"role": ASSISTANT_ROLE, "kind": "text", "content": output.content}
-    ]
-    if output.questions:
-        assistant_turns.append(
-            {
-                "role": ASSISTANT_ROLE,
-                "kind": "questions",
-                "content": output.questions,
-            }
-        )
-    recent_turns = (session.recent_turns + assistant_turns)[
-        -RECENT_TURNS_WINDOW:
-    ]
-    concepts_status = dict(session.concepts_status)
-    if concepts_status.get(str(idx), CONCEPT_PENDING) == CONCEPT_PENDING:
-        concepts_status[str(idx)] = CONCEPT_CURRENT
-    persist(
-        session,
-        state=QUESTIONING,
-        recent_turns=recent_turns,
-        concepts_status=concepts_status,
+    fields = questioning_turn_fields(
+        session, idx, output, window=RECENT_TURNS_WINDOW
     )
+    persist(session, **fields)
     return _state_change_sse(TEACHING, QUESTIONING)
-
-
-def _fallback_test_questions(
-    node_name: str, what_list: list[str], language: str
-) -> list[str]:
-    first_concept = what_list[0] if what_list else node_name
-    if language == ZH_CN:
-        return [
-            f"请用自己的话解释 {first_concept} 的核心原理。",
-            f"举一个 {node_name} 在实际场景中的应用例子。",
-            f"列举学习 {node_name} 时常见的误区或陷阱。",
-        ]
-    return [
-        f"Explain the core principle of {first_concept} in your own words.",
-        f"Give one practical example of {node_name}.",
-        f"Identify common misconceptions or pitfalls when learning {node_name}.",
-    ]
-
-
-async def _generate_test_questions(
-    node_name: str,
-    what_list: list[str],
-    weak_points: list[str],
-    language: str = ZH_CN,
-) -> list[str]:
-    system = (
-        f"你是出题专家。根据节点内容生成 {DEFAULT_TEST_TOTAL} 道综合测试题，"
-        "测试用户对整个节点的掌握程度。仅返回 JSON："
-        '{"questions": ["题1","题2","题3"]}'
-    )
-    system = apply_response_language(system, language, json_mode=True)
-    weak_str = "、".join(weak_points) if weak_points else "无"
-    user = (
-        f"节点：{node_name}\n"
-        f"概念列表：{what_list}\n"
-        f"已知弱点：{weak_str}\n"
-        f"请出 {DEFAULT_TEST_TOTAL} 道综合测试题，覆盖核心概念，兼顾弱点。"
-    )
-    try:
-        raw = await get_llm_client().chat_json(
-            system_prompt=system,
-            user_prompt=user,
-            temperature=0.4,
-            max_tokens=800,
-        )
-        questions = raw.get("questions", [])
-        if len(questions) >= DEFAULT_TEST_TOTAL:
-            return questions[:DEFAULT_TEST_TOTAL]
-    except LLMServiceError as error:
-        logger.error("_generate_test_questions failed: %s", error)
-    return _fallback_test_questions(node_name, what_list, language)
 
 
 async def _generate_test_stream(
@@ -223,12 +147,13 @@ async def _generate_test_stream(
 ) -> AsyncGenerator[str, None]:
     session = ctx.session
     yield enter_state(session, TESTING)
-    questions = await _generate_test_questions(
-        ctx.node_name,
-        ctx.display_concepts(),
-        session.weak_points,
-        ctx.language,
+    spec = QuizSpec(
+        node_name=ctx.node_name,
+        what_list=ctx.display_concepts(),
+        weak_points=session.weak_points,
+        language=ctx.language,
     )
+    questions = await _generate_test_questions(spec, llm_client=ctx.llm_client)
     persist(
         session,
         test_questions=questions,

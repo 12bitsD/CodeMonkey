@@ -4,6 +4,8 @@ import "katex/dist/katex.min.css";
 import { LATEX_PATTERN, normalizeLatex, sanitizeLatex } from "./markdownLatex";
 import { parseBlocks } from "./markdownBlocks";
 
+const SAFE_HREF_PATTERN = /^(https?:|mailto:|#|\/)/i;
+
 const INLINE_TOKEN_PATTERN = new RegExp(
   [
     String.raw`\\\(.+?\\\)`,
@@ -105,6 +107,32 @@ function renderPlainText(text, keyPrefix) {
 const isWrappedBy = (segment, start, end) =>
   segment.startsWith(start) && segment.endsWith(end);
 
+function renderLink(segment, key) {
+  const linkMatch = segment.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+  if (!linkMatch) {
+    return null;
+  }
+  const [, label, href] = linkMatch;
+  const safeHref = href.trim();
+  if (!SAFE_HREF_PATTERN.test(safeHref)) {
+    return <React.Fragment key={key}>{label}</React.Fragment>;
+  }
+  return (
+    <a
+      key={key}
+      href={safeHref}
+      target="_blank"
+      rel="noreferrer"
+      className={
+        "font-medium text-teal-700 underline decoration-teal-300 " +
+        "underline-offset-4 transition-colors hover:text-teal-900"
+      }
+    >
+      {label}
+    </a>
+  );
+}
+
 function renderInlineSegment(segment, key) {
   if (isWrappedBy(segment, "`", "`")) {
     return (
@@ -130,23 +158,9 @@ function renderInlineSegment(segment, key) {
     return <MathText key={key}>{content}</MathText>;
   }
 
-  const linkMatch = segment.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
-  if (linkMatch) {
-    const [, label, href] = linkMatch;
-    return (
-      <a
-        key={key}
-        href={href}
-        target="_blank"
-        rel="noreferrer"
-        className={
-          "font-medium text-teal-700 underline decoration-teal-300 " +
-          "underline-offset-4 transition-colors hover:text-teal-900"
-        }
-      >
-        {label}
-      </a>
-    );
+  const link = renderLink(segment, key);
+  if (link) {
+    return link;
   }
 
   if (

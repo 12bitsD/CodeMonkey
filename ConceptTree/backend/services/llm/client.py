@@ -6,11 +6,11 @@ import asyncio
 import json
 import logging
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, AsyncGenerator, Dict, List, Optional
+from typing import Any, AsyncGenerator, Callable, Dict, List, Optional
 
-from config import settings
-from services.admin.tracing import emit_trace_event
+from config import _get_env, settings
 from .providers import (
     ChatRequest,
     ImageRequest,
@@ -32,6 +32,84 @@ _JSON_OBJECT_FORMAT = {"type": "json_object"}
 
 class LLMServiceError(Exception):
     """Unified LLM service error"""
+
+
+TraceSink = Callable[..., Any]
+
+
+@dataclass
+class _TraceSinkRegistry:
+    sink: Optional[TraceSink] = None
+
+
+_trace_sinks = _TraceSinkRegistry()
+
+
+def set_default_trace_sink(sink: Optional[TraceSink]) -> None:
+    """Register the process-wide trace sink used by web deployments."""
+    _trace_sinks.sink = sink
+
+
+@dataclass(frozen=True)
+class LLMClientConfig:
+    """Self-contained client settings; enables headless/BYOK usage."""
+
+    provider: str = "kimi"
+    api_key: str = ""
+    base_url: str = "https://api.moonshot.cn/v1"
+    model: str = "kimi-k3"
+    timeout: int = 120
+    max_retries: int = 2
+    temperature: float = 0.7
+    reasoning_effort: str = "low"
+    fallback_enabled: bool = False
+    fallback_provider: str = "openai"
+    fallback_api_key: str = ""
+    fallback_base_url: str = ""
+    fallback_model: str = "gpt-4o-mini"
+    image_provider: str = "openrouter"
+    image_api_key: str = ""
+    image_base_url: str = "https://openrouter.ai/api/v1"
+    image_model: str = "openai/gpt-5.4-image-2"
+    image_timeout: int = 300
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str]) -> "LLMClientConfig":
+        return cls(
+            provider=_get_env("LLM_PROVIDER", "kimi", env),
+            api_key=_get_env("LLM_API_KEY", "", env),
+            base_url=_get_env(
+                "LLM_BASE_URL", "https://api.moonshot.cn/v1", env
+            ),
+            model=_get_env("LLM_MODEL", "kimi-k3", env),
+            timeout=int(_get_env("LLM_TIMEOUT", "120", env)),
+            max_retries=int(_get_env("LLM_MAX_RETRIES", "2", env)),
+            temperature=float(_get_env("LLM_TEMPERATURE", "0.7", env)),
+            reasoning_effort=_get_env("LLM_REASONING_EFFORT", "low", env),
+        )
+
+    @classmethod
+    def from_settings(cls, source: Any) -> "LLMClientConfig":
+        return cls(
+            provider=source.LLM_PROVIDER,
+            api_key=source.LLM_API_KEY,
+            base_url=source.LLM_BASE_URL,
+            model=source.LLM_MODEL,
+            timeout=source.LLM_TIMEOUT,
+            max_retries=source.LLM_MAX_RETRIES,
+            temperature=source.LLM_TEMPERATURE,
+            reasoning_effort=source.LLM_REASONING_EFFORT,
+            fallback_enabled=source.LLM_FALLBACK_ENABLED,
+            fallback_provider=source.LLM_FALLBACK_PROVIDER,
+            fallback_api_key=source.LLM_FALLBACK_API_KEY,
+            fallback_base_url=source.LLM_FALLBACK_BASE_URL,
+            fallback_model=source.LLM_FALLBACK_MODEL,
+            image_provider=source.IMAGE_PROVIDER,
+            image_api_key=source.IMAGE_API_KEY,
+            image_base_url=source.IMAGE_BASE_URL,
+            image_model=source.IMAGE_MODEL,
+            image_timeout=source.IMAGE_TIMEOUT,
+        )
 
 
 @dataclass(frozen=True)
@@ -56,125 +134,209 @@ def _is_non_retryable_provider_error(error: Exception) -> bool:
     return status_code in {400, 401, 403, 404}
 
 
+def redact_secrets(text: str, secrets: list[str] | tuple[str, ...]) -> str:
+    """Replace configured API credentials in upstream errors with [REDACTED]."""
+    redacted = text
+    for secret in secrets:
+        token = (secret or "").strip()
+        if len(token) >= 4:
+            redacted = redacted.replace(f"Bearer {token}", "[REDACTED]")
+            redacted = redacted.replace(token, "[REDACTED]")
+    return redacted
+
+
+def _sanitize_provider_error(
+    error: Exception, secrets: tuple[str, ...]
+) -> Exception:
+    safe = redact_secrets(str(error), secrets)
+    if isinstance(error, LLMProviderError):
+        return LLMProviderError(safe, status_code=error.status_code)
+    return LLMTimeoutError(safe)
+
+
+def _resolve_sink(sink: Optional[TraceSink]) -> Optional[TraceSink]:
+    return sink if sink is not None else _trace_sinks.sink
+
+
+@dataclass(frozen=True)
+class _AttemptContext:
+    meta: _ProviderCallMeta
+    start: float
+    request: ChatRequest
+    attempt: int
+    trace_sink: Optional[TraceSink] = None
+    secrets: tuple[str, ...] = ()
+
+
 def _trace_chat_attempt(
-    meta: _ProviderCallMeta,
-    start: float,
-    request: ChatRequest,
+    ctx: _AttemptContext,
     *,
-    attempt: int,
     response: Optional[LLMResponse] = None,
     error: Optional[Exception] = None,
 ) -> None:
-    duration_ms = int((time.monotonic() - start) * _MS_PER_SECOND)
+    duration_ms = int((time.monotonic() - ctx.start) * _MS_PER_SECOND)
     status = "error" if error else "ok"
     logger.log(
         logging.WARNING if error else logging.INFO,
         "llm_call provider=%s model=%s attempt=%d "
         "duration_ms=%d status=%s error=%s",
-        meta.label,
-        meta.model,
-        attempt,
+        ctx.meta.label,
+        ctx.meta.model,
+        ctx.attempt,
         duration_ms,
         status,
         error,
     )
+    sink = _resolve_sink(ctx.trace_sink)
+    if sink is None:
+        return
     usage = (response.usage or {}) if response else {}
-    emit_trace_event(
+    sink(
         event_type="llm",
         event_name="chat",
         status=status,
-        provider=meta.provider_name,
-        model=meta.model,
+        provider=ctx.meta.provider_name,
+        model=ctx.meta.model,
         duration_ms=duration_ms,
         input_tokens=usage.get("prompt_tokens"),
         output_tokens=usage.get("completion_tokens"),
-        retry_count=attempt,
+        retry_count=ctx.attempt,
         error_code=type(error).__name__ if error else None,
         attributes=(
-            {"responseFormat": bool(request.response_format)}
+            {"responseFormat": bool(ctx.request.response_format)}
             if response
             else None
         ),
     )
 
 
+async def _request_provider(
+    provider: OpenAICompatibleProvider, request: ChatRequest, timeout: int
+) -> LLMResponse:
+    return await asyncio.wait_for(
+        provider.chat(
+            messages=request.messages,
+            temperature=request.temperature,
+            response_format=request.response_format,
+            max_tokens=request.max_tokens,
+            model=request.model,
+        ),
+        timeout=timeout,
+    )
+
+
 async def _chat_attempt(
     provider: OpenAICompatibleProvider,
-    meta: _ProviderCallMeta,
-    request: ChatRequest,
+    ctx: _AttemptContext,
     *,
-    attempt: int,
+    default_timeout: int,
 ) -> LLMResponse:
-    start = time.monotonic()
-    provider_timeout = getattr(provider, "timeout", settings.LLM_TIMEOUT)
+    provider_timeout = getattr(provider, "timeout", None) or default_timeout
     try:
-        response = await asyncio.wait_for(
-            provider.chat(
-                messages=request.messages,
-                temperature=request.temperature,
-                response_format=request.response_format,
-                max_tokens=request.max_tokens,
-                model=request.model,
-            ),
-            timeout=provider_timeout,
+        response = await _request_provider(
+            provider, ctx.request, provider_timeout
         )
     except asyncio.TimeoutError as error:
         timeout_error = LLMTimeoutError(
             f"Request timed out after {provider_timeout}s"
         )
-        _trace_chat_attempt(
-            meta, start, request, attempt=attempt, error=timeout_error
-        )
+        _trace_chat_attempt(ctx, error=timeout_error)
         raise timeout_error from error
     except (LLMTimeoutError, LLMProviderError) as error:
-        _trace_chat_attempt(meta, start, request, attempt=attempt, error=error)
-        raise
-    _trace_chat_attempt(
-        meta, start, request, attempt=attempt, response=response
-    )
+        safe_error = _sanitize_provider_error(error, ctx.secrets)
+        _trace_chat_attempt(ctx, error=safe_error)
+        raise safe_error from error
+    _trace_chat_attempt(ctx, response=response)
     return response
 
 
 class UnifiedLLMClient:
     """Primary/fallback LLM client with retry, streaming, and JSON helpers."""
 
-    def __init__(self):
+    def __init__(
+        self,
+        config: Optional[LLMClientConfig] = None,
+        *,
+        trace_sink: Optional[TraceSink] = None,
+    ) -> None:
+        self._config = config or LLMClientConfig.from_settings(settings)
+        self._trace_sink = trace_sink
         self.primary = self._create_primary_provider()
         self.fallback = (
             self._create_fallback_provider()
-            if settings.LLM_FALLBACK_ENABLED
+            if self._cfg.fallback_enabled
             else None
         )
         self.image = self._create_image_provider()
-        self.max_retries = settings.LLM_MAX_RETRIES
+        self.max_retries = self._cfg.max_retries
+
+    @property
+    def _cfg(self) -> LLMClientConfig:
+        cfg = getattr(self, "_config", None)
+        return (
+            cfg if cfg is not None else LLMClientConfig.from_settings(settings)
+        )
+
+    def _secrets(self) -> tuple[str, ...]:
+        providers = (
+            getattr(self, "primary", None),
+            getattr(self, "fallback", None),
+            getattr(self, "image", None),
+        )
+        keys = [getattr(p, "api_key", "") for p in providers if p]
+        cfg = self._cfg
+        return tuple(
+            dict.fromkeys(
+                [
+                    *keys,
+                    cfg.api_key,
+                    cfg.fallback_api_key,
+                    cfg.image_api_key,
+                ]
+            )
+        )
+
+    def _redact(self, text: str) -> str:
+        return redact_secrets(text, self._secrets())
+
+    def _emit(self, **event: Any) -> None:
+        sink = _resolve_sink(getattr(self, "_trace_sink", None))
+        if sink is not None:
+            sink(**event)
+
+    def _temperature(self, override: Optional[float]) -> float:
+        return override if override is not None else self._cfg.temperature
 
     def _create_primary_provider(self) -> OpenAICompatibleProvider:
+        cfg = self._cfg
         return OpenAICompatibleProvider(
-            api_key=settings.LLM_API_KEY,
-            base_url=settings.LLM_BASE_URL or None,
-            model=settings.LLM_MODEL,
-            timeout=settings.LLM_TIMEOUT,
-            reasoning_effort=settings.LLM_REASONING_EFFORT,
+            api_key=cfg.api_key,
+            base_url=cfg.base_url or None,
+            model=cfg.model,
+            timeout=cfg.timeout,
+            reasoning_effort=cfg.reasoning_effort,
         )
 
     def _create_fallback_provider(self) -> Optional[OpenAICompatibleProvider]:
-        if not settings.LLM_FALLBACK_API_KEY:
+        cfg = self._cfg
+        if not cfg.fallback_api_key:
             return None
         return OpenAICompatibleProvider(
-            api_key=settings.LLM_FALLBACK_API_KEY,
-            base_url=settings.LLM_FALLBACK_BASE_URL or None,
-            model=settings.LLM_FALLBACK_MODEL,
-            timeout=settings.LLM_TIMEOUT,
+            api_key=cfg.fallback_api_key,
+            base_url=cfg.fallback_base_url or None,
+            model=cfg.fallback_model,
+            timeout=cfg.timeout,
         )
 
     def _create_image_provider(self) -> Optional[OpenAICompatibleProvider]:
-        if not settings.IMAGE_API_KEY:
+        cfg = self._cfg
+        if not cfg.image_api_key:
             return None
         return OpenAICompatibleProvider(
-            api_key=settings.IMAGE_API_KEY,
-            base_url=settings.IMAGE_BASE_URL or None,
-            model=settings.IMAGE_MODEL,
-            timeout=settings.IMAGE_TIMEOUT,
+            api_key=cfg.image_api_key,
+            base_url=cfg.image_base_url or None,
+            model=cfg.image_model,
+            timeout=cfg.image_timeout,
         )
 
     def _describe_provider(
@@ -182,16 +344,17 @@ class UnifiedLLMClient:
         provider: OpenAICompatibleProvider,
         model: Optional[str],
     ) -> _ProviderCallMeta:
-        if provider is self.fallback:
+        cfg = self._cfg
+        if provider is getattr(self, "fallback", None):
             return _ProviderCallMeta(
                 label="fallback",
-                provider_name=settings.LLM_FALLBACK_PROVIDER,
-                model=model or settings.LLM_FALLBACK_MODEL,
+                provider_name=cfg.fallback_provider,
+                model=model or cfg.fallback_model,
             )
         return _ProviderCallMeta(
             label="primary",
-            provider_name=settings.LLM_PROVIDER,
-            model=model or settings.LLM_MODEL,
+            provider_name=cfg.provider,
+            model=model or cfg.model,
         )
 
     def _select_chat_provider(
@@ -212,18 +375,18 @@ class UnifiedLLMClient:
         if not self.image or not self.image.is_available():
             raise LLMServiceError("Image provider not available")
 
-        request = ImageRequest(prompt=prompt, model=settings.IMAGE_MODEL)
+        request = ImageRequest(prompt=prompt, model=self._cfg.image_model)
         started = time.monotonic()
         try:
             image = await self.image.generate_image(
                 prompt=request.prompt, model=request.model
             )
         except (LLMTimeoutError, LLMProviderError) as error:
-            emit_trace_event(
+            self._emit(
                 event_type="image",
                 event_name="generate",
                 status="error",
-                provider=settings.IMAGE_PROVIDER,
+                provider=self._cfg.image_provider,
                 model=request.model,
                 duration_ms=round(
                     (time.monotonic() - started) * _MS_PER_SECOND, 2
@@ -231,11 +394,11 @@ class UnifiedLLMClient:
                 error_code=type(error).__name__,
                 attributes={"promptLength": len(prompt)},
             )
-            raise
-        emit_trace_event(
+            raise _sanitize_provider_error(error, self._secrets()) from error
+        self._emit(
             event_type="image",
             event_name="generate",
-            provider=settings.IMAGE_PROVIDER,
+            provider=self._cfg.image_provider,
             model=request.model,
             duration_ms=round((time.monotonic() - started) * _MS_PER_SECOND, 2),
             attributes={"bytes": len(image), "promptLength": len(prompt)},
@@ -257,9 +420,17 @@ class UnifiedLLMClient:
         last_error: Optional[Exception] = None
 
         for attempt in range(retry_count):
+            ctx = _AttemptContext(
+                meta=meta,
+                start=time.monotonic(),
+                request=request,
+                attempt=attempt,
+                trace_sink=getattr(self, "_trace_sink", None),
+                secrets=self._secrets(),
+            )
             try:
                 return await _chat_attempt(
-                    provider, meta, request, attempt=attempt
+                    provider, ctx, default_timeout=self._cfg.timeout
                 )
             except (LLMTimeoutError, LLMProviderError) as error:
                 last_error = error
@@ -279,7 +450,8 @@ class UnifiedLLMClient:
                 )
 
         raise LLMServiceError(
-            f"LLM request failed after {retry_count} retries: {last_error}"
+            f"LLM request failed after {retry_count} retries: "
+            f"{self._redact(str(last_error))}"
         )
 
     async def chat(
@@ -293,9 +465,7 @@ class UnifiedLLMClient:
         max_retries: Optional[int] = None,
     ) -> LLMResponse:
         """Send chat completion with bounded retries and optional fallback."""
-        temp = (
-            temperature if temperature is not None else settings.LLM_TEMPERATURE
-        )
+        temp = self._temperature(temperature)
         request = ChatRequest(
             messages=messages,
             temperature=temp,
@@ -331,7 +501,7 @@ class UnifiedLLMClient:
         error: Optional[Exception] = None,
     ) -> None:
         meta = self._describe_provider(provider, model)
-        emit_trace_event(
+        self._emit(
             event_type="llm",
             event_name="chat_stream",
             status="error" if error else "ok",
@@ -392,9 +562,7 @@ class UnifiedLLMClient:
     ) -> AsyncGenerator[str, None]:
         """Stream chat chunks, falling back only before the first chunk."""
         providers = self._available_stream_providers()
-        temp = (
-            temperature if temperature is not None else settings.LLM_TEMPERATURE
-        )
+        temp = self._temperature(temperature)
         request = ChatRequest(
             messages=messages,
             temperature=temp,
@@ -413,7 +581,7 @@ class UnifiedLLMClient:
                     yield chunk
                 return
             except (LLMTimeoutError, LLMProviderError) as error:
-                last_error = error
+                last_error = _sanitize_provider_error(error, self._secrets())
                 has_next_provider = index < len(providers) - 1
                 if progress.emitted_any_chunk or not has_next_provider:
                     break
@@ -421,10 +589,12 @@ class UnifiedLLMClient:
                     "Stream chat failed on %s provider before first chunk, "
                     "trying fallback: %s",
                     provider_name,
-                    error,
+                    last_error,
                 )
 
-        raise LLMServiceError(f"LLM stream failed: {last_error}")
+        raise LLMServiceError(
+            f"LLM stream failed: {self._redact(str(last_error))}"
+        )
 
     async def chat_json(
         self,
