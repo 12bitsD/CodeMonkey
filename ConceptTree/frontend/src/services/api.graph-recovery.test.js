@@ -70,6 +70,30 @@ describe("graph generation recovery", () => {
     expect(checkpoints.at(-1).state.received).toBe(1);
   });
 
+  it("ignores legacy node errors without a node id", async () => {
+    const events = [
+      { type: "skeleton", seq: 1, data: { nodes: [{ id: "n1", name: "Node" }], edges: [], targetNodeId: "n1" } },
+      { type: "node_error", seq: 2, data: { message: "validation failed" } },
+      { type: "done", seq: 3, data: {} },
+    ];
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      headers: new Headers(),
+      body: new ReadableStream({
+        start(controller) {
+          for (const event of events) controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+          controller.close();
+        },
+      }),
+    }));
+
+    const result = await aiApi.generateV2("goal", "goal", "apply");
+
+    expect(result.nodes).toHaveLength(1);
+    expect(result.nodes[0]).toMatchObject({ id: "n1", name: "Node" });
+    expect(result.nodes.some((node) => node.id == null)).toBe(false);
+  });
+
   it("deduplicates replayed events and keeps failed nodes in the final graph", async () => {
     const events = [
       { type: "skeleton", seq: 1, data: { nodes: [{ id: "n1", name: "Node" }], edges: [], targetNodeId: "n1" } },

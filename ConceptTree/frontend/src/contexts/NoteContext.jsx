@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -88,8 +89,7 @@ export const NoteProvider = ({ children }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
 
-  useEffect(() => {
-    const loadNotes = async () => {
+  const refreshNotes = useCallback(async () => {
       if (authLoading) {
         return;
       }
@@ -123,14 +123,15 @@ export const NoteProvider = ({ children }) => {
       } finally {
         setIsLoading(false);
       }
-    };
-
-    loadNotes();
   }, [authLoading, isAuthenticated, toast]);
 
+  useEffect(() => {
+    refreshNotes();
+  }, [refreshNotes]);
+
   const actions = useMemo(
-    () => createNoteActions(setAllNotes, toast),
-    [toast],
+    () => ({ ...createNoteActions(setAllNotes, toast), refreshNotes }),
+    [toast, refreshNotes],
   );
   const value = useMemo(
     () => ({ allNotes, isLoading, loadError, actions }),

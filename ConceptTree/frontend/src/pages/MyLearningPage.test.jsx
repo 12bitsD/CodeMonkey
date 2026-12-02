@@ -3,9 +3,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import MyLearningPage from './MyLearningPage.jsx';
 
-const { refreshNotesMock, navigateMock } = vi.hoisted(() => ({
+const { refreshNotesMock, navigateMock, allNotesMock } = vi.hoisted(() => ({
   refreshNotesMock: vi.fn(),
   navigateMock: vi.fn(),
+  allNotesMock: [],
 }));
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => navigateMock }));
@@ -15,7 +16,7 @@ vi.mock('../contexts/PlanContext', () => ({
   usePlanContext: () => ({ userProfile: {}, plans: [], actions: {} }),
 }));
 vi.mock('../contexts/NoteContext', () => ({
-  useNoteContext: () => ({ allNotes: [], actions: { refreshNotes: refreshNotesMock } }),
+  useNoteContext: () => ({ allNotes: allNotesMock, actions: { refreshNotes: refreshNotesMock } }),
 }));
 vi.mock('../contexts/LanguageContext', () => ({
   useLanguage: () => ({
@@ -34,7 +35,25 @@ vi.mock('../services/api', () => ({ statsApi: { getOverview: vi.fn(), getDistrib
 describe('MyLearningPage notes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    allNotesMock.splice(0, allNotesMock.length);
     refreshNotesMock.mockResolvedValue([]);
+  });
+
+  it('opens the corresponding Deep Learn workspace from a completion note', async () => {
+    allNotesMock.push({
+      id: 'note-1',
+      planId: 'p1',
+      nodeId: 'n1',
+      nodeName: '变量赋值',
+      content: '总结\n[Deep Learn](/deep-learn/p1/n1)',
+      date: '12/2',
+    });
+    render(<MyLearningPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: '全部笔记' }));
+    fireEvent.click(await screen.findByText('变量赋值'));
+
+    expect(navigateMock).toHaveBeenCalledWith('/deep-learn/p1/n1');
   });
 
   it('refreshes notes whenever the notes tab is opened', async () => {

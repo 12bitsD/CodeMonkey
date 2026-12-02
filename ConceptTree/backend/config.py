@@ -70,6 +70,9 @@ class Settings:
     ADMIN_TRACE_RETENTION_DAYS: int = int(
         _get_env("ADMIN_TRACE_RETENTION_DAYS", "30")
     )
+    TRUSTED_PROXY_CIDRS_RAW: str = _get_env(
+        "TRUSTED_PROXY_CIDRS", "127.0.0.1/32,::1/128,172.16.0.0/12"
+    )
 
     CORS_ORIGINS_RAW: str = _get_env("CORS_ORIGINS", "")
     CORS_ALLOW_CREDENTIALS: bool = _get_bool_env(

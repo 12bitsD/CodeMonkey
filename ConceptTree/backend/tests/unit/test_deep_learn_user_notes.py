@@ -36,4 +36,6 @@ def test_completion_note_is_saved_to_user_notes_with_deep_learning_link():
     assert db.committed is True
     query, params = db.calls[0]
     assert "INSERT INTO notes" in query
-    assert params == (note_id, "p_1", "n_1", "u_1", "# 学习总结", params[-2], params[-1])
+    assert params[0] == note_id
+    assert params[1:4] == ("p_1", "n_1", "u_1")
+    assert "/deep-learn/p_1/n_1" in params[4]

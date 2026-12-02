@@ -239,6 +239,8 @@ async def create_session(
         concepts_status=session.concepts_status,
         weak_points=session.weak_points,
         current_concept_index=session.current_concept_index,
+        test_current_index=session.test_current_index,
+        test_total=len(session.test_questions),
         recent_turns=turns,
     )
     return {"success": True, "data": data.model_dump()}

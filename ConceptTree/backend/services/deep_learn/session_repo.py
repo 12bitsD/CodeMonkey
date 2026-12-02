@@ -42,6 +42,7 @@ def _row_to_state(row: dict) -> SessionState:
         test_current_index=row["test_current_index"],
         test_results=row["test_results"] or [],
         status=row["status"],
+        ended_at=row.get("ended_at"),
         conversation_summary=row.get("conversation_summary"),
     )
 

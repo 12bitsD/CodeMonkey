@@ -517,3 +517,100 @@ async def test_question_events_include_learning_and_quiz_progress(monkeypatch):
     assert '"stage": "test"' in quiz_question
     assert '"index": 0' in quiz_question
     assert '"total": 3' in quiz_question
+
+
+def test_persist_session_stores_completion_timestamp(monkeypatch):
+    from datetime import datetime, timezone
+
+    class FakeDbContext:
+        def __enter__(self):
+            return object()
+
+        def __exit__(self, *_args):
+            return False
+
+    updates = {}
+    monkeypatch.setattr(
+        service_module, "get_db_context", lambda: FakeDbContext()
+    )
+    monkeypatch.setattr(
+        service_module,
+        "update_session",
+        lambda _db, _session_id, **fields: updates.update(fields),
+    )
+    session = _session("GENERATING_NOTE")
+    ended_at = datetime.now(timezone.utc)
+
+    service_module._persist_session(
+        session,
+        state="COMPLETED",
+        status="completed",
+        ended_at=ended_at,
+    )
+
+    assert session.ended_at == ended_at
+    assert updates["ended_at"] == ended_at
+
+
+@pytest.mark.asyncio
+async def test_assessment_persists_incrementing_feedback_sequence(monkeypatch):
+    service = DeepLearnService()
+
+    async def fake_assessment_run(**_kwargs):
+        return AssessmentPerQuestionOutput(
+            is_correct=True,
+            quality_score=0.9,
+            explanation="correct",
+            feedback="well done",
+            update_weak_points=[],
+            wrong_count=0,
+        )
+
+    monkeypatch.setattr(
+        service_module, "get_db_context", lambda: FakeDbContext()
+    )
+    monkeypatch.setattr(
+        service_module, "update_session", lambda *_args, **_kwargs: None
+    )
+    service.assessment_per_q.run = fake_assessment_run
+
+    async def fake_readiness_run(**_kwargs):
+        return AssessmentOverallOutput(
+            passed=True,
+            confidence=0.9,
+            ready_for_test=True,
+            reason="ready",
+            strong_areas=["concept"],
+            weak_areas=[],
+            suggest_review_concepts=[],
+        )
+
+    service.assessment_overall.run_readiness = fake_readiness_run
+    service.memory_updater.fire = lambda *_args, **_kwargs: None
+    session = _session("QUESTIONING")
+    session.recent_turns = [
+        {
+            "role": "assistant",
+            "kind": "assessment",
+            "content": {
+                "is_correct": True,
+                "explanation": "old",
+                "feedback": "old",
+                "sequence": 4,
+            },
+        }
+    ]
+
+    events = await _collect(
+        service._run_assessment(
+            session,
+            {"node_name": "node", "node_why": "", "what_list": ["concept"]},
+            "correct answer",
+            is_test=False,
+        )
+    )
+
+    assessment = session.recent_turns[-1]
+    assert assessment["kind"] == "assessment"
+    assert assessment["content"]["sequence"] == 5
+    assert any('"type": "assessment"' in event and '"sequence": 5' in event for event in events)

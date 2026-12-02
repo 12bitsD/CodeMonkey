@@ -53,9 +53,13 @@ function NotesToolbar({ plans, planFilter, onPlanChange, query, onQuery }) {
 function NoteCard({ note, onDelete }) {
   const navigate = useNavigate();
   const { t } = useLanguage();
-  const target = `/graph/${note.planId}${
+  const deepLearnTarget = note.content.match(
+    /\]\((\/deep-learn\/[^)\s]+)\)/,
+  )?.[1];
+  const graphTarget = `/graph/${note.planId}${
     note.nodeId ? `?node=${note.nodeId}` : ""
   }`;
+  const target = deepLearnTarget || graphTarget;
 
   return (
     <div

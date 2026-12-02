@@ -89,6 +89,8 @@ class GraphGenerationPipeline:
             background=_format_background(spec.user_background),
             learning_purpose=spec.learning_purpose,
         )
+        if isinstance(result, list):
+            result = {"nodes": result, "edges": [], "targetNodeId": ""}
         skeleton = SkeletonGraph(**result)
         node_ids = {node.id for node in skeleton.nodes}
         skeleton.edges = [

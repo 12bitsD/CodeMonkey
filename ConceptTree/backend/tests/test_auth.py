@@ -1,3 +1,18 @@
+import pytest
+
+
+@pytest.mark.no_db
+def test_localhost_login_uses_trusted_proxy_defaults():
+    from fastapi import Request
+
+    from utils.client_ip import get_client_ip
+
+    request = Request(
+        {"type": "http", "client": ("127.0.0.1", 12345), "headers": []}
+    )
+    assert get_client_ip(request) == "127.0.0.1"
+
+
 def test_register_login_logout_success(client):
     email = "new_user@example.com"
     password = "password123"

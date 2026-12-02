@@ -232,6 +232,8 @@ export const en = {
   "deep.command.skip": "Skip",
   "deep.command.reteach": "Explain differently",
   "deep.command.confirm_test": "Start quiz",
+  "deep.testConfirm": "Ready for the comprehensive quiz?",
+  "deep.failPrompt": "The comprehensive assessment was not passed.",
   "deep.command.not_ready": "Review first",
   "deep.command.restart": "Restart",
   "deep.notes": "Notes",

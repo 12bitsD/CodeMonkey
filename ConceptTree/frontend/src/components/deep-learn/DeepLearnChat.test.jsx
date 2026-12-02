@@ -160,6 +160,28 @@ describe("DeepLearnChat", () => {
     expect(screen.getByTestId("deep-learn-composer")).toHaveClass("min-w-0");
   });
 
+  it("uses the persisted assessment sequence for feedback numbering", () => {
+    render(
+      <DeepLearnChat
+        {...baseProps}
+        isStreaming={false}
+        messages={[{
+          id: "assessment-7",
+          role: "assistant",
+          kind: "assessment",
+          content: {
+            is_correct: true,
+            explanation: "回答正确",
+            feedback: "机制理解准确。",
+            sequence: 7,
+          },
+        }]}
+      />,
+    );
+
+    expect(screen.getByText("评估反馈 7")).toBeInTheDocument();
+  });
+
   it("renders assessment content from the event payload", () => {
     render(
       <DeepLearnChat

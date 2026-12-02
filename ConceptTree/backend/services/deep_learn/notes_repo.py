@@ -90,11 +90,14 @@ def save_user_note(
             else f"note_{uuid4().hex[:12]}"
         )
         now = datetime.utcnow().isoformat() + "Z"
+        linked_content = (
+            f"{content}\n\n[Deep Learn](/deep-learn/{plan_id}/{node_id})"
+        )
         db.execute(
             """INSERT INTO notes (
                    id, plan_id, node_id, user_id, content, created_at, updated_at
                ) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING""",
-            (note_id, plan_id, node_id, user_id, content, now, now),
+            (note_id, plan_id, node_id, user_id, linked_content, now, now),
         )
         db.commit()
         return note_id

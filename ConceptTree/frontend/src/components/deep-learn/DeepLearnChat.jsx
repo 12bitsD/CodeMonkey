@@ -281,7 +281,9 @@ function ChatComposer({
     >
       {showTestConfirm && (
         <div className="rounded-lg border border-black/[0.12] bg-[#f7f6f3] px-4 py-3 text-sm">
-          <p className="mb-2 text-zinc-800">{showTestConfirm.message}</p>
+          <p className="mb-2 text-zinc-800">
+            {showTestConfirm.message || t("deep.testConfirm")}
+          </p>
           <CommandBar
             commands={showTestConfirm.commands}
             onCommand={onSendCommand}
@@ -290,7 +292,9 @@ function ChatComposer({
       )}
       {showFailOptions && (
         <div className="rounded-xl border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm">
-          <p className="text-yellow-800 mb-2">{showFailOptions.message}</p>
+          <p className="text-yellow-800 mb-2">
+            {showFailOptions.message || t("deep.failPrompt")}
+          </p>
           <CommandBar
             commands={showFailOptions.options.map((o) => o.command)}
             labels={Object.fromEntries(
@@ -485,7 +489,9 @@ export default function DeepLearnChat({
                 isStreaming={isStreaming}
                 feedbackLabel={
                   msg.kind === "assessment"
-                    ? t("deep.outline.feedback", { count: feedbackCount })
+                    ? t("deep.outline.feedback", {
+                        count: msg.content?.sequence || feedbackCount,
+                      })
                     : null
                 }
                 registerRef={(el) => {

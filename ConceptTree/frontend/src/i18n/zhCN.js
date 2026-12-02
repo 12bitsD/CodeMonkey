@@ -210,6 +210,8 @@ export const zhCN = {
   "deep.command.skip": "跳过",
   "deep.command.reteach": "重讲",
   "deep.command.confirm_test": "开始测试",
+  "deep.testConfirm": "准备好进行综合测试了吗？",
+  "deep.failPrompt": "综合评估未通过，请选择下一步。",
   "deep.command.not_ready": "再复习一下",
   "deep.command.restart": "重新开始",
   "deep.notes": "笔记",

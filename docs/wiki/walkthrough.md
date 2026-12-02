@@ -69,7 +69,7 @@ async def request_observability_and_security_headers(
 - **收到什么**：深学会话创建、初始化讲课、学生作答、控制指令、生成插图。
 - **做什么**：DeepLearnService 协调状态机与三条 Flow，逐概念讲课、判题并更新学习者五维状态。
 - **交给谁**：点击进入深学子系统（主业务） ›
-- **代码位置**：`ConceptTree/backend/routers/deep_learn.py:291`
+- **代码位置**：`ConceptTree/backend/routers/deep_learn.py:293`
 - **术语白话**：协调者（Mediator）：各子流程通过 DeepLearnService 共享 Agent 与落库能力，不互相调用。
 - **数据变化**：`R deep_learn_sessions, nodes`；`W deep_learn_sessions, user_learning_profile`；`W session_trace_events`
 
@@ -195,7 +195,7 @@ def get_db_context() -> Generator[DbSession, None, None]:
 - **收到什么**：深学会话创建、初始化讲课、学生作答、控制指令、生成插图。
 - **做什么**：DeepLearnService 协调状态机与三条 Flow，逐概念讲课、判题并更新学习者五维状态。
 - **交给谁**：点击进入深学子系统（主业务） ›
-- **代码位置**：`ConceptTree/backend/routers/deep_learn.py:291`
+- **代码位置**：`ConceptTree/backend/routers/deep_learn.py:293`
 - **术语白话**：协调者（Mediator）：各子流程通过 DeepLearnService 共享 Agent 与落库能力，不互相调用。
 - **数据变化**：`R deep_learn_sessions, nodes`；`W deep_learn_sessions, user_learning_profile`；`W session_trace_events`
 
@@ -265,7 +265,7 @@ async def send_message(
 - **收到什么**：session_id + {content, language}
 - **做什么**：读会话、验归属、准备多语言节点元数据。
 - **交给谁**：点击进入作答判题流程 ›
-- **代码位置**：`routers/deep_learn.py:291`
+- **代码位置**：`routers/deep_learn.py:293`
 - **术语白话**：主链路：串起状态机、判题、掌握度更新与重讲。
 - **数据变化**：`触发 7 步作答判题流`
 
@@ -476,7 +476,7 @@ def decide_on_assessment_done(
 - **收到什么**：_LessonContext + user_answer
 - **做什么**：切 EVALUATING → 用稳定 operation 调判题 Agent → 合并弱点/难度/连错数 → 分支指令或重讲。
 - **交给谁**：点击进入 L3 作答流程 ›
-- **代码位置**：`services/deep_learn/assessment_flow.py:152`
+- **代码位置**：`services/deep_learn/assessment_flow.py:180`
 - **术语白话**：五维状态：state、concepts_status、wrong_count、weak_points、difficulty。
 - **数据变化**：`触发 MemoryUpdateService.fire`
 
@@ -522,13 +522,9 @@ def decide_on_assessment_done(
             yield _error_sse(AI_ERROR, error)
             return
 
-        yield _sse(
+        assessment = self._record_assessment(session, result)
         # ▶ 第一时间把判题结果（对错、讲解、反馈）作为 assessment 帧推给前端。
-            "assessment",
-            is_correct=result.is_correct,
-            explanation=result.explanation,
-            feedback=result.feedback,
-        )
+        yield _sse("assessment", **assessment)
         update = _AssessmentUpdate.from_result(session, result)
         # ▶ _AssessmentUpdate.from_result 计算合并去重后的弱点列表与钳制后的难度等级。
         if is_test:
@@ -716,7 +712,7 @@ def _persist_session(session: SessionState, **fields: Any) -> None:
 - **收到什么**：POST /sessions/s_1/message，JWT → user_id="u_1"，Body {content:"把 f 和 g 的导数相乘", language:"zh-CN"}。
 - **做什么**：Pydantic 校验 MessageRequest，调用 _load_owned_session。
 - **交给谁**：步骤 ② 读取会话与节点。
-- **代码位置**：`routers/deep_learn.py:291`
+- **代码位置**：`routers/deep_learn.py:293`
 - **术语白话**：JWT：登录时签发的加密凭证，后端据此识别用户。
 - **数据变化**：`请求进入 send_message()`；`解析出 user_id = "u_1"`
 
@@ -914,13 +910,9 @@ def _persist_session(session: SessionState, **fields: Any) -> None:
             yield _error_sse(AI_ERROR, error)
             return
 
-        yield _sse(
+        assessment = self._record_assessment(session, result)
         # ▶ 第一时间把判题结果（对错、讲解、反馈）作为 assessment 帧推给前端。
-            "assessment",
-            is_correct=result.is_correct,
-            explanation=result.explanation,
-            feedback=result.feedback,
-        )
+        yield _sse("assessment", **assessment)
         update = _AssessmentUpdate.from_result(session, result)
         # ▶ _AssessmentUpdate.from_result 计算合并去重后的弱点列表与钳制后的难度等级。
         if is_test:
@@ -1080,13 +1072,9 @@ def _persist_session(session: SessionState, **fields: Any) -> None:
             yield _error_sse(AI_ERROR, error)
             return
 
-        yield _sse(
+        assessment = self._record_assessment(session, result)
         # ▶ 第一时间把判题结果（对错、讲解、反馈）作为 assessment 帧推给前端。
-            "assessment",
-            is_correct=result.is_correct,
-            explanation=result.explanation,
-            feedback=result.feedback,
-        )
+        yield _sse("assessment", **assessment)
         update = _AssessmentUpdate.from_result(session, result)
         # ▶ _AssessmentUpdate.from_result 计算合并去重后的弱点列表与钳制后的难度等级。
         if is_test:

@@ -19,19 +19,19 @@
   "snippets": {
     "router_message": {
       "path": "ConceptTree/backend/routers/deep_learn.py",
-      "start": 290,
-      "end": 321,
-      "def_start": 291,
+      "start": 292,
+      "end": 323,
+      "def_start": 293,
       "hl": [
-        296,
         298,
-        299,
         300,
-        304,
-        307,
-        308
+        301,
+        302,
+        306,
+        309,
+        310
       ],
-      "code": " 290  @router.post(\"/sessions/{session_id}/message\")\n 291  async def send_message(\n 292      session_id: str,\n 293      req: MessageRequest,\n 294      http_request: Request,\n 295      background_tasks: BackgroundTasks,\n 296      user_id: str = Depends(get_current_user_id),\n 297  ):\n 298      session = _load_owned_session(session_id, user_id)\n 299      node_meta = await _load_localized_meta(session, req.language)\n 300      stream = get_deep_learn_service().stream_message(\n 301          session,\n 302          node_meta,\n 303          req.content,\n 304          background_tasks=background_tasks,\n 305          language=req.language,\n 306      )\n 307      return StreamingResponse(\n 308          _traced_sse_stream(\n 309              session=session,\n 310              user_id=user_id,\n 311              http_request=http_request,\n 312              event_name=\"message\",\n 313              attributes={\n 314                  \"language\": req.language,\n 315                  \"contentLength\": len(req.content),\n 316              },\n 317              stream=stream,\n 318          ),\n 319          media_type=SSE_MEDIA_TYPE,\n 320          headers=SSE_HEADERS,\n 321      )"
+      "code": " 292  @router.post(\"/sessions/{session_id}/message\")\n 293  async def send_message(\n 294      session_id: str,\n 295      req: MessageRequest,\n 296      http_request: Request,\n 297      background_tasks: BackgroundTasks,\n 298      user_id: str = Depends(get_current_user_id),\n 299  ):\n 300      session = _load_owned_session(session_id, user_id)\n 301      node_meta = await _load_localized_meta(session, req.language)\n 302      stream = get_deep_learn_service().stream_message(\n 303          session,\n 304          node_meta,\n 305          req.content,\n 306          background_tasks=background_tasks,\n 307          language=req.language,\n 308      )\n 309      return StreamingResponse(\n 310          _traced_sse_stream(\n 311              session=session,\n 312              user_id=user_id,\n 313              http_request=http_request,\n 314              event_name=\"message\",\n 315              attributes={\n 316                  \"language\": req.language,\n 317                  \"contentLength\": len(req.content),\n 318              },\n 319              stream=stream,\n 320          ),\n 321          media_type=SSE_MEDIA_TYPE,\n 322          headers=SSE_HEADERS,\n 323      )"
     },
     "owned_session": {
       "path": "ConceptTree/backend/routers/deep_learn.py",
@@ -95,39 +95,39 @@
     },
     "assessment_run": {
       "path": "ConceptTree/backend/services/deep_learn/assessment_flow.py",
-      "start": 152,
-      "end": 208,
-      "def_start": 152,
+      "start": 180,
+      "end": 232,
+      "def_start": 180,
       "hl": [
-        156,
-        159,
-        169,
-        183,
-        189,
-        195,
-        205,
-        206
+        184,
+        187,
+        197,
+        211,
+        217,
+        219,
+        229,
+        230
       ],
-      "code": " 152      async def run(\n 153          self, ctx: _LessonContext, user_answer: str, *, is_test: bool\n 154      ) -> AsyncGenerator[str, None]:\n 155          session = ctx.session\n 156          yield self._enter_state(\n 157              session, EVALUATING_TEST if is_test else EVALUATING\n 158          )\n 159          current_concept = ctx.current_concept()\n 160          q_idx = session.test_current_index\n 161          has_test_question = is_test and q_idx < len(session.test_questions)\n 162          question = (\n 163              session.test_questions[q_idx]\n 164              if has_test_question\n 165              else current_concept\n 166          )\n 167  \n 168          try:\n 169              result = await self._service.assessment_per_q.run(\n 170                  concept=current_concept,\n 171                  question=question,\n 172                  user_answer=user_answer,\n 173                  prev_wrong_count=session.wrong_count_current,\n 174                  weak_points=session.weak_points,\n 175                  language=ctx.language,\n 176                  operation_id=(\n 177                      f\"{session.id}:test-assessment:{q_idx}:\"\n 178                      f\"{session.wrong_count_current}\"\n 179                      if is_test\n 180                      else f\"{session.id}:assessment:{session.current_concept_index}:\"\n 181                      f\"{session.wrong_count_current}\"\n 182                  ),\n 183              )\n 184          except _AGENT_ERRORS as error:\n 185              logger.error(\"AssessmentPerQuestionAgent raised: %s\", error)\n 186              yield _error_sse(AI_ERROR, error)\n 187              return\n 188  \n 189          yield _sse(\n 190              \"assessment\",\n 191              is_correct=result.is_correct,\n 192              explanation=result.explanation,\n 193              feedback=result.feedback,\n 194          )\n 195          update = _AssessmentUpdate.from_result(session, result)\n 196          if is_test:\n 197              step = self._test_flow.advance_test(\n 198                  ctx,\n 199                  result=result,\n 200                  question=question,\n 201                  user_answer=user_answer,\n 202                  update=update,\n 203              )\n 204          else:\n 205              session.wrong_count_current = result.wrong_count\n 206              step = self._advance_concept_step(ctx, result=result, update=update)\n 207          async for event in step:\n 208              yield event"
+      "code": " 180      async def run(\n 181          self, ctx: _LessonContext, user_answer: str, *, is_test: bool\n 182      ) -> AsyncGenerator[str, None]:\n 183          session = ctx.session\n 184          yield self._enter_state(\n 185              session, EVALUATING_TEST if is_test else EVALUATING\n 186          )\n 187          current_concept = ctx.current_concept()\n 188          q_idx = session.test_current_index\n 189          has_test_question = is_test and q_idx < len(session.test_questions)\n 190          question = (\n 191              session.test_questions[q_idx]\n 192              if has_test_question\n 193              else current_concept\n 194          )\n 195  \n 196          try:\n 197              result = await self._service.assessment_per_q.run(\n 198                  concept=current_concept,\n 199                  question=question,\n 200                  user_answer=user_answer,\n 201                  prev_wrong_count=session.wrong_count_current,\n 202                  weak_points=session.weak_points,\n 203                  language=ctx.language,\n 204                  operation_id=(\n 205                      f\"{session.id}:test-assessment:{q_idx}:\"\n 206                      f\"{session.wrong_count_current}\"\n 207                      if is_test\n 208                      else f\"{session.id}:assessment:{session.current_concept_index}:\"\n 209                      f\"{session.wrong_count_current}\"\n 210                  ),\n 211              )\n 212          except _AGENT_ERRORS as error:\n 213              logger.error(\"AssessmentPerQuestionAgent raised: %s\", error)\n 214              yield _error_sse(AI_ERROR, error)\n 215              return\n 216  \n 217          assessment = self._record_assessment(session, result)\n 218          yield _sse(\"assessment\", **assessment)\n 219          update = _AssessmentUpdate.from_result(session, result)\n 220          if is_test:\n 221              step = self._test_flow.advance_test(\n 222                  ctx,\n 223                  result=result,\n 224                  question=question,\n 225                  user_answer=user_answer,\n 226                  update=update,\n 227              )\n 228          else:\n 229              session.wrong_count_current = result.wrong_count\n 230              step = self._advance_concept_step(ctx, result=result, update=update)\n 231          async for event in step:\n 232              yield event"
     },
     "assessment_branch": {
       "path": "ConceptTree/backend/services/deep_learn/assessment_flow.py",
-      "start": 105,
-      "end": 150,
-      "def_start": 105,
+      "start": 133,
+      "end": 178,
+      "def_start": 133,
       "hl": [
-        112,
-        119,
-        124,
-        125,
-        127,
-        131,
-        138,
-        139,
         140,
-        149
+        147,
+        152,
+        153,
+        155,
+        159,
+        166,
+        167,
+        168,
+        177
       ],
-      "code": " 105      async def _advance_concept_step(\n 106          self,\n 107          ctx: _LessonContext,\n 108          *,\n 109          result: AssessmentPerQuestionOutput,\n 110          update: _AssessmentUpdate,\n 111      ) -> AsyncGenerator[str, None]:\n 112          if result.is_correct:\n 113              async for event in self._handle_correct_concept(ctx, update):\n 114                  yield event\n 115              return\n 116  \n 117          session = ctx.session\n 118          idx = session.current_concept_index\n 119          decision = decide_on_assessment_done(\n 120              EVALUATING,\n 121              is_correct=False,\n 122              new_wrong_count=result.wrong_count,\n 123          )\n 124          if decision.teach_mode == \"probe_stuck\":\n 125              self._fire_concept_memory(ctx, \"concept_failed_twice\")\n 126          next_state = None if decision.action == \"teach\" else AWAITING_COMMAND\n 127          _apply_concept_outcome(\n 128              session,\n 129              _ConceptOutcome(\n 130                  idx=idx,\n 131                  status=CONCEPT_FAILED,\n 132                  wrong_count=result.wrong_count,\n 133                  update=update,\n 134                  next_state=next_state,\n 135              ),\n 136              self._persist,\n 137          )\n 138          yield _sse(\"concept_update\", index=idx, status=CONCEPT_FAILED)\n 139          if decision.action == \"teach\":\n 140              async for event in self._teach(\n 141                  session,\n 142                  ctx.node_meta,\n 143                  mode=\"probe_stuck\",\n 144                  background_tasks=ctx.background_tasks,\n 145                  language=ctx.language,\n 146              ):\n 147                  yield event\n 148          else:\n 149              async for event in _emit_concept_commands():\n 150                  yield event"
+      "code": " 133      async def _advance_concept_step(\n 134          self,\n 135          ctx: _LessonContext,\n 136          *,\n 137          result: AssessmentPerQuestionOutput,\n 138          update: _AssessmentUpdate,\n 139      ) -> AsyncGenerator[str, None]:\n 140          if result.is_correct:\n 141              async for event in self._handle_correct_concept(ctx, update):\n 142                  yield event\n 143              return\n 144  \n 145          session = ctx.session\n 146          idx = session.current_concept_index\n 147          decision = decide_on_assessment_done(\n 148              EVALUATING,\n 149              is_correct=False,\n 150              new_wrong_count=result.wrong_count,\n 151          )\n 152          if decision.teach_mode == \"probe_stuck\":\n 153              self._fire_concept_memory(ctx, \"concept_failed_twice\")\n 154          next_state = None if decision.action == \"teach\" else AWAITING_COMMAND\n 155          _apply_concept_outcome(\n 156              session,\n 157              _ConceptOutcome(\n 158                  idx=idx,\n 159                  status=CONCEPT_FAILED,\n 160                  wrong_count=result.wrong_count,\n 161                  update=update,\n 162                  next_state=next_state,\n 163              ),\n 164              self._persist,\n 165          )\n 166          yield _sse(\"concept_update\", index=idx, status=CONCEPT_FAILED)\n 167          if decision.action == \"teach\":\n 168              async for event in self._teach(\n 169                  session,\n 170                  ctx.node_meta,\n 171                  mode=\"probe_stuck\",\n 172                  background_tasks=ctx.background_tasks,\n 173                  language=ctx.language,\n 174              ):\n 175                  yield event\n 176          else:\n 177              async for event in _emit_concept_commands():\n 178                  yield event"
     },
     "assessment_update": {
       "path": "ConceptTree/backend/services/deep_learn/lesson_context.py",
@@ -272,13 +272,13 @@
     "router_message": {
       "summary": "深学作答路由：鉴权 → 读会话与节点 → 启动判题异步流 → 包装成带调用链记录的 SSE 响应。",
       "lines": {
-        "296": "Depends 在进函数前先校验 JWT 并解析出 user_id；未带有效 Token 直接返回 401。",
-        "298": "按 session_id + user_id 查 deep_learn_sessions，查不到返回 404，防止越权访问他人会话。",
-        "299": "读取 nodes 的 name/why/what；若界面为英文则调 NodeLocalizer 翻译概念列表，中文直接用原值。",
-        "300": "获取惰性单例 DeepLearnService，创建 stream_message 异步生成器（调用时暂未执行，迭代时才运行）。",
-        "304": "透传 FastAPI BackgroundTasks，供测试通过后的情景/程序记忆后台聚合使用。",
-        "307": "StreamingResponse 以 text/event-stream 持续把生成器 yield 的字符串推给浏览器。",
-        "308": "_traced_sse_stream 包裹原始流：每帧检查客户端是否断连，结束时把耗时与状态写入 session_trace_events。"
+        "298": "Depends 在进函数前先校验 JWT 并解析出 user_id；未带有效 Token 直接返回 401。",
+        "300": "按 session_id + user_id 查 deep_learn_sessions，查不到返回 404，防止越权访问他人会话。",
+        "301": "读取 nodes 的 name/why/what；若界面为英文则调 NodeLocalizer 翻译概念列表，中文直接用原值。",
+        "302": "获取惰性单例 DeepLearnService，创建 stream_message 异步生成器（调用时暂未执行，迭代时才运行）。",
+        "306": "透传 FastAPI BackgroundTasks，供测试通过后的情景/程序记忆后台聚合使用。",
+        "309": "StreamingResponse 以 text/event-stream 持续把生成器 yield 的字符串推给浏览器。",
+        "310": "_traced_sse_stream 包裹原始流：每帧检查客户端是否断连，结束时把耗时与状态写入 session_trace_events。"
       }
     },
     "owned_session": {
@@ -328,29 +328,29 @@
     "assessment_run": {
       "summary": "单题评估主流程：切评估态 → 用稳定 operation 调判题 Agent → 推反馈帧 → 计算学习者状态增量 → 分支推进。",
       "lines": {
-        "156": "先把状态从 QUESTIONING 切到 EVALUATING（写库并推送 state_change 帧）。",
-        "159": "取出当前正在学习的概念名称作为本题考查点。",
-        "169": "调用 AssessmentPerQuestionAgent，传入概念、学生回答、历史连错数与已知弱点。",
-        "183": "按会话、题目位置和连错数生成 operation 前缀，供 nextloop 恢复与结果去重。",
-        "189": "第一时间把判题结果（对错、讲解、反馈）作为 assessment 帧推给前端。",
-        "195": "_AssessmentUpdate.from_result 计算合并去重后的弱点列表与钳制后的难度等级。",
-        "205": "同步更新内存中的 wrong_count_current，供下一步分支判断使用。",
-        "206": "进入 _advance_concept_step，处理答对推进或答错分支。"
+        "184": "先把状态从 QUESTIONING 切到 EVALUATING（写库并推送 state_change 帧）。",
+        "187": "取出当前正在学习的概念名称作为本题考查点。",
+        "197": "调用 AssessmentPerQuestionAgent，传入概念、学生回答、历史连错数与已知弱点。",
+        "211": "按会话、题目位置和连错数生成 operation 前缀，供 nextloop 恢复与结果去重。",
+        "217": "第一时间把判题结果（对错、讲解、反馈）作为 assessment 帧推给前端。",
+        "219": "_AssessmentUpdate.from_result 计算合并去重后的弱点列表与钳制后的难度等级。",
+        "229": "同步更新内存中的 wrong_count_current，供下一步分支判断使用。",
+        "230": "进入 _advance_concept_step，处理答对推进或答错分支。"
       }
     },
     "assessment_branch": {
       "summary": "判题后的分支执行：答对标记完成；答错更新为 failed，连错 2 次自动调 TeachingFlow 重讲，否则展示指令。",
       "lines": {
-        "112": "is_correct=True 时走 _handle_correct_concept：标记 done，若全部概念完成则进入就绪评估。",
-        "119": "答错时询问状态机：根据 result.wrong_count 决定是重讲还是给指令。",
-        "124": "若决策为 probe_stuck（连错 2 次），触发长期记忆事件。",
-        "125": "向 MemoryUpdateService 发送 concept_failed_twice，将该概念写入长期薄弱列表。",
-        "127": "_apply_concept_outcome 将概念状态、连错数、弱点、难度打包成一次 UPDATE 写库。",
-        "131": "当前概念状态设为 CONCEPT_FAILED（前端概念列表对应项变红）。",
-        "138": "向前端推送 concept_update 帧，实时更新概念进度 UI。",
-        "139": "decision.action == 'teach' 时，立即进入自动重讲分支。",
-        "140": "通过协调者持有的 _teach 调用 TeachingFlow，以 probe_stuck 模式流式重讲。",
-        "149": "未达到重讲阈值时，只推送 continue / expand / skip / reteach 四个指令按钮。"
+        "140": "is_correct=True 时走 _handle_correct_concept：标记 done，若全部概念完成则进入就绪评估。",
+        "147": "答错时询问状态机：根据 result.wrong_count 决定是重讲还是给指令。",
+        "152": "若决策为 probe_stuck（连错 2 次），触发长期记忆事件。",
+        "153": "向 MemoryUpdateService 发送 concept_failed_twice，将该概念写入长期薄弱列表。",
+        "155": "_apply_concept_outcome 将概念状态、连错数、弱点、难度打包成一次 UPDATE 写库。",
+        "159": "当前概念状态设为 CONCEPT_FAILED（前端概念列表对应项变红）。",
+        "166": "向前端推送 concept_update 帧，实时更新概念进度 UI。",
+        "167": "decision.action == 'teach' 时，立即进入自动重讲分支。",
+        "168": "通过协调者持有的 _teach 调用 TeachingFlow，以 probe_stuck 模式流式重讲。",
+        "177": "未达到重讲阈值时，只推送 continue / expand / skip / reteach 四个指令按钮。"
       }
     },
     "assessment_update": {
@@ -611,7 +611,7 @@
           "code": [
             "router_message"
           ],
-          "loc": "ConceptTree/backend/routers/deep_learn.py:291",
+          "loc": "ConceptTree/backend/routers/deep_learn.py:293",
           "recv": "深学会话创建、初始化讲课、学生作答、控制指令、生成插图。",
           "act": "DeepLearnService 协调状态机与三条 Flow，逐概念讲课、判题并更新学习者五维状态。",
           "next": "点击进入深学子系统（主业务） ›",
@@ -854,8 +854,8 @@
           "edge": "e9",
           "label": "SSE 返回",
           "hl": [
-            304,
-            307
+            306,
+            309
           ]
         }
       ]
@@ -947,7 +947,7 @@
           "code": [
             "router_message"
           ],
-          "loc": "routers/deep_learn.py:291",
+          "loc": "routers/deep_learn.py:293",
           "recv": "session_id + {content, language}",
           "act": "读会话、验归属、准备多语言节点元数据。",
           "next": "点击进入作答判题流程 ›",
@@ -1115,7 +1115,7 @@
             "assessment_run",
             "assessment_branch"
           ],
-          "loc": "services/deep_learn/assessment_flow.py:152",
+          "loc": "services/deep_learn/assessment_flow.py:180",
           "recv": "_LessonContext + user_answer",
           "act": "切 EVALUATING → 用稳定 operation 调判题 Agent → 合并弱点/难度/连错数 → 分支指令或重讲。",
           "next": "点击进入 L3 作答流程 ›",
@@ -1357,11 +1357,11 @@
             "router_message"
           ],
           "hl": [
-            298,
-            299,
-            300
+            300,
+            301,
+            302
           ],
-          "loc": "routers/deep_learn.py:291",
+          "loc": "routers/deep_learn.py:293",
           "recv": "POST /sessions/s_1/message，JWT → user_id=\"u_1\"，Body {content:\"把 f 和 g 的导数相乘\", language:\"zh-CN\"}。",
           "act": "Pydantic 校验 MessageRequest，调用 _load_owned_session。",
           "next": "步骤 ② 读取会话与节点。",
@@ -1654,9 +1654,9 @@
             "assessment_branch"
           ],
           "hl": [
-            149
+            177
           ],
-          "loc": "assessment_flow.py:149",
+          "loc": "assessment_flow.py:177",
           "recv": "wrong_count < 2 的分支。",
           "act": "推送 continue / expand / skip / reteach 四个指令按钮。",
           "next": "SSE show_commands → done",
@@ -1716,7 +1716,7 @@
             "stream_message"
           ],
           "hl": [
-            304,
+            306,
             363,
             364
           ],
@@ -1910,9 +1910,9 @@
             "assessment_run"
           ],
           "hl": [
-            156,
-            157,
-            169
+            184,
+            185,
+            197
           ]
         },
         {

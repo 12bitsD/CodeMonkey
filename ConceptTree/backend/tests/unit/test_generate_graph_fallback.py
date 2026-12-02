@@ -68,3 +68,23 @@ def test_generate_graph_uses_single_llm_attempt_before_fallback():
 
     assert result.success is True
     assert llm.kwargs["max_retries"] == 1
+
+
+def test_streaming_phase1_accepts_a_skeleton_node_list():
+    from services.ai_graph_pipeline import GraphGenerationPipeline, GraphGenSpec
+
+    class Service:
+        async def _configured_chat_json(self, *_args, **_kwargs):
+            return [
+                {"id": "n1", "name": "Basics", "domain": "Python"},
+                {"id": "n2", "name": "Practice", "domain": "Python"},
+            ]
+
+    pipeline = GraphGenerationPipeline(Service())
+    skeleton = asyncio.run(
+        pipeline._run_phase1(GraphGenSpec(interpretation="Learn Python"))
+    )
+
+    assert [node.id for node in skeleton.nodes] == ["n1", "n2"]
+    assert skeleton.targetNodeId == "n2"
+    assert skeleton.edges == []

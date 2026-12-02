@@ -4,13 +4,13 @@
     "router_message": {
       "summary": "深学作答路由：鉴权 → 读会话与节点 → 启动判题异步流 → 包装成带调用链记录的 SSE 响应。",
       "lines": {
-        "296": "Depends 在进函数前先校验 JWT 并解析出 user_id；未带有效 Token 直接返回 401。",
-        "298": "按 session_id + user_id 查 deep_learn_sessions，查不到返回 404，防止越权访问他人会话。",
-        "299": "读取 nodes 的 name/why/what；若界面为英文则调 NodeLocalizer 翻译概念列表，中文直接用原值。",
-        "300": "获取惰性单例 DeepLearnService，创建 stream_message 异步生成器（调用时暂未执行，迭代时才运行）。",
-        "304": "透传 FastAPI BackgroundTasks，供测试通过后的情景/程序记忆后台聚合使用。",
-        "307": "StreamingResponse 以 text/event-stream 持续把生成器 yield 的字符串推给浏览器。",
-        "308": "_traced_sse_stream 包裹原始流：每帧检查客户端是否断连，结束时把耗时与状态写入 session_trace_events。"
+        "298": "Depends 在进函数前先校验 JWT 并解析出 user_id；未带有效 Token 直接返回 401。",
+        "300": "按 session_id + user_id 查 deep_learn_sessions，查不到返回 404，防止越权访问他人会话。",
+        "301": "读取 nodes 的 name/why/what；若界面为英文则调 NodeLocalizer 翻译概念列表，中文直接用原值。",
+        "302": "获取惰性单例 DeepLearnService，创建 stream_message 异步生成器（调用时暂未执行，迭代时才运行）。",
+        "306": "透传 FastAPI BackgroundTasks，供测试通过后的情景/程序记忆后台聚合使用。",
+        "309": "StreamingResponse 以 text/event-stream 持续把生成器 yield 的字符串推给浏览器。",
+        "310": "_traced_sse_stream 包裹原始流：每帧检查客户端是否断连，结束时把耗时与状态写入 session_trace_events。"
       }
     },
     "owned_session": {
@@ -60,29 +60,29 @@
     "assessment_run": {
       "summary": "单题评估主流程：切评估态 → 用稳定 operation 调判题 Agent → 推反馈帧 → 计算学习者状态增量 → 分支推进。",
       "lines": {
-        "156": "先把状态从 QUESTIONING 切到 EVALUATING（写库并推送 state_change 帧）。",
-        "159": "取出当前正在学习的概念名称作为本题考查点。",
-        "169": "调用 AssessmentPerQuestionAgent，传入概念、学生回答、历史连错数与已知弱点。",
-        "183": "按会话、题目位置和连错数生成 operation 前缀，供 nextloop 恢复与结果去重。",
-        "189": "第一时间把判题结果（对错、讲解、反馈）作为 assessment 帧推给前端。",
-        "195": "_AssessmentUpdate.from_result 计算合并去重后的弱点列表与钳制后的难度等级。",
-        "205": "同步更新内存中的 wrong_count_current，供下一步分支判断使用。",
-        "206": "进入 _advance_concept_step，处理答对推进或答错分支。"
+        "184": "先把状态从 QUESTIONING 切到 EVALUATING（写库并推送 state_change 帧）。",
+        "187": "取出当前正在学习的概念名称作为本题考查点。",
+        "197": "调用 AssessmentPerQuestionAgent，传入概念、学生回答、历史连错数与已知弱点。",
+        "211": "按会话、题目位置和连错数生成 operation 前缀，供 nextloop 恢复与结果去重。",
+        "217": "第一时间把判题结果（对错、讲解、反馈）作为 assessment 帧推给前端。",
+        "219": "_AssessmentUpdate.from_result 计算合并去重后的弱点列表与钳制后的难度等级。",
+        "229": "同步更新内存中的 wrong_count_current，供下一步分支判断使用。",
+        "230": "进入 _advance_concept_step，处理答对推进或答错分支。"
       }
     },
     "assessment_branch": {
       "summary": "判题后的分支执行：答对标记完成；答错更新为 failed，连错 2 次自动调 TeachingFlow 重讲，否则展示指令。",
       "lines": {
-        "112": "is_correct=True 时走 _handle_correct_concept：标记 done，若全部概念完成则进入就绪评估。",
-        "119": "答错时询问状态机：根据 result.wrong_count 决定是重讲还是给指令。",
-        "124": "若决策为 probe_stuck（连错 2 次），触发长期记忆事件。",
-        "125": "向 MemoryUpdateService 发送 concept_failed_twice，将该概念写入长期薄弱列表。",
-        "127": "_apply_concept_outcome 将概念状态、连错数、弱点、难度打包成一次 UPDATE 写库。",
-        "131": "当前概念状态设为 CONCEPT_FAILED（前端概念列表对应项变红）。",
-        "138": "向前端推送 concept_update 帧，实时更新概念进度 UI。",
-        "139": "decision.action == 'teach' 时，立即进入自动重讲分支。",
-        "140": "通过协调者持有的 _teach 调用 TeachingFlow，以 probe_stuck 模式流式重讲。",
-        "149": "未达到重讲阈值时，只推送 continue / expand / skip / reteach 四个指令按钮。"
+        "140": "is_correct=True 时走 _handle_correct_concept：标记 done，若全部概念完成则进入就绪评估。",
+        "147": "答错时询问状态机：根据 result.wrong_count 决定是重讲还是给指令。",
+        "152": "若决策为 probe_stuck（连错 2 次），触发长期记忆事件。",
+        "153": "向 MemoryUpdateService 发送 concept_failed_twice，将该概念写入长期薄弱列表。",
+        "155": "_apply_concept_outcome 将概念状态、连错数、弱点、难度打包成一次 UPDATE 写库。",
+        "159": "当前概念状态设为 CONCEPT_FAILED（前端概念列表对应项变红）。",
+        "166": "向前端推送 concept_update 帧，实时更新概念进度 UI。",
+        "167": "decision.action == 'teach' 时，立即进入自动重讲分支。",
+        "168": "通过协调者持有的 _teach 调用 TeachingFlow，以 probe_stuck 模式流式重讲。",
+        "177": "未达到重讲阈值时，只推送 continue / expand / skip / reteach 四个指令按钮。"
       }
     },
     "assessment_update": {

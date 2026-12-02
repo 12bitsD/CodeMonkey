@@ -194,6 +194,10 @@ async def _generate_test_questions(
         f"你是出题专家。根据节点内容生成 {DEFAULT_TEST_TOTAL} 道综合测试题，"
         "测试用户对整个节点的掌握程度。仅返回 JSON："
         '{"questions": ["题1","题2","题3"]}'
+        "题目中的代码必须放在对应语言的 fenced code block 中，"
+        "保持完整、可运行，禁止拆散变量名、运算符或表达式。"
+        "若涉及 Python 链式赋值，右侧只求值一次，"
+        "目标按 left-to-right（从左到右）绑定。"
     )
     system = apply_response_language(system, language, json_mode=True)
     weak_str = "、".join(weak_points) if weak_points else "无"

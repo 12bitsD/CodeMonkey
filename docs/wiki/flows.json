@@ -159,7 +159,7 @@
           "code": [
             "router_message"
           ],
-          "loc": "ConceptTree/backend/routers/deep_learn.py:291",
+          "loc": "ConceptTree/backend/routers/deep_learn.py:293",
           "recv": "深学会话创建、初始化讲课、学生作答、控制指令、生成插图。",
           "act": "DeepLearnService 协调状态机与三条 Flow，逐概念讲课、判题并更新学习者五维状态。",
           "next": "点击进入深学子系统（主业务） ›",
@@ -402,8 +402,8 @@
           "edge": "e9",
           "label": "SSE 返回",
           "hl": [
-            304,
-            307
+            306,
+            309
           ]
         }
       ]
@@ -495,7 +495,7 @@
           "code": [
             "router_message"
           ],
-          "loc": "routers/deep_learn.py:291",
+          "loc": "routers/deep_learn.py:293",
           "recv": "session_id + {content, language}",
           "act": "读会话、验归属、准备多语言节点元数据。",
           "next": "点击进入作答判题流程 ›",
@@ -663,7 +663,7 @@
             "assessment_run",
             "assessment_branch"
           ],
-          "loc": "services/deep_learn/assessment_flow.py:152",
+          "loc": "services/deep_learn/assessment_flow.py:180",
           "recv": "_LessonContext + user_answer",
           "act": "切 EVALUATING → 用稳定 operation 调判题 Agent → 合并弱点/难度/连错数 → 分支指令或重讲。",
           "next": "点击进入 L3 作答流程 ›",
@@ -905,11 +905,11 @@
             "router_message"
           ],
           "hl": [
-            298,
-            299,
-            300
+            300,
+            301,
+            302
           ],
-          "loc": "routers/deep_learn.py:291",
+          "loc": "routers/deep_learn.py:293",
           "recv": "POST /sessions/s_1/message，JWT → user_id=\"u_1\"，Body {content:\"把 f 和 g 的导数相乘\", language:\"zh-CN\"}。",
           "act": "Pydantic 校验 MessageRequest，调用 _load_owned_session。",
           "next": "步骤 ② 读取会话与节点。",
@@ -1202,9 +1202,9 @@
             "assessment_branch"
           ],
           "hl": [
-            149
+            177
           ],
-          "loc": "assessment_flow.py:149",
+          "loc": "assessment_flow.py:177",
           "recv": "wrong_count < 2 的分支。",
           "act": "推送 continue / expand / skip / reteach 四个指令按钮。",
           "next": "SSE show_commands → done",
@@ -1264,7 +1264,7 @@
             "stream_message"
           ],
           "hl": [
-            304,
+            306,
             363,
             364
           ],
@@ -1458,9 +1458,9 @@
             "assessment_run"
           ],
           "hl": [
-            156,
-            157,
-            169
+            184,
+            185,
+            197
           ]
         },
         {

@@ -5,8 +5,8 @@
       "path": "ConceptTree/backend/routers/deep_learn.py",
       "symbol": "send_message",
       "lines": [
-        290,
-        321
+        292,
+        323
       ],
       "sha256": "fe661a3fb3f9e79e963a99594bf91d571f18423e06c7ec53fb989247e76a484a",
       "guard_sha256": "fe661a3fb3f9e79e963a99594bf91d571f18423e06c7ec53fb989247e76a484a"
@@ -61,18 +61,18 @@
       "path": "ConceptTree/backend/services/deep_learn/assessment_flow.py",
       "symbol": "AssessmentFlow.run",
       "lines": [
-        152,
-        208
+        180,
+        232
       ],
-      "sha256": "1443924c06b8f85b3a9f0f736829c083d69ce5047b39539e0cfb44cf94514fe1",
-      "guard_sha256": "1443924c06b8f85b3a9f0f736829c083d69ce5047b39539e0cfb44cf94514fe1"
+      "sha256": "0c404d4a94ac12e0af55f4a475ec28cbcb5eea534bfeff4cd4c8688ba741b878",
+      "guard_sha256": "0c404d4a94ac12e0af55f4a475ec28cbcb5eea534bfeff4cd4c8688ba741b878"
     },
     "assessment_branch": {
       "path": "ConceptTree/backend/services/deep_learn/assessment_flow.py",
       "symbol": "AssessmentFlow._advance_concept_step",
       "lines": [
-        105,
-        150
+        133,
+        178
       ],
       "sha256": "7da2f4bacfffc1216051175b68475d51dea5bd14eb7205b52931c818cf9ea7c2",
       "guard_sha256": "7da2f4bacfffc1216051175b68475d51dea5bd14eb7205b52931c818cf9ea7c2"

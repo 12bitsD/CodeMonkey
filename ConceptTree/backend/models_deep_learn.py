@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
@@ -54,6 +55,7 @@ class SessionState(BaseModel):
     test_current_index: int
     test_results: list[dict]
     status: SessionStatus
+    ended_at: Optional[datetime] = None
     conversation_summary: Optional[str] = None
 
 

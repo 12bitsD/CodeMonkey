@@ -690,3 +690,70 @@ class TestUserBackgroundFieldContract:
         events = _sse_events(resp)
         assert events[-1]["type"] == "done"
         assert not [event for event in events if event["type"] == "error"]
+
+
+class TestDeepLearnContract:
+    def test_create_session_includes_quiz_progress(
+        self, client, auth_headers_a, monkeypatch
+    ):
+        from models_deep_learn import SessionState
+
+        plan = client.post(
+            "/api/plans",
+            headers=auth_headers_a,
+            json={
+                "title": "Deep Learn",
+                "originalInput": "Learn Python",
+                "targetNodeId": "n1",
+                "nodes": [{"id": "n1", "name": "Python", "status": "unlearned", "x": 0, "y": 0, "isTarget": True}],
+                "edges": [],
+            },
+        ).json()["data"]
+        session = SessionState(
+            id="session-1",
+            user_id="u_a",
+            node_id=f"{plan['id']}_n1",
+            plan_id=plan["id"],
+            state="INITIALIZING",
+            current_concept_index=0,
+            difficulty_level=3,
+            wrong_count_current=0,
+            concepts_status={},
+            weak_points=[],
+            recent_turns=[],
+            what_list=["Variables"],
+            test_questions=["Question"],
+            test_current_index=0,
+            test_results=[],
+            status="in_progress",
+        )
+        node_meta = {
+            "node_name": "Python",
+            "node_why": "Why",
+            "what_list": ["Variables"],
+        }
+
+        class Service:
+            async def get_or_create_session(self, **_kwargs):
+                return session, node_meta
+
+            async def localize_node_meta(self, meta, _language):
+                return meta
+
+        monkeypatch.setattr(
+            "routers.deep_learn.get_deep_learn_service", lambda: Service()
+        )
+        response = client.post(
+            "/api/deep-learn/sessions",
+            headers=auth_headers_a,
+            json={
+                "node_id": "n1",
+                "plan_id": plan["id"],
+                "language": "en-US",
+            },
+        )
+
+        assert response.status_code == 200
+        data = response.json()["data"]
+        assert data["test_current_index"] == 0
+        assert data["test_total"] == 1

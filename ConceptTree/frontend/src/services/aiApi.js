@@ -65,6 +65,9 @@ const applyGraphV2Event = (state, event) => {
       received: nodes.filter((node) => node._ready).length,
     };
   }
+  if (event.type === "node_error" && !event.data?.node_id) {
+    return state;
+  }
   if (event.type === "node_ready" || event.type === "node_error") {
     const nodeId = event.data.node_id;
     const index = state.nodes.findIndex((node) => node.id === nodeId);

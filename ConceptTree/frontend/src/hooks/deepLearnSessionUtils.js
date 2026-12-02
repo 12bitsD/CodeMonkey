@@ -10,6 +10,8 @@ export const SESSION_STATES = Object.freeze({
   QUESTIONING: "QUESTIONING",
   TESTING: "TESTING",
   AWAITING_COMMAND: "AWAITING_COMMAND",
+  CONFIRMING_TEST: "CONFIRMING_TEST",
+  CHOOSING_AFTER_FAIL: "CHOOSING_AFTER_FAIL",
 });
 
 export const DEEP_LEARN_EVENTS = Object.freeze({
@@ -49,10 +51,32 @@ export const EMPTY_UI_FLAGS = Object.freeze({
 
 export const nextId = () => Date.now() + Math.random();
 
-export const deriveUiFlagsForState = (state) =>
-  state === SESSION_STATES.AWAITING_COMMAND
-    ? { ...EMPTY_UI_FLAGS, showCommands: true }
-    : { ...EMPTY_UI_FLAGS };
+export const deriveUiFlagsForState = (state) => {
+  if (state === SESSION_STATES.AWAITING_COMMAND) {
+    return { ...EMPTY_UI_FLAGS, showCommands: true };
+  }
+  if (state === SESSION_STATES.CONFIRMING_TEST) {
+    return {
+      ...EMPTY_UI_FLAGS,
+      showTestConfirm: {
+        type: DEEP_LEARN_EVENTS.TEST_CONFIRM_PROMPT,
+        message: "",
+        commands: ["confirm_test", "not_ready"],
+      },
+    };
+  }
+  if (state === SESSION_STATES.CHOOSING_AFTER_FAIL) {
+    return {
+      ...EMPTY_UI_FLAGS,
+      showFailOptions: {
+        type: DEEP_LEARN_EVENTS.FAIL_OPTIONS,
+        message: "",
+        options: [{ command: "restart" }, { command: "not_ready" }],
+      },
+    };
+  }
+  return { ...EMPTY_UI_FLAGS };
+};
 
 export const canAcceptFreeTextState = (state) =>
   state === SESSION_STATES.QUESTIONING || state === SESSION_STATES.TESTING;

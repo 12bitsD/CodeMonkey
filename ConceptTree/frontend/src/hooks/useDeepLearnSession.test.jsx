@@ -82,6 +82,14 @@ function Harness() {
       <span data-testid="commands">
         {uiFlags.showCommands ? "shown" : "hidden"}
       </span>
+      <span data-testid="test-confirm">
+        {uiFlags.showTestConfirm?.commands?.join(",") || "hidden"}
+      </span>
+      <span data-testid="fail-options">
+        {uiFlags.showFailOptions?.options
+          ?.map((option) => option.command)
+          .join(",") || "hidden"}
+      </span>
       <span data-testid="message">
         {messages.map((m) => m.content).join("")}
       </span>
@@ -489,4 +497,50 @@ describe("useDeepLearnSession", () => {
       });
     },
   );
+
+  it("restores failure actions for a resumed failed session", async () => {
+    createSessionMock.mockResolvedValue({
+      data: {
+        session_id: "session-1",
+        state: "CHOOSING_AFTER_FAIL",
+        node_name: "node",
+        node_why: "",
+        what_list: ["concept"],
+        concepts_status: {},
+        weak_points: [],
+        recent_turns: [],
+      },
+    });
+
+    render(<Harness />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("fail-options")).toHaveTextContent(
+        "restart,not_ready",
+      );
+    });
+  });
+
+  it("restores quiz confirmation actions for a resumed confirming session", async () => {
+    createSessionMock.mockResolvedValue({
+      data: {
+        session_id: "session-1",
+        state: "CONFIRMING_TEST",
+        node_name: "node",
+        node_why: "",
+        what_list: ["concept"],
+        concepts_status: {},
+        weak_points: [],
+        recent_turns: [],
+      },
+    });
+
+    render(<Harness />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("test-confirm")).toHaveTextContent(
+        "confirm_test,not_ready",
+      );
+    });
+  });
 });

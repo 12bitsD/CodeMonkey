@@ -25,6 +25,8 @@ from .state_machine import (
 )
 from .stream_events import (
     AI_ERROR,
+    ASSISTANT_ROLE,
+    RECENT_TURNS_WINDOW,
     _error_sse,
     _sse,
     _state_change_sse,
@@ -75,6 +77,32 @@ class AssessmentFlow:
             ctx.memory_event(event_type, {"concept": ctx.current_concept()}),
             ctx.background_tasks,
         )
+
+    def _record_assessment(
+        self, session: SessionState, result: AssessmentPerQuestionOutput
+    ) -> dict:
+        sequences = [
+            turn.get("content", {}).get("sequence", 0)
+            for turn in session.recent_turns
+            if turn.get("kind") == "assessment"
+            and isinstance(turn.get("content"), dict)
+        ]
+        sequence = max(sequences, default=0) + 1
+        content = {
+            "is_correct": result.is_correct,
+            "explanation": result.explanation,
+            "feedback": result.feedback,
+            "sequence": sequence,
+        }
+        turn = {
+            "id": f"{session.id}:feedback:{sequence}",
+            "role": ASSISTANT_ROLE,
+            "kind": "assessment",
+            "content": content,
+        }
+        recent_turns = (session.recent_turns + [turn])[-RECENT_TURNS_WINDOW:]
+        self._persist(session, recent_turns=recent_turns)
+        return content
 
     async def _handle_correct_concept(
         self, ctx: _LessonContext, update: _AssessmentUpdate
@@ -186,12 +214,8 @@ class AssessmentFlow:
             yield _error_sse(AI_ERROR, error)
             return
 
-        yield _sse(
-            "assessment",
-            is_correct=result.is_correct,
-            explanation=result.explanation,
-            feedback=result.feedback,
-        )
+        assessment = self._record_assessment(session, result)
+        yield _sse("assessment", **assessment)
         update = _AssessmentUpdate.from_result(session, result)
         if is_test:
             step = self._test_flow.advance_test(
