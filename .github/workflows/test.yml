@@ -23,6 +23,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt black flake8 pytest pytest-asyncio
           pip install -e ".[mcp,render]"
+          python -m playwright install --with-deps chromium
       - name: Format & lint
         working-directory: ConceptTree/backend
         run: |
