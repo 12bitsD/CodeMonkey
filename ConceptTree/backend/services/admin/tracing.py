@@ -15,6 +15,7 @@ from fastapi import HTTPException
 
 from config import settings
 from database import DbSession, get_db_context
+from utils.errors import ErrorCode
 
 logger = logging.getLogger(__name__)
 
@@ -326,7 +327,10 @@ def _decode_trace_cursor(cursor: str | None) -> tuple[str, str] | None:
     except (binascii.Error, UnicodeDecodeError, ValueError):
         raise HTTPException(
             status_code=400,
-            detail={"code": "INVALID_CURSOR", "message": "分页游标无效"},
+            detail={
+                "code": ErrorCode.INVALID_CURSOR,
+                "message": "分页游标无效",
+            },
         )
 
 

@@ -23,6 +23,7 @@ from services.recommender import load_recommendation_context
 from utils.auth import get_current_user_id
 from utils.json_field import parse_json_field
 from utils.sse import SSE_HEADERS, SSE_MEDIA_TYPE
+from utils.errors import ErrorCode
 
 logger = logging.getLogger(__name__)
 
@@ -175,7 +176,7 @@ async def _stream_graph_nodes(
         err = (
             result.error.model_dump()
             if result.error
-            else {"code": "UNKNOWN", "message": "Unknown error"}
+            else {"code": ErrorCode.UNKNOWN, "message": "Unknown error"}
         )
         yield _sse({"type": "error", "error": err})
         return

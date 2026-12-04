@@ -26,6 +26,7 @@ from services.ai_prompts import (
 )
 from services.fallback_graph import build_fallback_graph
 from services.llm import LLMServiceError
+from utils.errors import ErrorCode
 
 logger = logging.getLogger(__name__)
 
@@ -231,7 +232,10 @@ class GraphGenerationPipeline:
         except _VALIDATION_ERRORS as error:
             yield {
                 "type": "error",
-                "data": {"code": "PHASE1_FAILED", "message": str(error)},
+                "data": {
+                    "code": ErrorCode.PHASE1_FAILED,
+                    "message": str(error),
+                },
             }
             return
 

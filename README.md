@@ -78,13 +78,9 @@ ConceptTree 是一个**学习路径生成器**，能将任何学习目标转化�
 | 文档 | 说明 |
 |------|------|
 | **[后端架构交互拆解 Wiki](https://12bitsd.github.io/CodeMonkey/)** | **在线 2D 逐层下钻架构图、主链路滑步演示与逐行代码讲解** |
-| **[CLAUDE.md](./docs/spec/CLAUDE.md)** | **AI session 入口 — 每次先读这个** |
-| [进度总览.md](./docs/spec/进度总览.md) | MVP 完成状态一览 |
-| [后端-通用规范.md](./docs/spec/后端-通用规范.md) | 后端契约与通用约定 |
-| [前端-架构总览.md](./docs/spec/前端-架构总览.md) | 前端架构与 API 策略 |
-| [变更日志.md](./docs/architecture/变更日志.md) | Spec 变更历史 |
-| [学习路径规划器 - MVP PRD（最终版）.md](./docs/architecture/学习路径规划器%20-%20MVP%20PRD（最终版）.md) | 需求文档（PRD） |
-| **[部署方案.md](./docs/architecture/部署方案.md)** | **Vercel + Supabase + Docker 部署指南** |
+| **[AGENTS.md](./AGENTS.md)** | **智能体最简入口：仓库结构与验证命令** |
+| [bits.toml](./bits.toml) | 代码风格与分层纯度契约（Bits 检查器强制执行） |
+| [OpenAPI 导出脚本](./ConceptTree/backend/scripts/export_openapi.py) | 从 FastAPI 实时导出接口契约（替代手写接口表） |
 
 ```
 📁 ConceptTree/
@@ -102,30 +98,16 @@ ConceptTree 是一个**学习路径生成器**，能将任何学习目标转化�
     ├── src/contexts/          ← 状态管理与中英文文案
     └── tests/                 ← Playwright E2E 测试
 📁 docs/
-├── 📁 spec/                   ← AI 必读合同（session 开始先读）
-│   ├── CLAUDE.md              ← AI 入口：stack/约束/patterns
-│   ├── 进度总览.md             ← MVP 完成状态（唯一状态真相）
-│   ├── 后端-通用规范.md         ← 后端契约
-│   ├── 前端-架构总览.md         ← 前端架构
-│   └── archive/               ← 已完成模块归档（*-done.md）
-├── 📁 architecture/           ← 人类读，AI 按需注入
-│   ├── ConceptTree-Architecture.md
-│   ├── AI服务Mermaid图解.md
-│   ├── 变更日志.md
-│   └── 学习路径规划器 - MVP PRD（最终版）.md
-├── 📁 wiki/                   ← Human-in-Code Wiki（与源码哈希绑定）
-│   ├── manifest.json          ← 17 个后端符号锚点
-│   ├── flows.json             ← L1–L3 架构图与主链路步骤
-│   ├── annotations.json       ← 模块导读与逐行代码讲解
-│   └── dist/index.html        ← 离线交互页（自动发布至 GitHub Pages）
-└── 📁 devlog/                 ← Session 日志（时效性内容）
-    ├── DEVLOG.md              ← 滚动日志（最新在最上）
-    └── archive/               ← 历史 session 详细报告
+└── 📁 wiki/                   ← Human-in-Code Wiki（与源码哈希绑定）
+    ├── manifest.json          ← 17 个后端符号锚点
+    ├── flows.json             ← L1–L3 架构图与主链路步骤
+    ├── annotations.json       ← 模块导读与逐行代码讲解
+    └── dist/index.html        ← 离线交互页（自动发布至 GitHub Pages）
 ```
 
 ### 为什么这样设计？
 
-1. **规范先于代码** — 每个功能在实现前都会先写入 `/spec`。AI 先读规范，再写测试，最后写代码。
+1. **机制先于文字** — 接口、鉴权、SQL 占位符、分层纯度等规则由类型、AST 契约测试、ESLint 和 Bits 强制执行，不靠手写文档维持。
 
 2. **扁平且明确** — 没有深层嵌套的文件夹。每个文件都有清晰、单一的职责。
 
@@ -189,7 +171,7 @@ concepttree schema plan-generate
 concepttree-mcp
 ```
 
-面向外部 Agent 的完整编排指南见 [`skills/concepttree/SKILL.md`](./skills/concepttree/SKILL.md)。前端静态视图变更后，在 `ConceptTree/frontend` 执行 `npm run build:render` 重新生成渲染资源包。
+所有命令的入参/出参契约可通过 `concepttree --help` 与 `concepttree schema <cmd>` 实时查询（由 `concepttree/cli/catalog.py` 的 Pydantic 模型生成）。前端静态视图变更后，在 `ConceptTree/frontend` 执行 `npm run build:render` 重新生成渲染资源包。
 
 ### 3. 启动 Web 服务
 
@@ -237,12 +219,7 @@ docker compose --env-file .env up -d --build
 
 生产环境请先配置强随机 JWT 密钥、数据库连接、Kimi Key 和可选的 OpenRouter Key。前端与后端端口默认只绑定到 `127.0.0.1`，适合由 Nginx 或其他反向代理统一提供 HTTPS。
 
-更多方案详见 [部署方案.md](./docs/architecture/部署方案.md)，包括：
-
-- **Docker Compose**：前端 Nginx + FastAPI + PostgreSQL
-- **托管前端**：Vercel 静态部署
-- **托管后端**：Render / Railway / Zeabur
-- **云数据库**：Supabase PostgreSQL
+数据库初始化使用 `ConceptTree/backend/schema.sql`（或 `ConceptTree/backend/scripts/apply_schema.py`）；已有 Supabase 环境的 RLS 加固迁移见 `ConceptTree/backend/sql/`。
 
 ---
 
@@ -260,35 +237,21 @@ docker compose --env-file .env up -d --build
 
 ## 📜 开发规则
 
-AI 智能体在修改代码库时遵循这些规则：
+AI 智能体入口为 [AGENTS.md](./AGENTS.md)。业务与架构约束由代码自动强制，无需手工维护接口清单：
 
-1. **写代码前先读 `docs/spec/CLAUDE.md`**
-2. **先更新规范，再写测试，最后实现**
-3. **测试不通过不提交**
-4. **在规范中标记实现状态** (`✅` / `❌`)
-5. **保持真理之源同步**
-
-这些规则定义在 [CLAUDE.md](./docs/spec/CLAUDE.md) 的"AI 工作流程"部分，由 AI 开发工作流强制执行。
-
-## ✅ 文档同步机制（防止再次脱节）
-
-- 后端接口变更后，必须同步更新 [后端-通用规范.md](./docs/spec/后端-通用规范.md) 的“接口完整清单”表格
-- 通过自动化校验确认 spec 与 OpenAPI 一致（无需数据库即可跑）：
-
-```bash
-cd ConceptTree/backend
-python -m pytest -q test_docs_sync.py
-```
+- **后端**：`tests/unit/test_architecture_contracts.py` 以 AST 和路由树强制鉴权、`?` 占位符 SQL、统一 `{success, data/error}` 信封与 `ErrorCode` 枚举；`scripts/export_openapi.py` 实时导出 OpenAPI。
+- **前端**：`.eslintrc.json` 禁止组件直调 `fetch`/`alert`/业务 `localStorage`；`bits.toml` 强制 `src/utils/**` 纯函数无 IO。
+- **CI**：`.github/workflows/` 自动运行 Bits、Wiki 新鲜度检查、后端 pytest 与前端 lint/单测/构建。
 
 ---
 
 ## 🔮 路线图
 
-- [ ] 完善认证机制（刷新/吊销/黑名单）
-- [ ] 学习进度云同步
+- [x] 登录/登出与内存 Token 黑名单（生产多实例可替换为 Redis）
+- [x] 学习进度云端持久化（Supabase PostgreSQL）
+- [x] 每个知识节点集成 AI 导师（深入学习工作台）
 - [ ] 导出学习路径为可分享链接
 - [ ] 移动端响应式图谱可视化
-- [ ] 为每个知识节点集成 AI 导师
 
 ---
 

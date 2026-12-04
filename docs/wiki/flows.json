@@ -159,7 +159,7 @@
           "code": [
             "router_message"
           ],
-          "loc": "ConceptTree/backend/routers/deep_learn.py:291",
+          "loc": "ConceptTree/backend/routers/deep_learn.py:292",
           "recv": "深学会话创建、初始化讲课、学生作答、控制指令、生成插图。",
           "act": "DeepLearnService 协调状态机与三条 Flow，逐概念讲课、判题并更新学习者五维状态。",
           "next": "点击进入深学子系统（主业务） ›",
@@ -402,8 +402,8 @@
           "edge": "e9",
           "label": "SSE 返回",
           "hl": [
-            304,
-            307
+            305,
+            308
           ]
         }
       ]
@@ -495,7 +495,7 @@
           "code": [
             "router_message"
           ],
-          "loc": "routers/deep_learn.py:291",
+          "loc": "routers/deep_learn.py:292",
           "recv": "session_id + {content, language}",
           "act": "读会话、验归属、准备多语言节点元数据。",
           "next": "点击进入作答判题流程 ›",
@@ -540,7 +540,7 @@
           "code": [
             "owned_session"
           ],
-          "loc": "routers/deep_learn.py:128",
+          "loc": "routers/deep_learn.py:129",
           "recv": "session_id + user_id",
           "act": "SQL 按 id+user_id 查会话，不存在返回 404；读取节点 name/why/what。",
           "next": "SessionState + node_meta",
@@ -905,11 +905,11 @@
             "router_message"
           ],
           "hl": [
-            298,
             299,
-            300
+            300,
+            301
           ],
-          "loc": "routers/deep_learn.py:291",
+          "loc": "routers/deep_learn.py:292",
           "recv": "POST /sessions/s_1/message，JWT → user_id=\"u_1\"，Body {content:\"把 f 和 g 的导数相乘\", language:\"zh-CN\"}。",
           "act": "Pydantic 校验 MessageRequest，调用 _load_owned_session。",
           "next": "步骤 ② 读取会话与节点。",
@@ -935,12 +935,12 @@
             "owned_session"
           ],
           "hl": [
-            128,
-            131,
-            140,
-            141
+            129,
+            132,
+            141,
+            142
           ],
-          "loc": "routers/deep_learn.py:128",
+          "loc": "routers/deep_learn.py:129",
           "recv": "session_id=\"s_1\", user_id=\"u_1\"。",
           "act": "按 id+user_id 查出会话（state=QUESTIONING, wrong=1）；读取节点概念列表。",
           "next": "DeepLearnService.stream_message(session, node_meta, content)。",
@@ -1263,7 +1263,7 @@
             "stream_message"
           ],
           "hl": [
-            304,
+            305,
             354,
             355
           ],

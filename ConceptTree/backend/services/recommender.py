@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from database import ensure_schema_columns
 from services.learning_history import get_learning_history
 from utils.json_field import parse_json_field
+from utils.errors import ErrorCode
 
 _FAR_FUTURE = "9999-12-31T23:59:59"
 
@@ -118,7 +119,7 @@ def _load_owned_plan_summary(db: Any, *, plan_id: str, current_user_id: str):
             detail={
                 "success": False,
                 "error": {
-                    "code": "PLAN_NOT_FOUND",
+                    "code": ErrorCode.PLAN_NOT_FOUND,
                     "message": "Plan not found",
                 },
             },
@@ -128,7 +129,7 @@ def _load_owned_plan_summary(db: Any, *, plan_id: str, current_user_id: str):
             status_code=403,
             detail={
                 "success": False,
-                "error": {"code": "FORBIDDEN", "message": "Forbidden"},
+                "error": {"code": ErrorCode.FORBIDDEN, "message": "Forbidden"},
             },
         )
     return plan

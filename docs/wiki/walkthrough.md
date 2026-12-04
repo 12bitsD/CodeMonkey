@@ -69,7 +69,7 @@ async def request_observability_and_security_headers(
 - **收到什么**：深学会话创建、初始化讲课、学生作答、控制指令、生成插图。
 - **做什么**：DeepLearnService 协调状态机与三条 Flow，逐概念讲课、判题并更新学习者五维状态。
 - **交给谁**：点击进入深学子系统（主业务） ›
-- **代码位置**：`ConceptTree/backend/routers/deep_learn.py:291`
+- **代码位置**：`ConceptTree/backend/routers/deep_learn.py:292`
 - **术语白话**：协调者（Mediator）：各子流程通过 DeepLearnService 共享 Agent 与落库能力，不互相调用。
 - **数据变化**：`R deep_learn_sessions, nodes`；`W deep_learn_sessions, user_learning_profile`；`W session_trace_events`
 
@@ -195,7 +195,7 @@ def get_db_context() -> Generator[DbSession, None, None]:
 - **收到什么**：深学会话创建、初始化讲课、学生作答、控制指令、生成插图。
 - **做什么**：DeepLearnService 协调状态机与三条 Flow，逐概念讲课、判题并更新学习者五维状态。
 - **交给谁**：点击进入深学子系统（主业务） ›
-- **代码位置**：`ConceptTree/backend/routers/deep_learn.py:291`
+- **代码位置**：`ConceptTree/backend/routers/deep_learn.py:292`
 - **术语白话**：协调者（Mediator）：各子流程通过 DeepLearnService 共享 Agent 与落库能力，不互相调用。
 - **数据变化**：`R deep_learn_sessions, nodes`；`W deep_learn_sessions, user_learning_profile`；`W session_trace_events`
 
@@ -265,7 +265,7 @@ async def send_message(
 - **收到什么**：session_id + {content, language}
 - **做什么**：读会话、验归属、准备多语言节点元数据。
 - **交给谁**：点击进入作答判题流程 ›
-- **代码位置**：`routers/deep_learn.py:291`
+- **代码位置**：`routers/deep_learn.py:292`
 - **术语白话**：主链路：串起状态机、判题、掌握度更新与重讲。
 - **数据变化**：`触发 7 步作答判题流`
 
@@ -316,7 +316,7 @@ async def send_message(
 - **收到什么**：session_id + user_id
 - **做什么**：SQL 按 id+user_id 查会话，不存在返回 404；读取节点 name/why/what。
 - **交给谁**：SessionState + node_meta
-- **代码位置**：`routers/deep_learn.py:128`
+- **代码位置**：`routers/deep_learn.py:129`
 - **术语白话**：归属校验：SQL 层直接限定 user_id，防止越权读别人会话。
 - **数据变化**：`R deep_learn_sessions · R nodes`
 
@@ -710,7 +710,7 @@ def _persist_session(session: SessionState, **fields: Any) -> None:
 - **收到什么**：POST /sessions/s_1/message，JWT → user_id="u_1"，Body {content:"把 f 和 g 的导数相乘", language:"zh-CN"}。
 - **做什么**：Pydantic 校验 MessageRequest，调用 _load_owned_session。
 - **交给谁**：步骤 ② 读取会话与节点。
-- **代码位置**：`routers/deep_learn.py:291`
+- **代码位置**：`routers/deep_learn.py:292`
 - **术语白话**：JWT：登录时签发的加密凭证，后端据此识别用户。
 - **数据变化**：`请求进入 send_message()`；`解析出 user_id = "u_1"`
 
@@ -761,7 +761,7 @@ async def send_message(
 - **收到什么**：session_id="s_1", user_id="u_1"。
 - **做什么**：按 id+user_id 查出会话（state=QUESTIONING, wrong=1）；读取节点概念列表。
 - **交给谁**：DeepLearnService.stream_message(session, node_meta, content)。
-- **代码位置**：`routers/deep_learn.py:128`
+- **代码位置**：`routers/deep_learn.py:129`
 - **术语白话**：连接池：保存可复用的数据库连接，省得每次请求都重新建连。
 - **数据变化**：`R deep_learn_sessions → state=QUESTIONING, wrong_count_current=1`；`R nodes → what=["链式法则", "反向传播"]`
 

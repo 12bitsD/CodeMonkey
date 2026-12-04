@@ -8,6 +8,7 @@ from pydantic import AfterValidator, BaseModel
 from database import get_db, transaction
 from services.graph_nodes import FORBIDDEN, get_owned_plan
 from utils.auth import get_current_user_id
+from utils.errors import ErrorCode
 from utils.idempotency import (
     get_idempotent_response,
     store_idempotent_response,
@@ -61,7 +62,7 @@ def _resolve_node_id(db, plan_id: str, node_id: Optional[str]) -> str:
             detail={
                 "success": False,
                 "error": {
-                    "code": "NODE_REQUIRED",
+                    "code": ErrorCode.NODE_REQUIRED,
                     "message": "Node is required",
                 },
             },
@@ -79,7 +80,10 @@ def _resolve_node_id(db, plan_id: str, node_id: Optional[str]) -> str:
         status_code=404,
         detail={
             "success": False,
-            "error": {"code": "NODE_NOT_FOUND", "message": "Node not found"},
+            "error": {
+                "code": ErrorCode.NODE_NOT_FOUND,
+                "message": "Node not found",
+            },
         },
     )
 

@@ -33,6 +33,7 @@ from services.deep_learn.session_repo import get_session_by_id
 from utils.auth import get_current_user_id
 from utils.schema_guard import LazySchemaGuard
 from utils.sse import SSE_HEADERS, SSE_MEDIA_TYPE
+from utils.errors import ErrorCode
 
 logger = logging.getLogger(__name__)
 
@@ -120,7 +121,7 @@ def _illustration_failure_detail(error: Exception) -> dict[str, str]:
         if status_code in statuses or any(k in error_text for k in keywords):
             return {"code": code, "message": message}
     return {
-        "code": "ILLUSTRATION_FAILED",
+        "code": ErrorCode.ILLUSTRATION_FAILED,
         "message": "演示图生成失败，请稍后重试",
     }
 
@@ -394,7 +395,7 @@ async def generate_illustration(
         raise HTTPException(
             status_code=409,
             detail={
-                "code": "ILLUSTRATION_NOT_AVAILABLE",
+                "code": ErrorCode.ILLUSTRATION_NOT_AVAILABLE,
                 "message": str(error),
             },
         ) from error

@@ -7,6 +7,7 @@ from database import get_db_context
 from models import UpdateProfileRequest
 from utils.auth import get_current_user_id
 from utils.json_field import parse_json_field
+from utils.errors import ErrorCode
 
 # bits:allow(BCS011): FastAPI 路由注册表
 router = APIRouter(prefix="/api/user", tags=["用户"])
@@ -30,7 +31,7 @@ def _profile_not_found() -> JSONResponse:
         content={
             "success": False,
             "error": {
-                "code": "PROFILE_NOT_FOUND",
+                "code": ErrorCode.PROFILE_NOT_FOUND,
                 "message": "用户画像不存在",
             },
         },

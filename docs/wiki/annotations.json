@@ -4,24 +4,24 @@
     "router_message": {
       "summary": "深学作答路由：鉴权 → 读会话与节点 → 启动判题异步流 → 包装成带调用链记录的 SSE 响应。",
       "lines": {
-        "296": "Depends 在进函数前先校验 JWT 并解析出 user_id；未带有效 Token 直接返回 401。",
-        "298": "按 session_id + user_id 查 deep_learn_sessions，查不到返回 404，防止越权访问他人会话。",
-        "299": "读取 nodes 的 name/why/what；若界面为英文则调 NodeLocalizer 翻译概念列表，中文直接用原值。",
-        "300": "获取惰性单例 DeepLearnService，创建 stream_message 异步生成器（调用时暂未执行，迭代时才运行）。",
-        "304": "透传 FastAPI BackgroundTasks，供测试通过后的情景/程序记忆后台聚合使用。",
-        "307": "StreamingResponse 以 text/event-stream 持续把生成器 yield 的字符串推给浏览器。",
-        "308": "_traced_sse_stream 包裹原始流：每帧检查客户端是否断连，结束时把耗时与状态写入 session_trace_events。"
+        "297": "Depends 在进函数前先校验 JWT 并解析出 user_id；未带有效 Token 直接返回 401。",
+        "299": "按 session_id + user_id 查 deep_learn_sessions，查不到返回 404，防止越权访问他人会话。",
+        "300": "读取 nodes 的 name/why/what；若界面为英文则调 NodeLocalizer 翻译概念列表，中文直接用原值。",
+        "301": "获取惰性单例 DeepLearnService，创建 stream_message 异步生成器（调用时暂未执行，迭代时才运行）。",
+        "305": "透传 FastAPI BackgroundTasks，供测试通过后的情景/程序记忆后台聚合使用。",
+        "308": "StreamingResponse 以 text/event-stream 持续把生成器 yield 的字符串推给浏览器。",
+        "309": "_traced_sse_stream 包裹原始流：每帧检查客户端是否断连，结束时把耗时与状态写入 session_trace_events。"
       }
     },
     "owned_session": {
       "summary": "会话归属校验与节点元数据加载：在 SQL 层限定 user_id，一次查询同时完成存在性与越权检查。",
       "lines": {
-        "128": "接收路径里的 session_id 与 JWT 解析出的 user_id。",
-        "131": "执行 SELECT * FROM deep_learn_sessions WHERE id=? AND user_id=?，非本人会话同样返回空。",
-        "132": "未查到记录时抛出 404 NOT_FOUND，不暴露会话是否属于别人。",
-        "140": "根据会话语言准备节点名称、学习原因和 what_list 概念列表。",
-        "141": "另起一个短连接读取 nodes 表的 name, why, what 三列。",
-        "144": "交给 NodeLocalizer：zh-CN 直接返回原文，en-US 调 LLM 翻译并做进程内缓存。"
+        "129": "接收路径里的 session_id 与 JWT 解析出的 user_id。",
+        "132": "执行 SELECT * FROM deep_learn_sessions WHERE id=? AND user_id=?，非本人会话同样返回空。",
+        "133": "未查到记录时抛出 404 NOT_FOUND，不暴露会话是否属于别人。",
+        "141": "根据会话语言准备节点名称、学习原因和 what_list 概念列表。",
+        "142": "另起一个短连接读取 nodes 表的 name, why, what 三列。",
+        "145": "交给 NodeLocalizer：zh-CN 直接返回原文，en-US 调 LLM 翻译并做进程内缓存。"
       }
     },
     "stream_message": {

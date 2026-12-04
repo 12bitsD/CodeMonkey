@@ -1,6 +1,6 @@
 {
   "protocol_version": 1,
-  "generated_at": "2026-12-02",
+  "generated_at": "2026-12-04",
   "config": {
     "title": "ConceptTree 后端架构拆解",
     "subtitle": "从全局分层逐层点击进入子系统、运行流程与真实代码；点击连线查看模块间传递的数据契约。",
@@ -19,34 +19,34 @@
   "snippets": {
     "router_message": {
       "path": "ConceptTree/backend/routers/deep_learn.py",
-      "start": 290,
-      "end": 321,
-      "def_start": 291,
+      "start": 291,
+      "end": 322,
+      "def_start": 292,
       "hl": [
-        296,
-        298,
+        297,
         299,
         300,
-        304,
-        307,
-        308
+        301,
+        305,
+        308,
+        309
       ],
-      "code": " 290  @router.post(\"/sessions/{session_id}/message\")\n 291  async def send_message(\n 292      session_id: str,\n 293      req: MessageRequest,\n 294      http_request: Request,\n 295      background_tasks: BackgroundTasks,\n 296      user_id: str = Depends(get_current_user_id),\n 297  ):\n 298      session = _load_owned_session(session_id, user_id)\n 299      node_meta = await _load_localized_meta(session, req.language)\n 300      stream = get_deep_learn_service().stream_message(\n 301          session,\n 302          node_meta,\n 303          req.content,\n 304          background_tasks=background_tasks,\n 305          language=req.language,\n 306      )\n 307      return StreamingResponse(\n 308          _traced_sse_stream(\n 309              session=session,\n 310              user_id=user_id,\n 311              http_request=http_request,\n 312              event_name=\"message\",\n 313              attributes={\n 314                  \"language\": req.language,\n 315                  \"contentLength\": len(req.content),\n 316              },\n 317              stream=stream,\n 318          ),\n 319          media_type=SSE_MEDIA_TYPE,\n 320          headers=SSE_HEADERS,\n 321      )"
+      "code": " 291  @router.post(\"/sessions/{session_id}/message\")\n 292  async def send_message(\n 293      session_id: str,\n 294      req: MessageRequest,\n 295      http_request: Request,\n 296      background_tasks: BackgroundTasks,\n 297      user_id: str = Depends(get_current_user_id),\n 298  ):\n 299      session = _load_owned_session(session_id, user_id)\n 300      node_meta = await _load_localized_meta(session, req.language)\n 301      stream = get_deep_learn_service().stream_message(\n 302          session,\n 303          node_meta,\n 304          req.content,\n 305          background_tasks=background_tasks,\n 306          language=req.language,\n 307      )\n 308      return StreamingResponse(\n 309          _traced_sse_stream(\n 310              session=session,\n 311              user_id=user_id,\n 312              http_request=http_request,\n 313              event_name=\"message\",\n 314              attributes={\n 315                  \"language\": req.language,\n 316                  \"contentLength\": len(req.content),\n 317              },\n 318              stream=stream,\n 319          ),\n 320          media_type=SSE_MEDIA_TYPE,\n 321          headers=SSE_HEADERS,\n 322      )"
     },
     "owned_session": {
       "path": "ConceptTree/backend/routers/deep_learn.py",
-      "start": 128,
-      "end": 144,
-      "def_start": 128,
+      "start": 129,
+      "end": 145,
+      "def_start": 129,
       "hl": [
-        128,
-        131,
+        129,
         132,
-        140,
+        133,
         141,
-        144
+        142,
+        145
       ],
-      "code": " 128  def _load_owned_session(session_id: str, user_id: str) -> SessionState:\n 129      with get_db_context() as db:\n 130          _schema_guard.ensure(db)\n 131          session = get_session_by_id(db, session_id=session_id, user_id=user_id)\n 132      if not session:\n 133          raise HTTPException(\n 134              status_code=404,\n 135              detail={\"code\": NOT_FOUND, \"message\": \"会话不存在\"},\n 136          )\n 137      return session\n 138  \n 139  \n 140  async def _load_localized_meta(session: SessionState, language: str) -> dict:\n 141      with get_db_context() as db:\n 142          node_meta = fetch_node_meta(db, session.node_id)\n 143      service = get_deep_learn_service()\n 144      return await service.localize_node_meta(node_meta, language)"
+      "code": " 129  def _load_owned_session(session_id: str, user_id: str) -> SessionState:\n 130      with get_db_context() as db:\n 131          _schema_guard.ensure(db)\n 132          session = get_session_by_id(db, session_id=session_id, user_id=user_id)\n 133      if not session:\n 134          raise HTTPException(\n 135              status_code=404,\n 136              detail={\"code\": NOT_FOUND, \"message\": \"会话不存在\"},\n 137          )\n 138      return session\n 139  \n 140  \n 141  async def _load_localized_meta(session: SessionState, language: str) -> dict:\n 142      with get_db_context() as db:\n 143          node_meta = fetch_node_meta(db, session.node_id)\n 144      service = get_deep_learn_service()\n 145      return await service.localize_node_meta(node_meta, language)"
     },
     "stream_message": {
       "path": "ConceptTree/backend/services/deep_learn/service.py",
@@ -269,24 +269,24 @@
     "router_message": {
       "summary": "深学作答路由：鉴权 → 读会话与节点 → 启动判题异步流 → 包装成带调用链记录的 SSE 响应。",
       "lines": {
-        "296": "Depends 在进函数前先校验 JWT 并解析出 user_id；未带有效 Token 直接返回 401。",
-        "298": "按 session_id + user_id 查 deep_learn_sessions，查不到返回 404，防止越权访问他人会话。",
-        "299": "读取 nodes 的 name/why/what；若界面为英文则调 NodeLocalizer 翻译概念列表，中文直接用原值。",
-        "300": "获取惰性单例 DeepLearnService，创建 stream_message 异步生成器（调用时暂未执行，迭代时才运行）。",
-        "304": "透传 FastAPI BackgroundTasks，供测试通过后的情景/程序记忆后台聚合使用。",
-        "307": "StreamingResponse 以 text/event-stream 持续把生成器 yield 的字符串推给浏览器。",
-        "308": "_traced_sse_stream 包裹原始流：每帧检查客户端是否断连，结束时把耗时与状态写入 session_trace_events。"
+        "297": "Depends 在进函数前先校验 JWT 并解析出 user_id；未带有效 Token 直接返回 401。",
+        "299": "按 session_id + user_id 查 deep_learn_sessions，查不到返回 404，防止越权访问他人会话。",
+        "300": "读取 nodes 的 name/why/what；若界面为英文则调 NodeLocalizer 翻译概念列表，中文直接用原值。",
+        "301": "获取惰性单例 DeepLearnService，创建 stream_message 异步生成器（调用时暂未执行，迭代时才运行）。",
+        "305": "透传 FastAPI BackgroundTasks，供测试通过后的情景/程序记忆后台聚合使用。",
+        "308": "StreamingResponse 以 text/event-stream 持续把生成器 yield 的字符串推给浏览器。",
+        "309": "_traced_sse_stream 包裹原始流：每帧检查客户端是否断连，结束时把耗时与状态写入 session_trace_events。"
       }
     },
     "owned_session": {
       "summary": "会话归属校验与节点元数据加载：在 SQL 层限定 user_id，一次查询同时完成存在性与越权检查。",
       "lines": {
-        "128": "接收路径里的 session_id 与 JWT 解析出的 user_id。",
-        "131": "执行 SELECT * FROM deep_learn_sessions WHERE id=? AND user_id=?，非本人会话同样返回空。",
-        "132": "未查到记录时抛出 404 NOT_FOUND，不暴露会话是否属于别人。",
-        "140": "根据会话语言准备节点名称、学习原因和 what_list 概念列表。",
-        "141": "另起一个短连接读取 nodes 表的 name, why, what 三列。",
-        "144": "交给 NodeLocalizer：zh-CN 直接返回原文，en-US 调 LLM 翻译并做进程内缓存。"
+        "129": "接收路径里的 session_id 与 JWT 解析出的 user_id。",
+        "132": "执行 SELECT * FROM deep_learn_sessions WHERE id=? AND user_id=?，非本人会话同样返回空。",
+        "133": "未查到记录时抛出 404 NOT_FOUND，不暴露会话是否属于别人。",
+        "141": "根据会话语言准备节点名称、学习原因和 what_list 概念列表。",
+        "142": "另起一个短连接读取 nodes 表的 name, why, what 三列。",
+        "145": "交给 NodeLocalizer：zh-CN 直接返回原文，en-US 调 LLM 翻译并做进程内缓存。"
       }
     },
     "stream_message": {
@@ -605,7 +605,7 @@
           "code": [
             "router_message"
           ],
-          "loc": "ConceptTree/backend/routers/deep_learn.py:291",
+          "loc": "ConceptTree/backend/routers/deep_learn.py:292",
           "recv": "深学会话创建、初始化讲课、学生作答、控制指令、生成插图。",
           "act": "DeepLearnService 协调状态机与三条 Flow，逐概念讲课、判题并更新学习者五维状态。",
           "next": "点击进入深学子系统（主业务） ›",
@@ -848,8 +848,8 @@
           "edge": "e9",
           "label": "SSE 返回",
           "hl": [
-            304,
-            307
+            305,
+            308
           ]
         }
       ]
@@ -941,7 +941,7 @@
           "code": [
             "router_message"
           ],
-          "loc": "routers/deep_learn.py:291",
+          "loc": "routers/deep_learn.py:292",
           "recv": "session_id + {content, language}",
           "act": "读会话、验归属、准备多语言节点元数据。",
           "next": "点击进入作答判题流程 ›",
@@ -986,7 +986,7 @@
           "code": [
             "owned_session"
           ],
-          "loc": "routers/deep_learn.py:128",
+          "loc": "routers/deep_learn.py:129",
           "recv": "session_id + user_id",
           "act": "SQL 按 id+user_id 查会话，不存在返回 404；读取节点 name/why/what。",
           "next": "SessionState + node_meta",
@@ -1351,11 +1351,11 @@
             "router_message"
           ],
           "hl": [
-            298,
             299,
-            300
+            300,
+            301
           ],
-          "loc": "routers/deep_learn.py:291",
+          "loc": "routers/deep_learn.py:292",
           "recv": "POST /sessions/s_1/message，JWT → user_id=\"u_1\"，Body {content:\"把 f 和 g 的导数相乘\", language:\"zh-CN\"}。",
           "act": "Pydantic 校验 MessageRequest，调用 _load_owned_session。",
           "next": "步骤 ② 读取会话与节点。",
@@ -1381,12 +1381,12 @@
             "owned_session"
           ],
           "hl": [
-            128,
-            131,
-            140,
-            141
+            129,
+            132,
+            141,
+            142
           ],
-          "loc": "routers/deep_learn.py:128",
+          "loc": "routers/deep_learn.py:129",
           "recv": "session_id=\"s_1\", user_id=\"u_1\"。",
           "act": "按 id+user_id 查出会话（state=QUESTIONING, wrong=1）；读取节点概念列表。",
           "next": "DeepLearnService.stream_message(session, node_meta, content)。",
@@ -1709,7 +1709,7 @@
             "stream_message"
           ],
           "hl": [
-            304,
+            305,
             354,
             355
           ],

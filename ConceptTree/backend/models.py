@@ -1,6 +1,19 @@
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List, Optional, Dict, Any, Literal
+from pydantic import BaseModel, Field, ConfigDict, StringConstraints
+from typing import Annotated, List, Optional, Dict, Any, Literal
 from enum import Enum
+
+NonBlankStr = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1)
+]
+
+
+def trimmed_str(*, max_length: int) -> Any:
+    return Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=max_length
+        ),
+    ]
 
 
 class NodeStatus(str, Enum):

@@ -30,10 +30,12 @@ name = "backend_domain"
 paths = [
   "ConceptTree/backend/services/deep_learn/state_machine.py",
   "ConceptTree/backend/services/deep_learn/legacy_mermaid.py",
+  "ConceptTree/backend/utils/errors.py",
 ]
 pure = true
 forbid_imports = [
   "database",
+  "fastapi",
   "backend_routers",
   "psycopg2",
   "psycopg2.*",

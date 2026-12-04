@@ -8,6 +8,7 @@ from config import settings
 from database import DbSession, get_db
 from utils.auth import create_access_token, verify_token
 from utils.password import verify_password
+from utils.errors import ErrorCode
 
 ADMIN_COOKIE_NAME = "concept_tree_admin_session"
 
@@ -30,7 +31,10 @@ def authenticate_admin(db: DbSession, user_id: str, password: str) -> dict:
     if not row or not verify_password(password, row["password_hash"]):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail={"code": "ADMIN_ACCESS_DENIED", "message": "管理员验证失败"},
+            detail={
+                "code": ErrorCode.ADMIN_ACCESS_DENIED,
+                "message": "管理员验证失败",
+            },
         )
     return {"id": str(row["id"]), "email": row["email"]}
 
@@ -71,7 +75,7 @@ def get_admin_subject(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={
-                "code": "ADMIN_SESSION_REQUIRED",
+                "code": ErrorCode.ADMIN_SESSION_REQUIRED,
                 "message": "需要管理员会话",
             },
         )
@@ -82,7 +86,7 @@ def get_admin_subject(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={
-                "code": "INVALID_ADMIN_SESSION",
+                "code": ErrorCode.INVALID_ADMIN_SESSION,
                 "message": "管理员会话无效",
             },
         )
@@ -96,6 +100,9 @@ def require_admin(
     if not _admin_row(db, user_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail={"code": "ADMIN_ACCESS_DENIED", "message": "无管理员权限"},
+            detail={
+                "code": ErrorCode.ADMIN_ACCESS_DENIED,
+                "message": "无管理员权限",
+            },
         )
     return user_id

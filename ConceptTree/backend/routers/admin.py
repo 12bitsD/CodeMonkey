@@ -29,6 +29,7 @@ from services.admin.tracing import list_session_trace
 from utils.auth import add_token_to_blacklist, get_current_user_id
 from utils.limiter import limiter
 from utils.observability import get_metrics_snapshot
+from utils.errors import ErrorCode
 
 NOT_FOUND = "NOT_FOUND"
 
@@ -45,7 +46,7 @@ def _date_range(
         raise HTTPException(
             status_code=400,
             detail={
-                "code": "INVALID_DATE_RANGE",
+                "code": ErrorCode.INVALID_DATE_RANGE,
                 "message": "开始时间必须早于结束时间",
             },
         )
@@ -53,7 +54,7 @@ def _date_range(
         raise HTTPException(
             status_code=400,
             detail={
-                "code": "DATE_RANGE_TOO_LARGE",
+                "code": ErrorCode.DATE_RANGE_TOO_LARGE,
                 "message": "查询范围不能超过90天",
             },
         )

@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import HTTPException
 
 from database import DbSession
+from utils.errors import ErrorCode
 
 
 def mask_email(email: str) -> str:
@@ -36,7 +37,10 @@ def _decode_cursor(cursor: str | None) -> tuple[str, str] | None:
     except (binascii.Error, ValueError, UnicodeDecodeError):
         raise HTTPException(
             status_code=400,
-            detail={"code": "INVALID_CURSOR", "message": "分页游标无效"},
+            detail={
+                "code": ErrorCode.INVALID_CURSOR,
+                "message": "分页游标无效",
+            },
         )
 
 

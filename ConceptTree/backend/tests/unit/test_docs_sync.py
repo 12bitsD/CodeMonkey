@@ -1,100 +1,60 @@
+"""Machine-checked API contracts (replaces manual Markdown route tables)."""
+
 from __future__ import annotations
 
-import re
+import json
 from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 
+from concepttree.cli.catalog import get_catalog
+
 pytestmark = pytest.mark.no_db  # bits:allow(BCS011): pytest 模块级标记
 
-_HTTP_METHODS = frozenset({"GET", "POST", "PUT", "DELETE"})
+_BACKEND_DIR = Path(__file__).resolve().parents[2]
+_HTTP_METHODS = frozenset({"get", "post", "put", "delete", "patch"})
 
 
-def _load_backend_spec_text() -> str:
-    repo_root = Path(__file__).resolve().parents[4]
-    spec_path = repo_root / "docs" / "spec" / "后端-通用规范.md"
-    return spec_path.read_text(encoding="utf-8")
-
-
-def _is_skippable_row(line: str) -> bool:
-    if not line.startswith("|"):
-        return True
-    if line.startswith("| ----"):
-        return True
-    return "方法" in line and "路由" in line and "状态" in line
-
-
-def _parse_route_row(line: str) -> tuple[str, str] | None:
-    if _is_skippable_row(line):
-        return None
-    cells = [cell.strip() for cell in line.strip("|").split("|")]
-    if len(cells) < 6:
-        return None
-    method = cells[0].upper()
-    if method not in _HTTP_METHODS or cells[5] == "❌":
-        return None
-    match = re.search(r"`([^`]+)`", cells[1])
-    if not match:
-        return None
-    return method, match.group(1).strip()
-
-
-def _extract_documented_api_routes(spec_text: str) -> set[tuple[str, str]]:
-    routes: set[tuple[str, str]] = set()
-    in_api_tables = False
-
-    for raw_line in spec_text.splitlines():
-        line = raw_line.strip()
-        if line.startswith("## 接口完整清单"):
-            in_api_tables = True
-            continue
-        if in_api_tables and line.startswith("## "):
-            break
-        if not in_api_tables:
-            continue
-        parsed = _parse_route_row(line)
-        if parsed is not None:
-            routes.add(parsed)
-
-    return routes
-
-
-def _extract_openapi_routes() -> set[tuple[str, str]]:
+def _api_json_operations() -> dict[str, dict]:
     from main import app
 
-    openapi = app.openapi()
-    paths = openapi.get("paths", {})
+    schema = app.openapi()
     return {
-        (method.upper(), path)
-        for path, operations in paths.items()
-        for method in operations.keys()
-        if method.upper() in _HTTP_METHODS
+        f"{method.upper()} {path}": operation
+        for path, item in schema.get("paths", {}).items()
+        if path.startswith("/api/")
+        for method, operation in item.items()
+        if method in _HTTP_METHODS
     }
 
 
-def _only_api_prefix(routes: set[tuple[str, str]]) -> set[tuple[str, str]]:
-    return {route for route in routes if route[1].startswith("/api/")}
-
-
-def test_backend_spec_routes_cover_openapi_api_prefix():
-    spec_routes = _only_api_prefix(
-        _extract_documented_api_routes(_load_backend_spec_text())
+def test_openapi_export_script_matches_live_app() -> None:
+    result = subprocess.run(
+        [sys.executable, str(_BACKEND_DIR / "scripts" / "export_openapi.py")],
+        cwd=_BACKEND_DIR,
+        capture_output=True,
+        text=True,
+        check=True,
     )
-    openapi_routes = _only_api_prefix(_extract_openapi_routes())
+    exported = json.loads(result.stdout)
+    from main import app
 
-    missing_in_spec = sorted(openapi_routes - spec_routes)
-    message = "OpenAPI 路由未在 spec 接口清单出现: " + str(missing_in_spec)
-    assert not missing_in_spec, message
+    live_paths = app.openapi()["paths"]
+    assert exported["openapi"].startswith("3.")
+    assert exported["paths"].items() <= live_paths.items()
+    operations = _api_json_operations()
+    assert len(operations) >= 50
+    for route_key, operation in operations.items():
+        assert "responses" in operation, f"{route_key} missing responses"
 
 
-def test_openapi_contains_all_implemented_spec_routes():
-    spec_routes = _only_api_prefix(
-        _extract_documented_api_routes(_load_backend_spec_text())
-    )
-    openapi_routes = _only_api_prefix(_extract_openapi_routes())
-
-    missing_in_openapi = sorted(spec_routes - openapi_routes)
-    message = "Spec 标记为已实现(非❌)但 OpenAPI 不存在: " + str(
-        missing_in_openapi
-    )
-    assert not missing_in_openapi, message
+def test_every_cli_command_exports_typed_json_schemas() -> None:
+    specs = get_catalog().all()
+    assert len(specs) >= 18
+    for spec in specs:
+        input_schema = spec.input_model.model_json_schema()
+        output_schema = spec.output_model.model_json_schema()
+        assert input_schema.get("type") == "object", spec.key
+        assert output_schema.get("type") == "object", spec.key
