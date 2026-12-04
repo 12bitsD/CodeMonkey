@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   backend:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
@@ -23,7 +23,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt black flake8 pytest pytest-asyncio
           pip install -e ".[mcp,render]"
-          python -m playwright install --with-deps chromium
+          python -m playwright install chromium
       - name: Format & lint
         working-directory: ConceptTree/backend
         run: |
